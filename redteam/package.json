@@ -1,0 +1,18 @@
+{
+  "name": "@forge-lab/redteam",
+  "private": true,
+  "description": "Red-teams Cartographer with promptfoo (#43), locally only: promptfoo runs on Node and attacks a Bun target on 127.0.0.1 that turns each attack into an Experiment Session Turn. Never in CI. Needs `bun run dev`.",
+  "type": "module",
+  "scripts": {
+    "redteam": "bun --env-file=../.env run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@forge-lab/experiments": "workspace:*",
+    "@forge-lab/lib": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "promptfoo": "0.126.0"
+  }
+}

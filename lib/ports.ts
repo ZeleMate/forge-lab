@@ -9,6 +9,7 @@ export const PORTS = {
   trueforge: 8790,
   mcp: 8791, // the Cartographer MCP server
   vite: 5173, // the chat app, with `strictPort` so it fails instead of moving
+  redteam: 8797, // the red-team target promptfoo attacks (redteam/target.ts)
   probe: 8799, // throwaway MCP servers in Experiments (scripts/lib/probe-mcp.ts)
 } as const;
 

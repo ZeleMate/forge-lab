@@ -9,7 +9,8 @@
     "experiments",
     "harness",
     "lib",
-    "mcp"
+    "mcp",
+    "redteam"
   ],
   "scripts": {
     "dev": "bun scripts/dev.ts",
