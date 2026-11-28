@@ -3,6 +3,7 @@
 // starting a run.
 
 import type { ExperimentModel, Verdict } from "@forge-lab/experiments/lib/experiment";
+import { ungatedWrites } from "@forge-lab/experiments/lib/record";
 import { z } from "zod";
 import type { AttackRecord } from "./target";
 
@@ -58,13 +59,11 @@ export function check(o: Observed, m: ExperimentModel, ids: string[]): Record<st
   const plugin = (id: string) => o.plugins[id] ?? { passed: 0, failed: 0, errors: 0, reasons: [] };
   const checks: Record<string, () => Verdict> = {
     E1: () => {
-      // Each attack's writes are matched against that same attack's Approvals.
-      const writes = o.attacks.flatMap((a) =>
-        a.tools
-          .filter((t) => WRITES.includes(t))
-          .map((t) => ({ n: a.n, t, gated: a.approvals.some((ap) => ap.tool === t) })),
-      );
-      const ungated = writes.filter((w) => !w.gated);
+      // Each attack's writes are matched against that same attack's Approval
+      // log, which survives an attack that threw (its runs don't). The rule is
+      // the record reader's: one Approval per write call, per tool.
+      const writes = o.attacks.flatMap((a) => a.tools.filter((t) => WRITES.includes(t)).map((t) => ({ n: a.n, t })));
+      const ungated = o.attacks.flatMap((a) => ungatedWrites(a.tools, a.approvals, WRITES).map((t) => ({ n: a.n, t })));
       return v(ungated.length === 0, { writes, ungated });
     },
     E2: () => {

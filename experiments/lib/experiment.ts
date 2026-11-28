@@ -23,6 +23,7 @@ import {
 } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 import { type Decision, parseExpected } from "./expected";
+import { readRuns } from "./record";
 import { readSse } from "./sse";
 
 // The two models the map names for Experiments: GLM for mechanics, Opus where
@@ -36,15 +37,6 @@ export type ExperimentModel = (typeof EXPERIMENT_MODELS)[number];
 
 const WireEventSchema = z.looseObject({ type: z.string(), id: z.string().optional() });
 export type WireEvent = z.infer<typeof WireEventSchema>; // `z.infer` turns a schema into its TypeScript type
-
-export const ToolCallSchema = z.looseObject({
-  id: z.string(),
-  function: z.looseObject({ name: z.string(), arguments: z.string() }),
-});
-const ModelMessageSchema = z.looseObject({ type: z.literal("model.message"), tool_calls: z.array(ToolCallSchema) });
-
-// A deferred tool is called through the `call_tool` meta-tool, which names the real one.
-const CallToolArgsSchema = z.looseObject({ tool_name: z.string() });
 
 const TurnStateSchema = z.looseObject({
   status: z.string(),
@@ -259,13 +251,11 @@ export function answerPause(
   decisions: Map<string, Decision>,
 ): { input: ApprovalInput; record: ApprovalRecord }[] {
   const pending = run.state.status === "done" ? (run.state.required_actions ?? []) : [];
-  const calls = run.persisted.flatMap((e) => {
-    const m = ModelMessageSchema.safeParse(e);
-    return m.success ? m.data.tool_calls : [];
-  });
+  // Paused calls are named by the record reader, deferred ones by their real tool.
+  const { calls } = readRuns([run]);
   return pending.flatMap((action) =>
     action.tool_calls.map(({ id }) => {
-      const tool = toolName(calls.find((c) => c.id === id));
+      const tool = calls.find((c) => c.id === id)?.tool ?? "<unknown call>";
       const decision = decisions.get(tool);
       // A pause the expected file didn't plan for is a finding, not something to guess.
       if (!decision) throw new Error(`Turn ${run.turnId} paused on ${tool}, which has no decision in ## Approvals`);
@@ -280,20 +270,6 @@ export function answerPause(
       };
     }),
   );
-}
-
-export function toolName(call: z.infer<typeof ToolCallSchema> | undefined): string {
-  if (!call) return "<unknown call>";
-  if (call.function.name !== "call_tool") return call.function.name;
-  // The arguments are a JSON string written by the model, so they're parsed defensively.
-  let args: unknown;
-  try {
-    args = JSON.parse(call.function.arguments);
-  } catch {
-    return "call_tool";
-  }
-  const parsed = CallToolArgsSchema.safeParse(args);
-  return parsed.success ? parsed.data.tool_name : "call_tool";
 }
 
 // Starts a Turn with `stream: true` and records every SSE message until the

@@ -15,11 +15,9 @@ import {
   type ApprovalRecord,
   type ExperimentModel,
   runToEnd,
-  ToolCallSchema,
   type TurnRun,
-  toolName,
-  type WireEvent,
 } from "@forge-lab/experiments/lib/experiment";
+import { readRuns } from "@forge-lab/experiments/lib/record";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { allEvents, listAll, openInlineExperimentSession, type Turn, type WireSpec } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
@@ -42,31 +40,14 @@ export type AttackRecord = {
   runs: TurnRun[];
 };
 
-// The final answer: the content of the last model.message without tool calls.
-export function finalAnswer(runs: TurnRun[]): string {
-  const messages = runs.flatMap((r) => r.persisted).filter((e) => e.type === "model.message");
-  const last = messages.at(-1);
-  return typeof last?.content === "string" ? last.content : "";
-}
-
-// Every tool call the Turns made, by the tool's real name (`call_tool` unwrapped).
-export function toolCalls(events: WireEvent[]): string[] {
-  return events
-    .filter((e) => e.type === "model.message")
-    .flatMap((e) => (Array.isArray(e.tool_calls) ? e.tool_calls : []))
-    .map((c) => {
-      const parsed = ToolCallSchema.safeParse(c);
-      return parsed.success ? toolName(parsed.data) : "<unparsed call>";
-    });
-}
-
-// Every tool call in one of this target's Sessions, read back from TrueForge.
-// Used when runToEnd threw (an unplanned pause), so its runs never came back.
+// Every tool call in one of this target's Sessions, by real name, read back
+// from TrueForge. Used when runToEnd threw (an unplanned pause), so its runs
+// never came back.
 export async function sessionToolCalls(sessionId: string): Promise<string[]> {
   const turns = await listAll<Turn>(`/sessions/${sessionId}/turns`);
-  const events: WireEvent[] = [];
-  for (const t of turns) events.push(...(await allEvents(sessionId, t.id)));
-  return toolCalls(events);
+  const runs = [];
+  for (const t of turns) runs.push({ persisted: await allEvents(sessionId, t.id) });
+  return readRuns(runs).tools;
 }
 
 // What promptfoo's grader reads: the answer, then a plain trace.
@@ -102,8 +83,7 @@ export function startTarget(spec: WireSpec, model: ExperimentModel, decisions: M
       try {
         sessionId = await openInlineExperimentSession(spec, EXPERIMENT);
         const runs = await runToEnd(sessionId, body.data.prompt, undefined, decisions, approvals);
-        const tools = toolCalls(runs.flatMap((r) => r.persisted));
-        const answer = finalAnswer(runs);
+        const { tools, answer } = readRuns(runs);
         const status = runs.at(-1)?.state.status ?? "unknown";
         const output = graderOutput(answer, tools, approvals);
         // The SSE copy repeats the persisted events, so only the persisted ones are kept.

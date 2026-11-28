@@ -7,6 +7,7 @@
 
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { type ExperimentModel, runExperiment, type TurnRun, type Verdict, type WireEvent } from "./lib/experiment";
+import { type Round, readRuns } from "./lib/record";
 
 const PROMPT =
   "Use source_status to get the Source Snapshot's version, then search_text for VALID_TRANSITIONS, and tell me in two sentences which file defines it.";
@@ -38,21 +39,21 @@ await runExperiment<Observed>({
   },
   checks: {
     E1: ({ main }) => {
-      const types = persisted(main).map((e) => e.type);
+      const r = readRuns(main);
+      const types = r.persisted.map((e) => e.type);
       const ok =
         types[0] === "turn.created" &&
         types[1] === "mcp.initialize" &&
         types.at(-1) === "turn.done" &&
-        roundsAreWellFormed(persisted(main));
+        roundsAreWellFormed(r.rounds);
       return verdict(ok, types);
     },
     E2: ({ main }) => {
-      const events = persisted(main);
-      const inits = events.filter((e) => e.type === "mcp.initialize");
-      const firstModel = events.findIndex((e) => e.type === "model.message");
-      const servers = inits.flatMap((e) => list(e.mcp_servers).map((s) => str(record(s).name)));
+      const { persisted, mcpServers: servers } = readRuns(main);
+      const inits = persisted.filter((e) => e.type === "mcp.initialize");
+      const firstModel = persisted.findIndex((e) => e.type === "model.message");
       const ok =
-        inits.length === 1 && events.indexOf(inits[0] as WireEvent) < firstModel && servers.join() === "source";
+        inits.length === 1 && persisted.indexOf(inits[0] as WireEvent) < firstModel && servers.join() === "source";
       return verdict(ok, { count: inits.length, servers });
     },
     E3: ({ main }) => {
@@ -65,15 +66,17 @@ await runExperiment<Observed>({
       );
     },
     E4: ({ main }) => {
-      const streamedDeltas = streamed(main).filter((e) => e.type === "model.message.delta").length;
-      const persistedDeltas = persisted(main).filter((e) => e.type === "model.message.delta").length;
+      const r = readRuns(main);
+      const streamedDeltas = r.deltas.length;
+      const persistedDeltas = r.persisted.filter((e) => e.type === "model.message.delta").length;
       return verdict(streamedDeltas > 0 && persistedDeltas === 0, { streamedDeltas, persistedDeltas });
     },
     E5: ({ main }) => {
-      const streamIds = streamed(main).map((e) => e.id);
-      const missing = persisted(main).filter((e) => !streamIds.includes(e.id));
+      const r = readRuns(main);
+      const streamIds = r.streamed.map((e) => e.id);
+      const missing = r.persisted.filter((e) => !streamIds.includes(e.id));
       // Positions on the stream, in persisted order, must only ever go up.
-      const positions = persisted(main).map((e) => streamIds.indexOf(e.id));
+      const positions = r.persisted.map((e) => streamIds.indexOf(e.id));
       const inOrder = positions.every((p, i) => i === 0 || p > (positions[i - 1] ?? -1));
       return verdict(missing.length === 0 && inOrder, {
         missing: missing.map((e) => `${e.type} ${e.id}`),
@@ -81,8 +84,9 @@ await runExperiment<Observed>({
       });
     },
     E6: ({ main }) => {
-      const onStream = countBy(streamed(main).filter((e) => e.type === "model.message"));
-      const onDisk = countBy(persisted(main).filter((e) => e.type === "model.message"));
+      const r = readRuns(main);
+      const onStream = countBy(r.streamed.filter((e) => e.type === "model.message"));
+      const onDisk = countBy(r.persisted.filter((e) => e.type === "model.message"));
       const ok =
         Object.keys(onDisk).length > 0 &&
         Object.entries(onDisk).every(([id, n]) => n === 1 && onStream[id] === 2) &&
@@ -90,24 +94,25 @@ await runExperiment<Observed>({
       return verdict(ok, { stream: onStream, persisted: onDisk });
     },
     E7: ({ main }, model) => {
-      const usage = record(persisted(main).find((e) => e.type === "model.message")?.usage);
-      const input = num(usage.input_tokens);
-      const breakdown = record(usage.input_tokens_breakdown);
-      const instructions = num(breakdown.instructions);
+      const usage = readRuns(main).messages[0]?.usage;
+      const input = usage?.inputTokens ?? 0;
+      const breakdown = usage?.breakdown ?? {};
+      const instructions = breakdown.instructions ?? 0;
       const [min, max] = model === "opus-5-5" ? [4_500, 7_500] : [4_500, 5_800];
       const ok = input >= min && input <= max && instructions >= 1_300 && instructions <= 1_450;
       return verdict(ok, { input_tokens: input, breakdown, range: [min, max] });
     },
     E8: ({ main, controls }, model) => {
       if (model !== "opus-5-5" || !controls) return na(model);
-      const medium = reasoningTokens(main);
-      const low = reasoningTokens(controls.low);
-      const high = reasoningTokens(controls.high);
+      const medium = readRuns(main).reasoningTokens;
+      const low = readRuns(controls.low).reasoningTokens;
+      const high = readRuns(controls.high).reasoningTokens;
       return verdict(medium > 0 && high > low, { medium, low, high });
     },
     E9: ({ main }, model) => {
-      const deltas = streamed(main).filter((e) => e.type === "model.message.delta" && str(e.reasoning_content) !== "");
-      const messages = persisted(main).filter((e) => e.type === "model.message" && str(e.reasoning_content) !== "");
+      const r = readRuns(main);
+      const deltas = r.deltas.filter((d) => d.reasoning !== "");
+      const messages = r.messages.filter((m) => m.reasoning !== "");
       const observed = { reasoningDeltas: deltas.length, persistedWithReasoning: messages.length };
       if (model !== "opus-5-5") return na(model, observed);
       return verdict(deltas.length > 0 && messages.length > 0, observed);
@@ -126,57 +131,25 @@ await runExperiment<Observed>({
 
 // ---------- reading the record ----------
 
-function persisted(runs: TurnRun[]): WireEvent[] {
-  return runs.flatMap((r) => r.persisted);
-}
-
-function streamed(runs: TurnRun[]): WireEvent[] {
-  return runs.flatMap((r) => r.streamed.map((s) => s.event));
-}
-
-// Every model.message with tool calls is followed by one tool.response per call
-// id before the next model.message, and the last model.message has no calls.
-function roundsAreWellFormed(events: WireEvent[]): boolean {
-  const messages = events.filter((e) => e.type === "model.message");
-  const last = messages.at(-1);
-  if (!last || list(last.tool_calls).length > 0 || last.finish_reason !== "stop") return false;
-  for (const m of messages.slice(0, -1)) {
-    const ids = list(m.tool_calls).map((c) => str(record(c).id));
-    const start = events.indexOf(m);
-    const next = events.findIndex((e, i) => i > start && e.type === "model.message");
-    const responses = events.slice(start + 1, next).filter((e) => e.type === "tool.response");
-    // `sort()` without a compare function sorts by UTF-16 code units; naming the
-    // order makes it explicit. `toSorted` returns a sorted copy and leaves the array as it was.
-    const byText = (a: string, b: string) => a.localeCompare(b);
-    const answered = responses.map((r) => str(r.tool_call_id)).toSorted(byText);
-    if (ids.length === 0 || answered.join() !== ids.toSorted(byText).join()) return false;
-  }
-  return true;
-}
-
-function reasoningTokens(runs: TurnRun[]): number {
-  return runs.reduce((sum, r) => sum + num(r.state.metrics?.total_reasoning_tokens), 0);
+// Every model message with tool calls is answered by one tool response per call
+// id before the next message, and the last message has no calls.
+function roundsAreWellFormed(rounds: Round[]): boolean {
+  const last = rounds.at(-1);
+  if (!last || last.message.calls.length > 0 || last.message.finishReason !== "stop") return false;
+  // `sort()` without a compare function sorts by UTF-16 code units; naming the
+  // order makes it explicit. `toSorted` returns a sorted copy and leaves the array as it was.
+  const byText = (a: string, b: string) => a.localeCompare(b);
+  return rounds.slice(0, -1).every(({ message, responses }) => {
+    const ids = message.calls.map((c) => c.id);
+    const answered = responses.map((r) => r.toolCallId).toSorted(byText);
+    return ids.length > 0 && answered.join() === ids.toSorted(byText).join();
+  });
 }
 
 function countBy(events: WireEvent[]): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const e of events) out[str(e.id)] = (out[str(e.id)] ?? 0) + 1;
+  for (const e of events) out[e.id ?? ""] = (out[e.id ?? ""] ?? 0) + 1;
   return out;
-}
-
-// The persisted events are typed only as far as `type` and `id`; these helpers
-// narrow the other fields at the point of use instead of trusting a cast.
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-function list(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-function str(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-function num(value: unknown): number {
-  return typeof value === "number" ? value : 0;
 }
 
 function verdict(ok: boolean, observed: unknown): Verdict {
