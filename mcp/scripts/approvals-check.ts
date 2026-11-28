@@ -21,6 +21,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { encodeExperimentTags } from "@forge-lab/lib/experiment-tags";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
+import { saveRecord } from "@forge-lab/lib/record";
 import {
   allEvents,
   api,
@@ -31,7 +32,6 @@ import {
   openInlineExperimentSession,
   SLOW_PROMPT,
   SMOKE_MODEL,
-  saveResults,
   serverVersion,
   type Turn,
   waitTurn,
@@ -296,5 +296,5 @@ results.failures = failures;
 console.log(
   JSON.stringify({ refusals: Object.keys(refusals).length, approvals, codeMode: results.codeMode, failures }, null, 2),
 );
-console.log(`Saved to ${await saveResults(`${import.meta.dir}/../approvals-results`, results)}`);
+console.log(`Saved to ${await saveRecord(`${import.meta.dir}/../approvals-results`, results)}`);
 process.exit(failures.length ? 1 : 0);

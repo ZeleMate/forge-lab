@@ -10,8 +10,7 @@
 
 import { parseExpected } from "@forge-lab/experiments/lib/expected";
 import { parseModel } from "@forge-lab/experiments/lib/experiment";
-import { redactChatTitles } from "@forge-lab/lib/redact";
-import { recordJson } from "@forge-lab/lib/trueforge";
+import { writeRecord } from "@forge-lab/lib/record";
 import { z } from "zod";
 import { sessionToolCalls } from "./target";
 import { check, EvalOutputSchema, tally } from "./verdicts";
@@ -56,10 +55,8 @@ const plugins = tally(evalOut.results.results);
 const observed = { ...record.observed, plugins, attacks };
 const verdicts = check({ plugins, costUsd: record.observed.costUsd, attacks }, model, expected.expectationIds);
 
-await Bun.write(
-  `${dir}/observed.json`,
-  await redactChatTitles(recordJson({ ...record, rescoredAt: new Date().toISOString(), verdicts, observed })),
-);
+// An existing envelope with new verdicts, so it's rewritten as it is rather than rebuilt.
+await writeRecord(`${dir}/observed.json`, { ...record, rescoredAt: new Date().toISOString(), verdicts, observed });
 for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
 console.log(
   `rescored ${model}: tool calls recovered for ${recovered} errored attack(s). Saved to ${dir}/observed.json`,

@@ -2,7 +2,8 @@
 // (#43). TrueForge titles a Session with its first user message, and the
 // `list_sessions` tool returns every Session's title, chats included, so any
 // record that holds a `list_sessions` result holds the first line of each chat.
-// The repo is public, so every record writer passes its text through here.
+// The repo is public, so every Record is passed through here by the record
+// writer, lib/record.ts (ADR 0005); this file only matches and replaces.
 //
 // A chat is any Session without the `experiment` tag, as for the sessions tools.
 
@@ -110,30 +111,28 @@ function keepKey(form: string, id: string): string {
   return `${head}${space}${quote}${mark(id)}${quote}`;
 }
 
-// What a record writer calls: fetches the current titles and redacts. It never
-// throws away a record: an exact form left over is impossible after the split,
-// and a suspect is printed (as an id) so the record can be checked before commit.
-// It also swaps the real home folder for `/Users/<user>`, which the pre-commit
-// hook would refuse anyway (scripts/hooks.ts no-home-paths).
-export async function redactChatTitles(text: string): Promise<string> {
-  const result = redactTitles(redactHome(text), await chatTitles());
-  for (const id of [...result.left, ...result.suspect])
-    console.warn(`redact: text from the title of chat ${id} may still be in this record; check it before committing`);
-  return result.text;
-}
-
-// `/Users/<name>` becomes `/Users/<user>`, also when a tool cut the name short
-// (seen on #43: a truncated result ended mid-name). Prefixes of 4 or more
-// characters count; shorter ones would match other folders.
+// The home folder becomes `/Users/<user>`: first the exact folder (whatever the
+// OS calls it), then `/Users/<name>` also when a tool cut the name short (seen on
+// #43: a truncated result ended mid-name). Prefixes of 4 or more characters
+// count; shorter ones would match other folders.
 // Kept apart so this file never spells a home path itself (scripts/hooks.ts no-home-paths).
 const USERS = "/Users/";
+const PLACEHOLDER = "/Users/<user>";
 
-export function redactHome(text: string, user = basename(homedir())): string {
-  let out = text;
-  for (let k = user.length; k >= 4; k--) {
-    // A lookahead so `/Users/<name>x` (a longer, different name) is left alone.
-    const prefix = user.slice(0, k).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    out = out.replace(new RegExp(`${USERS}${prefix}(?![A-Za-z0-9._-])`, "g"), "/Users/<user>");
-  }
+export function redactHome(text: string, home = homedir()): string {
+  // A one-character home ("/") would match every path, so only a real folder is replaced.
+  let out = home.length > 1 ? replacePath(text, escapeRegExp(home)) : text;
+  const user = basename(home);
+  for (let k = user.length; k >= 4; k--) out = replacePath(out, `${USERS}${escapeRegExp(user.slice(0, k))}`);
   return out;
+}
+
+// Replaces every match of `pattern`, but not where it's only the start of a
+// longer name: the lookahead leaves `/Users/<name>x` (a different user) alone.
+function replacePath(text: string, pattern: string): string {
+  return text.replace(new RegExp(`${pattern}(?![A-Za-z0-9._-])`, "g"), PLACEHOLDER);
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

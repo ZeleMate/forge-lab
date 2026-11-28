@@ -6,7 +6,8 @@
   "exports": {
     "./lib/experiment": "./lib/experiment.ts",
     "./lib/expected": "./lib/expected.ts",
-    "./lib/record": "./lib/record.ts"
+    "./lib/record": "./lib/record.ts",
+    "./lib/envelope": "./lib/envelope.ts"
   },
   "scripts": {
     "turn-anatomy": "bun turn-anatomy.ts",

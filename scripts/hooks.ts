@@ -31,7 +31,7 @@ function noEnv(files: string[]): void {
 }
 
 // Recorded results once carried the owner's username in sandbox paths, and
-// Gitleaks doesn't flag those. `/Users/<user>` is the placeholder saveResults writes.
+// Gitleaks doesn't flag those. `/Users/<user>` is the placeholder lib/record.ts writes.
 function noHomePaths(): void {
   // `--cached` searches what would be committed; `-I` skips binaries. Git exits 0 on a match.
   // `-z` ends each file name with a NUL, so a path with `:` in it still splits cleanly.

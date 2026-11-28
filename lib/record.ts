@@ -1,0 +1,80 @@
+// The only way a script writes a Record (ADR 0005). The repo is public, so
+// every write formats the JSON one way, swaps the home folder for
+// `/Users/<user>`, and takes out the titles of the user's chats (#43); no
+// parameter turns either off. Titles come from the running TrueForge server;
+// if they can't be fetched, nothing is written under the repo (fail closed).
+//
+//   import { saveRecord, writeRecord } from "@forge-lab/lib/record";
+
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { chatTitles, type Redaction, redactHome, redactTitles } from "./redact";
+
+// Writes `value` to `file`, a fixed path (an Experiment's `observed.json`).
+// Returns the path, so a script can print where its Record went.
+export async function writeRecord(file: string, value: unknown): Promise<string> {
+  const text = redactHome(format(value));
+  let redacted: Redaction;
+  try {
+    redacted = await redactChats(text);
+  } catch (error) {
+    // Kept outside the repo, so a run that cost money isn't lost and nothing
+    // unredacted reaches a `*-results/` folder. `mkdtemp` makes a folder only
+    // this user can read.
+    const copy = join(mkdtempSync(join(tmpdir(), "forge-lab-unredacted-")), basename(file));
+    await Bun.write(copy, text);
+    throw new Error(
+      `record: ${reason(error)}, so nothing was written to ${file}. The home-redacted text is in ${copy}; ` +
+        `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it to ${file}.`,
+      // `cause` keeps the original error attached for a stack trace.
+      { cause: error },
+    );
+  }
+  await Bun.write(file, redacted.text);
+  return file;
+}
+
+// Writes `value` to a new file in `dir` named for the current time, as the live
+// checks keep one Record per run. `dir` is the caller's absolute results folder,
+// e.g. `${import.meta.dir}/../smoke-results` (`import.meta.dir` is the folder of
+// the file that runs it).
+export async function saveRecord(dir: string, value: unknown): Promise<string> {
+  return writeRecord(`${dir}/${new Date().toISOString().replace(/[:.]/g, "-")}.json`, value);
+}
+
+// Redacts a file in place: a Record another tool wrote (promptfoo's
+// `promptfoo.json`), or an old one written before this module. Its text is kept
+// as it is otherwise. If the titles can't be fetched, the file is left alone.
+export async function rewriteRecord(file: string): Promise<Redaction> {
+  const text = redactHome(await Bun.file(file).text());
+  let redacted: Redaction;
+  try {
+    redacted = await redactChats(text);
+  } catch (error) {
+    throw new Error(`record: ${reason(error)}, so ${file} was left as it was; start \`bun run dev\` and retry`, {
+      cause: error,
+    });
+  }
+  await Bun.write(file, redacted.text);
+  return redacted;
+}
+
+// The format every committed Record already has: two-space JSON, no trailing newline.
+function format(value: unknown): string {
+  return JSON.stringify(value, null, 2);
+}
+
+// Fetches the current titles and redacts them. A fragment left over is printed
+// as a chat id, never as the title, so the Record can be checked before commit.
+async function redactChats(text: string): Promise<Redaction> {
+  const result = redactTitles(text, await chatTitles());
+  for (const id of [...result.left, ...result.suspect])
+    console.warn(`record: text from the title of chat ${id} may still be in this Record; check it before committing`);
+  return result;
+}
+
+// `instanceof` narrows `unknown` to `Error`, so `.message` type-checks.
+function reason(error: unknown): string {
+  return `couldn't fetch the chat titles from TrueForge (${error instanceof Error ? error.message : String(error)})`;
+}

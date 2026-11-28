@@ -9,6 +9,7 @@
 
 import { encodeExperimentTags } from "@forge-lab/lib/experiment-tags";
 import { PORTS } from "@forge-lab/lib/ports";
+import { saveRecord } from "@forge-lab/lib/record";
 import {
   allEvents,
   api,
@@ -17,7 +18,6 @@ import {
   ORIGIN,
   openExperimentSession,
   request,
-  saveResults,
   summarise,
   type Turn,
   upsertAgent,
@@ -195,7 +195,7 @@ record("register_probe_mcp", { status: register.status, body: register.text.slic
 if (MODE === "guard") {
   // E15: with the default network policy, TrueForge refuses the loopback URL
   // already at registration (the record above); nothing more to run.
-  console.log(`Saved to ${await saveResults(`${import.meta.dir}/../session-api-results`, results)}`);
+  console.log(`Saved to ${await saveRecord(`${import.meta.dir}/../session-api-results`, results)}`);
   probe.stop();
   process.exit(0);
 }
@@ -489,5 +489,5 @@ record("E8_payload_bytes", {
 });
 
 results.sessions = { A: sessionA, B: sessionB, C: sessionC, D: sessionD, source: sourceS, inline: sessionR };
-console.log(`Saved to ${await saveResults(`${import.meta.dir}/../session-api-results`, results)}`);
+console.log(`Saved to ${await saveRecord(`${import.meta.dir}/../session-api-results`, results)}`);
 probe.stop();

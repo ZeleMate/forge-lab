@@ -37,6 +37,10 @@ The local copy of TrueForge's source, pinned to the exact commit of the server v
 A named, repeatable scenario that deliberately triggers one harness behaviour (e.g. forced compaction, hitting the subagent cap, an SSE drop and resume) and records expected against observed.
 _Avoid_: test, demo
 
+**Record**:
+What a script committed of one run: an Experiment's expected-against-observed, or a live check's results, kept in a `*-results/` folder. The repo is public, so a Record never names the user's home folder or holds the title of a Chat Session.
+_Avoid_: results file, output, log
+
 **Experiment Session**:
 A Session tagged with `experiment` metadata, created for an Experiment. It's an inline Session carrying its own copy of Cartographer's spec, so an Experiment changes that copy and never the Cartographer Agent. It's the only kind of Session Cartographer's write tools (fork, re-run, cancel) may act on in place; the user's own chat Sessions are never tagged. Forking a chat Session replays its user messages into a new Experiment Session: the context is replayed, never copied. Its tags record its Experiment's name, its depth (how many forks it is from a root: a script's own Experiment Session and the user's chat are both depth 0), its origin (the Session and Turn it was forked from), and, while a fork replays a chat, whether the replay is running, done or failed.
 

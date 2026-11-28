@@ -5,9 +5,10 @@
 //   bun run ts-morph-bench -- --snapshot <dir> [--runs 7]
 //
 // The snapshot is TrueForge's source at 198a2ead, fetched outside the repo with
-// no dependency install (see ts-morph-results/README.md).
+// no dependency install (see ts-morph-results/README.md). Writing the Record
+// needs TrueForge running (`bun run dev`), for its chat-title redaction (ADR 0005).
 
-import { saveResults } from "@forge-lab/lib/trueforge";
+import { saveRecord } from "@forge-lab/lib/record";
 
 function arg(name: string): string | undefined {
   const i = Bun.argv.indexOf(name);
@@ -139,5 +140,5 @@ const detail = [
 console.log(`${table}\n\n${detail}\n`);
 console.log("Import health:", JSON.stringify(passes.bun[0]?.importHealth));
 console.log(
-  `Saved to ${await saveResults(`${import.meta.dir}/../ts-morph-results`, { snapshot, runs, table, detail, passes })}`,
+  `Saved to ${await saveRecord(`${import.meta.dir}/../ts-morph-results`, { snapshot, runs, table, detail, passes })}`,
 );

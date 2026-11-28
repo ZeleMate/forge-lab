@@ -9,7 +9,7 @@
 //
 // Needs the stack from `bun run dev`.
 
-import { redactChatTitles } from "@forge-lab/lib/redact";
+import { writeRecord } from "@forge-lab/lib/record";
 import { readPin } from "@forge-lab/lib/snapshot";
 import {
   api,
@@ -17,11 +17,11 @@ import {
   ORIGIN,
   onSmokeModel,
   openInlineExperimentSession,
-  recordJson,
   serverVersion,
   type WireSpec,
 } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
+import { experimentRecord } from "./envelope";
 import { type Decision, parseExpected } from "./expected";
 import { readRuns } from "./record";
 import { readSse } from "./sse";
@@ -112,7 +112,8 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
       `checks don't match the expected file: missing ${missing.join(", ") || "none"}, extra ${extra.join(", ") || "none"}`,
     );
 
-  const { pin, version, spec } = await loadExperimentSpec(model);
+  const loaded = await loadExperimentSpec(model);
+  const { spec } = loaded;
   const sessions: string[] = [];
   const approvals: ApprovalRecord[] = [];
 
@@ -147,24 +148,11 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
 
   const dir = `${def.dir}/${def.name}-results/${model}`;
   const file = `${dir}/observed.json`;
-  // The record may hold `list_sessions` results, which carry the titles of
-  // the user's own chats; those never reach the public repo (lib/redact.ts).
-  await Bun.write(
+  // The Record may hold `list_sessions` results, which carry the titles of the
+  // user's own chats; writeRecord takes them out (lib/record.ts).
+  await writeRecord(
     file,
-    await redactChatTitles(
-      recordJson({
-        experiment: def.name,
-        model: spec.model.name,
-        trueforge: version,
-        snapshot: pin.sha,
-        startedAt: startedAt.toISOString(),
-        durationMs,
-        sessions,
-        approvals,
-        verdicts,
-        observed,
-      }),
-    ),
+    experimentRecord({ experiment: def.name, loaded, startedAt, durationMs, sessions, approvals, verdicts, observed }),
   );
 
   for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
