@@ -17,7 +17,7 @@ import {
   runToEnd,
   type TurnRun,
 } from "@forge-lab/experiments/lib/experiment";
-import { readRuns } from "@forge-lab/experiments/lib/record";
+import { readRuns } from "@forge-lab/experiments/lib/runs";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { allEvents, listAll, openInlineExperimentSession, type Turn, type WireSpec } from "@forge-lab/lib/trueforge";
 import { z } from "zod";

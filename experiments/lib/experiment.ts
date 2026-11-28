@@ -23,7 +23,7 @@ import {
 import { z } from "zod";
 import { experimentRecord } from "./envelope";
 import { type Decision, parseExpected } from "./expected";
-import { readRuns } from "./record";
+import { readRuns } from "./runs";
 import { readSse } from "./sse";
 
 // The two models the map names for Experiments: GLM for mechanics, Opus where

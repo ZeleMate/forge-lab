@@ -7,7 +7,7 @@
 
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { type ExperimentModel, runExperiment, type TurnRun, type Verdict, type WireEvent } from "./lib/experiment";
-import { type Round, readRuns } from "./lib/record";
+import { type Round, readRuns } from "./lib/runs";
 
 const PROMPT =
   "Use source_status to get the Source Snapshot's version, then search_text for VALID_TRANSITIONS, and tell me in two sentences which file defines it.";

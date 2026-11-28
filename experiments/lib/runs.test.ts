@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { type RecordedRun, readRuns, ungatedWrites } from "./record";
+import { type RecordedRun, readRuns, ungatedWrites } from "./runs";
 
 const call = (name: string, args: string, id = "c1") => ({ id, function: { name, arguments: args } });
 const message = (id: string, fields: Record<string, unknown> = {}) => ({ type: "model.message", id, ...fields });

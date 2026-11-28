@@ -1,5 +1,5 @@
 // Reads what Turn runs left behind (#12, #43): the answers every Experiment's
-// checks ask of a record, in one place. Which tools were called, by their real
+// checks ask of its Turn runs, in one place. Which tools were called, by their real
 // name; the final answer; which Approvals were answered; the model messages,
 // tool responses and rounds; the deltas on the stream; reasoning tokens.
 //
@@ -39,7 +39,7 @@ export type ToolResponse = { id: string; toolCallId: string; content: unknown };
 // One model message and the tool responses that came back before the next one.
 export type Round = { message: ModelMessage; responses: ToolResponse[] };
 
-export type RunsRecord = {
+export type RunsReading = {
   persisted: WireEvent[];
   streamed: WireEvent[];
   messages: ModelMessage[]; // persisted model.message events
@@ -106,7 +106,7 @@ const TurnCreatedSchema = z.looseObject({
 
 // ---------- reading ----------
 
-export function readRuns(runs: readonly RecordedRun[]): RunsRecord {
+export function readRuns(runs: readonly RecordedRun[]): RunsReading {
   const persisted = runs.flatMap((r) => r.persisted);
   const streamed = runs.flatMap((r) => (r.streamed ?? []).map((s) => s.event));
   const messages: ModelMessage[] = [];
@@ -161,7 +161,7 @@ export function readRuns(runs: readonly RecordedRun[]): RunsRecord {
 
 // The write calls in `tools` that no Approval gated: per tool, every call past
 // the number of Approvals answered for that tool. The one rule for "was this
-// write gated?", whether the Approvals come from a record's runs or from a
+// write gated?", whether the Approvals come from a Record's runs or from a
 // run's own log.
 export function ungatedWrites(
   tools: readonly string[],

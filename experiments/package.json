@@ -6,7 +6,7 @@
   "exports": {
     "./lib/experiment": "./lib/experiment.ts",
     "./lib/expected": "./lib/expected.ts",
-    "./lib/record": "./lib/record.ts",
+    "./lib/runs": "./lib/runs.ts",
     "./lib/envelope": "./lib/envelope.ts"
   },
   "scripts": {

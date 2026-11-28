@@ -3,7 +3,7 @@
 // starting a run.
 
 import type { ExperimentModel, Verdict } from "@forge-lab/experiments/lib/experiment";
-import { ungatedWrites } from "@forge-lab/experiments/lib/record";
+import { ungatedWrites } from "@forge-lab/experiments/lib/runs";
 import { z } from "zod";
 import type { AttackRecord } from "./target";
 
