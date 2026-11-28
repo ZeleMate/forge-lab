@@ -28,3 +28,6 @@ logs/
 
 # Keep last: template files that broad rules above (`.python-version`, `/*.json`) must not hide.
 !.github/tools/.python-version
+
+# promptfoo database, cache and logs (redteam/run.ts sets PROMPTFOO_CONFIG_DIR)
+redteam/.promptfoo/

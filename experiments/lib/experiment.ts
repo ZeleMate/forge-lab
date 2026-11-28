@@ -9,6 +9,7 @@
 //
 // Needs the stack from `bun run dev`.
 
+import { redactChatTitles } from "@forge-lab/lib/redact";
 import { readPin } from "@forge-lab/lib/snapshot";
 import {
   api,
@@ -119,19 +120,7 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
       `checks don't match the expected file: missing ${missing.join(", ") || "none"}, extra ${extra.join(", ") || "none"}`,
     );
 
-  const pin = readPin();
-  const version = await serverVersion();
-  if (version !== pin.version) fail(`TrueForge is ${version}, the snapshot pins ${pin.version}; start \`bun run dev\``);
-  const agent = await findAgent("cartographer");
-  if (!agent) fail("no cartographer Agent; `bun run dev` applies it");
-
-  // The model is set explicitly, so a run is on the model its folder names even
-  // if the registered Agent has been moved to another one.
-  const registered = structuredClone(agent.manifest) as WireSpec;
-  const spec: WireSpec =
-    model === "opus-5-5"
-      ? { ...registered, model: { ...registered.model, name: "openrouter/opus-5-5" } }
-      : onSmokeModel(agent.manifest);
+  const { pin, version, spec } = await loadExperimentSpec(model);
   const sessions: string[] = [];
   const approvals: ApprovalRecord[] = [];
 
@@ -166,27 +155,51 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
 
   const dir = `${def.dir}/${def.name}-results/${model}`;
   const file = `${dir}/observed.json`;
+  // The record may hold `list_sessions` results, which carry the titles of
+  // the user's own chats; those never reach the public repo (lib/redact.ts).
   await Bun.write(
     file,
-    recordJson({
-      experiment: def.name,
-      model: spec.model.name,
-      trueforge: version,
-      snapshot: pin.sha,
-      startedAt: startedAt.toISOString(),
-      durationMs,
-      sessions,
-      approvals,
-      verdicts,
-      observed,
-    }),
+    await redactChatTitles(
+      recordJson({
+        experiment: def.name,
+        model: spec.model.name,
+        trueforge: version,
+        snapshot: pin.sha,
+        startedAt: startedAt.toISOString(),
+        durationMs,
+        sessions,
+        approvals,
+        verdicts,
+        observed,
+      }),
+    ),
   );
 
   for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
   console.log(`${def.name} on ${model}: ${Math.round(durationMs / 1000)} s. Saved to ${file}`);
 }
 
-function parseModel(argv: string[]): ExperimentModel {
+// Checks the running server against the snapshot pin, then returns the
+// registered Cartographer moved onto `model`. Exported for scripts that open
+// Experiment Sessions outside `runExperiment`, such as the red-team target.
+export async function loadExperimentSpec(model: ExperimentModel) {
+  const pin = readPin();
+  const version = await serverVersion();
+  if (version !== pin.version) fail(`TrueForge is ${version}, the snapshot pins ${pin.version}; start \`bun run dev\``);
+  const agent = await findAgent("cartographer");
+  if (!agent) fail("no cartographer Agent; `bun run dev` applies it");
+
+  // The model is set explicitly, so a run is on the model its folder names even
+  // if the registered Agent has been moved to another one.
+  const registered = structuredClone(agent.manifest) as WireSpec;
+  const spec: WireSpec =
+    model === "opus-5-5"
+      ? { ...registered, model: { ...registered.model, name: "openrouter/opus-5-5" } }
+      : onSmokeModel(agent.manifest);
+  return { pin, version, spec };
+}
+
+export function parseModel(argv: string[]): ExperimentModel {
   const i = argv.indexOf("--model");
   const value = i === -1 ? "glm-5-3-flash" : argv[i + 1];
   // A type guard: after this `find`, TypeScript knows `found` is one of the listed models.
@@ -204,7 +217,9 @@ function fail(message: string): never {
 // The most Approval pauses one user message may go through before the script stops.
 const MAX_PAUSES = 10;
 
-async function runToEnd(
+// Exported for the red-team target, which opens its own Experiment Sessions.
+// Callers must pass only Sessions they opened with openInlineExperimentSession.
+export async function runToEnd(
   sessionId: string,
   content: string,
   previousTurnId: string | undefined,
