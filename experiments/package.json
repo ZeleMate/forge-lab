@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     "./lib/experiment": "./lib/experiment.ts",
-    "./lib/expected": "./lib/expected.ts"
+    "./lib/expected": "./lib/expected.ts",
+    "./lib/envelope": "./lib/envelope.ts"
   },
   "scripts": {
     "turn-anatomy": "bun turn-anatomy.ts",

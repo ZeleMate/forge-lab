@@ -1,0 +1,95 @@
+// The record writer's interface (ADR 0005): every way of writing a Record
+// redacts both the home folder and the titles of the user's chats, and nothing
+// is written under the repo when the titles can't be fetched. `fetch` is
+// replaced, so no TrueForge server is needed.
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { TRUEFORGE_ORIGIN } from "./ports";
+import { rewriteRecord, saveRecord, writeRecord } from "./record";
+
+const chat = { id: "01chat", title: "Plan the move to Lisbon in spring" };
+const experiment = { id: "01exp", title: "an Experiment Session title", metadata: { experiment: "smoke" } };
+// What a record holds: a sandbox path, and a `list_sessions` result nested as a JSON string.
+const value = {
+  sandbox: `${homedir()}/Library/x`,
+  content: JSON.stringify({ sessions: [chat, experiment] }),
+};
+
+const fetchSpy = spyOn(globalThis, "fetch");
+let dir = "";
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "forge-lab-record-test-"));
+  // One page of sessions; each write fetches the titles once, and a body can be read only once.
+  fetchSpy.mockResolvedValue(Response.json({ data: [chat, experiment], pagination: {} }));
+});
+afterEach(() => {
+  fetchSpy.mockReset();
+  rmSync(dir, { recursive: true });
+});
+afterAll(() => fetchSpy.mockRestore());
+
+function expectRedacted(text: string) {
+  expect(text).toContain("/Users/<user>/Library/x");
+  expect(text).not.toContain(homedir());
+  expect(text).not.toContain("Lisbon");
+  expect(text).toContain("[title of chat 01chat redacted]");
+  // An Experiment Session's title isn't the user's, so it stays.
+  expect(text).toContain(experiment.title);
+}
+
+test("writeRecord writes both redactions, as two-space JSON, to the file it's given", async () => {
+  const file = join(dir, "observed.json");
+  expect(await writeRecord(file, value)).toBe(file);
+  const saved = readFileSync(file, "utf8");
+  expectRedacted(saved);
+  expect(saved.startsWith('{\n  "sandbox"')).toBe(true);
+  // The titles came from TrueForge's session list.
+  expect(String(fetchSpy.mock.calls[0]?.[0])).toStartWith(`${TRUEFORGE_ORIGIN}/api/v1/sessions?`);
+});
+
+test("saveRecord writes a new timestamped file in the folder, with both redactions", async () => {
+  const file = await saveRecord(dir, value);
+  expect(file).toMatch(/\/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z\.json$/);
+  expectRedacted(readFileSync(file, "utf8"));
+});
+
+test("rewriteRecord redacts a file another tool wrote, in place, and reports what it did", async () => {
+  const file = join(dir, "promptfoo.json");
+  writeFileSync(file, JSON.stringify(value));
+  const { replaced, left, suspect } = await rewriteRecord(file);
+  expect([replaced, left, suspect]).toEqual([1, [], []]);
+  expectRedacted(readFileSync(file, "utf8"));
+});
+
+test("with TrueForge down, writeRecord writes nothing under the repo and keeps a copy elsewhere", async () => {
+  // What `fetch` throws when nothing listens on the port.
+  fetchSpy.mockRejectedValue(new TypeError("Unable to connect"));
+  const file = join(dir, "observed.json");
+  // `.then(onOk, onFail)` turns the rejection into a value, so the test can read its message.
+  const error = await writeRecord(file, value).then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(Error);
+  expect(existsSync(file)).toBe(false);
+  expect(readdirSync(dir)).toEqual([]);
+
+  // The error names the copy, outside `dir`, with the home folder already redacted.
+  const copy = String((error as Error).message).match(/ in (\S+\.json);/)?.[1] ?? "";
+  expect(copy.startsWith(dir)).toBe(false);
+  const kept = readFileSync(copy, "utf8");
+  expect(kept).toContain("/Users/<user>/Library/x");
+  expect(kept).not.toContain(homedir());
+  rmSync(join(copy, ".."), { recursive: true });
+});
+
+test("an HTTP error from TrueForge fails closed too, and rewriteRecord leaves its file alone", async () => {
+  fetchSpy.mockResolvedValue(new Response("down", { status: 503 }));
+  const file = join(dir, "promptfoo.json");
+  const original = JSON.stringify(value);
+  writeFileSync(file, original);
+  await expect(rewriteRecord(file)).rejects.toThrow("HTTP 503");
+  expect(readFileSync(file, "utf8")).toBe(original);
+});

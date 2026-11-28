@@ -1,7 +1,6 @@
 // Shared helpers for talking to the local TrueForge server.
 // Scripts import what they need: `import { api, runTurn } from "@forge-lab/lib/trueforge"`.
 
-import { homedir } from "node:os";
 import { encodeExperimentTags } from "./experiment-tags";
 import { TRUEFORGE_ORIGIN } from "./ports";
 
@@ -233,18 +232,4 @@ export function summarise(turn: Turn & { wallMs?: number }, events: Event[]) {
     usedSubagent: toolCalls.includes("create_sub_agent"),
     cacheReadTokens: cacheRead,
   };
-}
-
-// `dir` is the caller's absolute results folder, e.g. `${import.meta.dir}/../smoke-results`
-// (`import.meta.dir` is the folder of the file that writes it, so it names the caller's own).
-export async function saveResults(dir: string, results: unknown) {
-  const file = `${dir}/${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-  await Bun.write(file, recordJson(results));
-  return file;
-}
-
-// Results as committed JSON. Results get committed, and sandbox paths in them
-// contain the home folder and so the username, which this replaces.
-export function recordJson(results: unknown): string {
-  return JSON.stringify(results, null, 2).replaceAll(homedir(), "/Users/<user>");
 }

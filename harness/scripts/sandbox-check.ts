@@ -9,12 +9,12 @@
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
+import { saveRecord } from "@forge-lab/lib/record";
 import {
   allEvents,
   ensureDeepWiki,
   openExperimentSession,
   runTurn,
-  saveResults,
   serverVersion,
   summarise,
   upsertAgent,
@@ -72,4 +72,4 @@ for (const [name, prompt] of Object.entries(prompts)) {
   console.log(`== ${name}\n${JSON.stringify(results[name], null, 2)}\n`);
 }
 
-console.log(`Saved to ${await saveResults(`${import.meta.dir}/../sandbox-results`, results)}`);
+console.log(`Saved to ${await saveRecord(`${import.meta.dir}/../sandbox-results`, results)}`);

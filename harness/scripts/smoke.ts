@@ -8,6 +8,7 @@
 // Turn plus a short follow-up (cache check), and, on GLM, a Subagent Turn.
 // It never touches provider keys: TrueForge already holds them.
 
+import { saveRecord } from "@forge-lab/lib/record";
 import {
   ALL_MODELS,
   allEvents,
@@ -15,7 +16,6 @@ import {
   type ModelName, // `type` imports are erased at runtime; they exist only for the compiler
   openExperimentSession,
   runTurn,
-  saveResults,
   serverVersion,
   summarise,
   upsertAgent,
@@ -67,4 +67,4 @@ for (const model of models) {
   console.log("%s\n", JSON.stringify(r, null, 2));
 }
 
-console.log(`Saved to ${await saveResults(`${import.meta.dir}/../smoke-results`, results)}`);
+console.log(`Saved to ${await saveRecord(`${import.meta.dir}/../smoke-results`, results)}`);
