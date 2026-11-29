@@ -8,8 +8,8 @@
   },
   "dependencies": {
     "@forge-lab/lib": "workspace:*",
-    "@truefoundry/trueforge-sdk": "0.184.1",
-    "@truefoundry/trueforge-ui": "0.184.1",
+    "@truefoundry/trueforge-sdk": "0.185.0",
+    "@truefoundry/trueforge-ui": "0.185.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
