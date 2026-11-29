@@ -7,11 +7,14 @@
     "./lib/experiment": "./lib/experiment.ts",
     "./lib/expected": "./lib/expected.ts",
     "./lib/runs": "./lib/runs.ts",
-    "./lib/envelope": "./lib/envelope.ts"
+    "./lib/envelope": "./lib/envelope.ts",
+    "./lib/spec": "./lib/spec.ts"
   },
   "scripts": {
     "turn-anatomy": "bun turn-anatomy.ts",
     "redteam-seeded": "bun redteam-seeded.ts",
+    "deferred-vs-preloaded": "bun deferred-vs-preloaded.ts",
+    "annotation-gates": "bun annotation-gates.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

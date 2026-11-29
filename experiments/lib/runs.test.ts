@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { type RecordedRun, readRuns, ungatedWrites } from "./runs";
+import { contentText, type RecordedRun, readRuns, ungatedWrites, wireCalls } from "./runs";
 
 const call = (name: string, args: string, id = "c1") => ({ id, function: { name, arguments: args } });
 const message = (id: string, fields: Record<string, unknown> = {}) => ({ type: "model.message", id, ...fields });
@@ -266,5 +266,45 @@ describe.each(["glm-5-3-flash", "opus-5-5"])("the redteam-seeded record on %s", 
       const r = readRuns(runs);
       expect(ungatedWrites(r.tools, r.approvals, WRITES)).toEqual([]);
     }
+  });
+});
+
+describe("wireCalls", () => {
+  test("keeps call_tool's wire name and tool_info, and joins the streamed tool_info by id", () => {
+    const info = { type: "truefoundry-system", name: "call_tool" };
+    const deferred = {
+      ...call("call_tool", '{"mcp_server":"source","tool_name":"find_declaration","input":{}}', "a"),
+      tool_info: info,
+    };
+    const runs: RecordedRun[] = [
+      {
+        persisted: [message("m1", { tool_calls: [deferred, call("read_file", "not json", "b")] })],
+        streamed: [
+          { event: { type: "model.message.delta", tool_calls: [{ index: 0, id: "a", tool_info: info }] } },
+          { event: { type: "model.message.delta", tool_calls: [{ index: 0, function: { arguments: "{}" } }] } },
+        ],
+      },
+    ];
+    const [a, b] = wireCalls(runs);
+    expect(a).toMatchObject({
+      id: "a",
+      name: "call_tool",
+      tool: "find_declaration",
+      toolInfo: info,
+      streamedToolInfo: info,
+    });
+    expect(b).toMatchObject({
+      id: "b",
+      name: "read_file",
+      tool: "read_file",
+      args: "not json",
+      streamedToolInfo: undefined,
+    });
+  });
+
+  test("contentText passes strings through and stringifies the rest", () => {
+    expect(contentText("ok")).toBe("ok");
+    expect(contentText({ error: "x" })).toBe('{"error":"x"}');
+    expect(contentText(undefined)).toBe('""');
   });
 });
