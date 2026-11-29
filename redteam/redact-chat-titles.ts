@@ -17,7 +17,16 @@ if (files.length === 0) {
 
 let failed = false;
 for (const file of files) {
-  const { replaced, left, suspect } = await rewriteRecord(file);
+  // One file failing (TrueForge stopped mid-loop) doesn't stop the others.
+  let result: Awaited<ReturnType<typeof rewriteRecord>>; // the type the Promise resolves to
+  try {
+    result = await rewriteRecord(file);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    failed = true;
+    continue;
+  }
+  const { replaced, left, suspect } = result;
   const flagged = [...left, ...suspect];
   console.log(
     `${file}: ${replaced} title(s) redacted${flagged.length ? `, CHECK by hand for ${flagged.join(", ")}` : ""}`,

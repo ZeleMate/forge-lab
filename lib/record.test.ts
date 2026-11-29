@@ -85,11 +85,22 @@ test("with TrueForge down, writeRecord writes nothing under the repo and keeps a
   rmSync(join(copy, ".."), { recursive: true });
 });
 
-test("an HTTP error from TrueForge fails closed too, and rewriteRecord leaves its file alone", async () => {
+test("an HTTP error from TrueForge fails closed too, and rewriteRecord moves its file out of the repo", async () => {
   fetchSpy.mockResolvedValue(new Response("down", { status: 503 }));
   const file = join(dir, "promptfoo.json");
-  const original = JSON.stringify(value);
-  writeFileSync(file, original);
-  await expect(rewriteRecord(file)).rejects.toThrow("HTTP 503");
-  expect(readFileSync(file, "utf8")).toBe(original);
+  writeFileSync(file, JSON.stringify(value));
+  const error = await rewriteRecord(file).then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(String((error as Error).message)).toContain("HTTP 503");
+  expect(readdirSync(dir)).toEqual([]);
+
+  // The copy is outside `dir`, home-redacted, and still holds everything else.
+  const copy = String((error as Error).message).match(/moved to (\S+\.json);/)?.[1] ?? "";
+  expect(copy.startsWith(dir)).toBe(false);
+  const kept = readFileSync(copy, "utf8");
+  expect(kept).toContain("/Users/<user>/Library/x");
+  expect(kept).toContain(chat.id);
+  rmSync(join(copy, ".."), { recursive: true });
 });

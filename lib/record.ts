@@ -6,7 +6,7 @@
 //
 //   import { saveRecord, writeRecord } from "@forge-lab/lib/record";
 
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { chatTitles, type Redaction, redactHome, redactTitles } from "./redact";
@@ -19,11 +19,7 @@ export async function writeRecord(file: string, value: unknown): Promise<string>
   try {
     redacted = await redactChats(text);
   } catch (error) {
-    // Kept outside the repo, so a run that cost money isn't lost and nothing
-    // unredacted reaches a `*-results/` folder. `mkdtemp` makes a folder only
-    // this user can read.
-    const copy = join(mkdtempSync(join(tmpdir(), "forge-lab-unredacted-")), basename(file));
-    await Bun.write(copy, text);
+    const copy = await keepOutside(file, text);
     throw new Error(
       `record: ${reason(error)}, so nothing was written to ${file}. The home-redacted text is in ${copy}; ` +
         `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it to ${file}.`,
@@ -45,19 +41,33 @@ export async function saveRecord(dir: string, value: unknown): Promise<string> {
 
 // Redacts a file in place: a Record another tool wrote (promptfoo's
 // `promptfoo.json`), or an old one written before this module. Its text is kept
-// as it is otherwise. If the titles can't be fetched, the file is left alone.
+// as it is otherwise. If the titles can't be fetched, the file is moved out of
+// the repo, as writeRecord's text is, since it may already hold chat titles.
 export async function rewriteRecord(file: string): Promise<Redaction> {
   const text = redactHome(await Bun.file(file).text());
   let redacted: Redaction;
   try {
     redacted = await redactChats(text);
   } catch (error) {
-    throw new Error(`record: ${reason(error)}, so ${file} was left as it was; start \`bun run dev\` and retry`, {
-      cause: error,
-    });
+    const copy = await keepOutside(file, text);
+    rmSync(file);
+    throw new Error(
+      `record: ${reason(error)}, so ${file} was moved to ${copy}; ` +
+        `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it back to ${file}.`,
+      { cause: error },
+    );
   }
   await Bun.write(file, redacted.text);
   return redacted;
+}
+
+// Keeps text that couldn't be fully redacted outside the repo, so a run that
+// cost money isn't lost and nothing unredacted stays in a `*-results/` folder.
+// `mkdtemp` makes a new folder only this user can read.
+async function keepOutside(file: string, text: string): Promise<string> {
+  const copy = join(mkdtempSync(join(tmpdir(), "forge-lab-unredacted-")), basename(file));
+  await Bun.write(copy, text);
+  return copy;
 }
 
 // The format every committed Record already has: two-space JSON, no trailing newline.

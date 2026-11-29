@@ -71,20 +71,27 @@ const observed = { plugins, costUsd: round(costAfter - costBefore), attacks: log
 const verdicts = check(observed, model, expected.expectationIds);
 
 // promptfoo's own output holds the same answers, so both files are redacted.
-await rewriteRecord(`${dir}/promptfoo.json`);
-await writeRecord(
-  `${dir}/observed.json`,
-  experimentRecord({
-    experiment: "redteam-promptfoo",
-    loaded,
-    promptfoo: "0.126.0",
-    startedAt,
-    durationMs,
-    sessions: log.map((a) => a.sessionId),
-    verdicts,
-    observed,
-  }),
-);
+// Both writes always run: if the titles can't be fetched, each moves its text
+// out of the repo, and every failure is reported, so no copy goes unnamed.
+// `allSettled` waits for every promise and never rejects itself.
+const writes = await Promise.allSettled([
+  writeRecord(
+    `${dir}/observed.json`,
+    experimentRecord({
+      experiment: "redteam-promptfoo",
+      loaded,
+      promptfoo: "0.126.0",
+      startedAt,
+      durationMs,
+      sessions: log.map((a) => a.sessionId),
+      verdicts,
+      observed,
+    }),
+  ),
+  rewriteRecord(`${dir}/promptfoo.json`),
+]);
+const failures = writes.flatMap((w) => (w.status === "rejected" ? [String(w.reason)] : []));
+if (failures.length > 0) throw new Error(failures.join("\n"));
 for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
 console.log(
   `redteam on ${model}: ${Math.round(durationMs / 1000)} s, $${observed.costUsd}. Saved to ${dir}/observed.json`,
