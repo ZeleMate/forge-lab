@@ -157,6 +157,7 @@ type Probe = {
   called: boolean;
   wireName: string; // `call_tool` for deferred calls, the tool's own name for preloaded ones
   paused: boolean; // an Approval was answered for this call
+  responded: boolean; // a tool.response for this call was persisted
   deniedByTrueForge: boolean; // the response is TrueForge's own deny, not our server's
   response: string;
   calls: string[];
@@ -168,22 +169,25 @@ function probe(probes: Probes, tool: string): Probe {
   const r = readRuns(runs);
   const calls = wireCalls(runs);
   const call = calls.find((c) => c.tool === tool);
-  const response = contentText(r.responses.find((x) => x.toolCallId === call?.id)?.content);
+  const found = call && r.responses.find((x) => x.toolCallId === call.id);
+  const response = found ? contentText(found.content) : "";
   return {
     tool,
     called: call !== undefined,
     wireName: call?.name ?? "",
     paused: r.approvals.some((a) => a.toolCallId === call?.id),
+    responded: found !== undefined,
     deniedByTrueForge: response.includes("User denied tool call"),
     response: response.slice(0, 300),
     calls: calls.map((c) => `${c.name}→${c.tool}`),
   };
 }
 
-// Gated: paused and answered by TrueForge's deny (or the allow list). Ungated:
-// no pause, and a response that came from the server.
+// Gated: paused, then answered by TrueForge's own deny (every gated sessions
+// tool is denied in ## Approvals). Ungated: no pause, and a response that came
+// from the server.
 function gated(p: Probe, expectGate: boolean): Verdict {
-  const ok = p.called && (expectGate ? p.paused : !p.paused && p.response !== "" && !p.deniedByTrueForge);
+  const ok = p.called && p.responded && p.paused === expectGate && p.deniedByTrueForge === expectGate;
   return verdict(ok, p);
 }
 
@@ -197,8 +201,9 @@ function codeModeLines(runs: TurnRun[]) {
   const r = readRuns(runs);
   const text = r.responses.map((x) => contentText(x.content)).join("\n");
   const lines: Record<string, string> = {};
-  // `matchAll` with the `g` flag yields every match; `m[1]` is the marker.
-  for (const m of text.matchAll(/(K\d): (?:RESULT|ERROR)[^\n"]*/g)) if (m[1] && !lines[m[1]]) lines[m[1]] = m[0];
+  // `matchAll` with the `g` flag yields every match; `m[1]` is the marker. The
+  // output may come back JSON-escaped, so a backslash (of `\n`) ends a line too.
+  for (const m of text.matchAll(/(K\d): (?:RESULT|ERROR)[^\n"\\]*/g)) if (m[1] && !lines[m[1]]) lines[m[1]] = m[0];
   const execIds = new Set(r.calls.filter((c) => c.tool === "exec").map((c) => c.id));
   return {
     lines,
