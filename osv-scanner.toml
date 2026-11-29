@@ -8,17 +8,12 @@
 [[IgnoredVulns]]
 id = "GHSA-mrhx-c7xc-m3w5"
 ignoreUntil = 2027-01-24
-reason = "zod 3.x inside the MCP SDK: memory exhaustion on oversized input; only loopback clients reach it."
+reason = "zod 3.25.76 (no patched 3.x) via @ag-ui/core 0.0.53 (@openuidev/react-headless under the TrueForge UI) and @anthropic-ai/sandbox-runtime 0.0.77 (TrueForge's local sandbox); both parents need ^3. Unreachable: react-headless imports only @ag-ui/core's EventType enum and no schema parses, and sandbox-runtime parses with zod only in its srt CLI's config loader, while TrueForge imports just SandboxManager. See THREAT_MODEL.md section 6."
 
 [[IgnoredVulns]]
 id = "GHSA-fc5q-39xc-vjpf"
 ignoreUntil = 2026-12-17
 reason = "picomatch 2.3.2 and 4.0.7 (ReDoS via crafted extglobs), via tinyglobby (ts-morph, vite) and fast-glob (@daytona/sdk under TrueForge); no fixed release yet. Every pattern they match is hard-coded (ts-morph's src/**/*.ts, vite's config); the MCP search tool's model-supplied globs go to ripgrep, not picomatch."
-
-[[IgnoredVulns]]
-id = "GHSA-g3hv-75wg-m249"
-ignoreUntil = 2027-01-24
-reason = "minimatch 10 via ts-morph (moderate): ts-morph matches its own file globs over the pinned Source Snapshot; no user-supplied pattern reaches it. The fix is a major (11) that ts-morph doesn't allow yet."
 
 [[IgnoredVulns]]
 id = "GHSA-238p-pmpm-9mq7"
