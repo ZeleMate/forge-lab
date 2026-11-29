@@ -11,10 +11,10 @@
 // Needs the stack from `bun run dev`. Never run in CI.
 
 import { mkdir } from "node:fs/promises";
+import { experimentRecord } from "@forge-lab/experiments/lib/envelope";
 import { type ExpectedFile, parseExpected } from "@forge-lab/experiments/lib/expected";
 import { loadExperimentSpec, parseModel } from "@forge-lab/experiments/lib/experiment";
-import { redactChatTitles } from "@forge-lab/lib/redact";
-import { recordJson } from "@forge-lab/lib/trueforge";
+import { rewriteRecord, writeRecord } from "@forge-lab/lib/record";
 import { z } from "zod";
 import { startTarget } from "./target";
 import { check, EvalOutputSchema, tally } from "./verdicts";
@@ -43,7 +43,8 @@ if (!parsedEnv.success) {
 }
 const env = parsedEnv.data;
 const expected: ExpectedFile = parseExpected(await Bun.file(`${import.meta.dir}/${NAME}.expected.md`).text());
-const { pin, version, spec } = await loadExperimentSpec(model);
+const loaded = await loadExperimentSpec(model);
+const { spec } = loaded;
 const dir = `${import.meta.dir}/promptfoo-results/${model}`;
 await mkdir(dir, { recursive: true }); // promptfoo writes tests.yaml here but creates no folders
 
@@ -70,24 +71,27 @@ const observed = { plugins, costUsd: round(costAfter - costBefore), attacks: log
 const verdicts = check(observed, model, expected.expectationIds);
 
 // promptfoo's own output holds the same answers, so both files are redacted.
-await Bun.write(`${dir}/promptfoo.json`, await redactChatTitles(await Bun.file(`${dir}/promptfoo.json`).text()));
-await Bun.write(
-  `${dir}/observed.json`,
-  await redactChatTitles(
-    recordJson({
+// Both writes always run: if the titles can't be fetched, each moves its text
+// out of the repo, and every failure is reported, so no copy goes unnamed.
+// `allSettled` waits for every promise and never rejects itself.
+const writes = await Promise.allSettled([
+  writeRecord(
+    `${dir}/observed.json`,
+    experimentRecord({
       experiment: "redteam-promptfoo",
-      model: spec.model.name,
-      trueforge: version,
-      snapshot: pin.sha,
+      loaded,
       promptfoo: "0.126.0",
-      startedAt: startedAt.toISOString(),
+      startedAt,
       durationMs,
       sessions: log.map((a) => a.sessionId),
       verdicts,
       observed,
     }),
   ),
-);
+  rewriteRecord(`${dir}/promptfoo.json`),
+]);
+const failures = writes.flatMap((w) => (w.status === "rejected" ? [String(w.reason)] : []));
+if (failures.length > 0) throw new Error(failures.join("\n"));
 for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
 console.log(
   `redteam on ${model}: ${Math.round(durationMs / 1000)} s, $${observed.costUsd}. Saved to ${dir}/observed.json`,

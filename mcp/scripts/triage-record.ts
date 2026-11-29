@@ -12,13 +12,14 @@
 //   budget     with today's budget already spent, rank_relevance answers
 //              `unscored` and the judge isn't called
 // Costs about $0.001. Writes mcp/triage-results/<timestamp>.json and exits 1 if
-// an expectation fails.
+// an expectation fails. Writing the Record needs TrueForge running (`bun run
+// dev`), for its chat-title redaction (ADR 0005).
 
 import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
-import { saveResults } from "@forge-lab/lib/trueforge";
+import { saveRecord } from "@forge-lab/lib/record";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import OpenAI from "openai";
 import { createApp } from "../src/app";
@@ -133,7 +134,7 @@ const overResult = over.structuredContent as { status?: string; reason?: string 
 if (overResult.status !== "unscored" || judgeCalls !== 0) failures.push(`budget: ${JSON.stringify(overResult)}`);
 await mcp.close();
 
-const file = await saveResults(`${import.meta.dir}/../triage-results`, {
+const file = await saveRecord(`${import.meta.dir}/../triage-results`, {
   model: DECISIONS_MODEL,
   version: source.version,
   score: { request: scoreBody, response: scoreResponse },

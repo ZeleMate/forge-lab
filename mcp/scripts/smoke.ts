@@ -12,6 +12,7 @@
 
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { saveRecord } from "@forge-lab/lib/record";
 import { readPin } from "@forge-lab/lib/snapshot";
 import {
   allEvents,
@@ -21,7 +22,6 @@ import {
   openInlineExperimentSession,
   runTurn,
   SMOKE_MODEL,
-  saveResults,
   serverVersion,
   summarise,
 } from "@forge-lab/lib/trueforge";
@@ -120,7 +120,7 @@ for (const [server, { question: asked, provenance, expect = [] }] of selected) {
   console.log("== %s: %s %O", server, ok ? "ok" : "FAILED", checks);
 }
 
-console.log(`Saved to ${await saveResults(`${import.meta.dir}/../smoke-results`, results)}`);
+console.log(`Saved to ${await saveRecord(`${import.meta.dir}/../smoke-results`, results)}`);
 process.exit(failed ? 1 : 0);
 
 // The final answer: the last model message that calls no tool.

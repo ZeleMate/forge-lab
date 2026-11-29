@@ -46,7 +46,14 @@ describe("redactHome", () => {
   test("replaces the home folder, also when the name was cut short", () => {
     // Built from a constant so this file holds no home-path-shaped text for the hook to refuse.
     const u = "/Users/";
-    expect(redactHome(`${u}janedoe/x and ${u}janed`, "janedoe")).toBe("/Users/<user>/x and /Users/<user>");
-    expect(redactHome(`${u}janedoes/x`, "janedoe")).toBe(`${u}janedoes/x`);
+    expect(redactHome(`${u}janedoe/x and ${u}janed`, `${u}janedoe`)).toBe("/Users/<user>/x and /Users/<user>");
+    expect(redactHome(`${u}janedoes/x`, `${u}janedoe`)).toBe(`${u}janedoes/x`);
+  });
+
+  // CI runs on Linux, where the home folder isn't under /Users.
+  test("replaces a home folder outside /Users exactly, and leaves a longer name alone", () => {
+    expect(redactHome("/home/janedoe/x and /home/janedoes", "/home/janedoe")).toBe(
+      "/Users/<user>/x and /home/janedoes",
+    );
   });
 });

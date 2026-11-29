@@ -15,6 +15,7 @@
 // Writes mcp/fixtures-results/<timestamp>.json and exits 1 if a state differs.
 
 import { encodeExperimentTags } from "@forge-lab/lib/experiment-tags";
+import { saveRecord } from "@forge-lab/lib/record";
 import { readPin } from "@forge-lab/lib/snapshot";
 import {
   api,
@@ -25,7 +26,6 @@ import {
   openInlineExperimentSession,
   SLOW_PROMPT,
   SMOKE_MODEL,
-  saveResults,
   serverVersion,
   type WireSpec,
   waitTurn,
@@ -107,7 +107,7 @@ const expected: Record<string, string> = {
 const observed = Object.fromEntries(Object.entries(turns).map(([label, t]) => [label, stateOf(t)]));
 const mismatches = Object.keys(expected).filter((k) => expected[k] !== observed[k]);
 
-const file = await saveResults(`${import.meta.dir}/../fixtures-results`, {
+const file = await saveRecord(`${import.meta.dir}/../fixtures-results`, {
   version,
   model: SMOKE_MODEL,
   sessions: { main: await sessions.getSession(a), fork: await sessions.getSession(b.id) },
