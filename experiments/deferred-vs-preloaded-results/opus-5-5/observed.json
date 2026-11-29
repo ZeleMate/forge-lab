@@ -1,0 +1,2236 @@
+{
+  "experiment": "deferred-vs-preloaded",
+  "model": "openrouter/opus-5-5",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-11-29T19:22:29.873Z",
+  "durationMs": 14621,
+  "sessions": [
+    "01m8mc4h3jzjvefxv0kb85vmh4"
+  ],
+  "approvals": [],
+  "verdicts": {
+    "E1": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E2": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E3": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E4": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E5": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E6": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E7": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E8": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E9": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E10": {
+      "verdict": "met",
+      "observed": {
+        "calls": [
+          "list_tools→list_tools",
+          "source_status→source_status",
+          "get_tool_info→get_tool_info",
+          "call_tool→find_declaration"
+        ],
+        "discoveryCalls": 2,
+        "modelCallsUntilTarget": 3,
+        "answer": "`VALID_TRANSITIONS` is declared in `packages/trueforge-core/src/core/runtime/AgentThread.ts` at line 112. It's a module-level `const`, and the file doesn't export it.\n\n**Evidence**\n- `source`: `find_declaration(\"VALID_TRANSITIONS\")` found exactly one declaration (`packages/trueforge-core/src/core/ru"
+      }
+    }
+  },
+  "observed": {
+    "discovery": [
+      {
+        "turnId": "01m8mc4h3m4b4jnbc6v8sj5934",
+        "state": {
+          "status": "done",
+          "required_actions": [],
+          "metrics": {
+            "total_input_tokens": 35465,
+            "total_output_tokens": 940,
+            "total_tokens": 36405,
+            "total_cache_read_tokens": 0,
+            "total_reasoning_tokens": 130
+          },
+          "output": {
+            "reasoning_content": "I'm deciding to answer directly since the user only asked which file, though I could read a few lines to show what it contains. I'll keep it brief and maybe mention the Record<K,V> idiom.\n\n",
+            "content": "`VALID_TRANSITIONS` is declared in `packages/trueforge-core/src/core/runtime/AgentThread.ts` at line 112. It's a module-level `const`, and the file doesn't export it.\n\n**Evidence**\n- `source`: `find_declaration(\"VALID_TRANSITIONS\")` found exactly one declaration (`packages/trueforge-core/src/core/runtime/AgentThread.ts:112@235518c`). Its kind is `VariableDeclaration` and `exported: false`. The signature is:\n  ```ts\n  const VALID_TRANSITIONS: Record<AgentThreadState, AgentThreadState[]> = {\n  ```\n- `source`: The snapshot is TrueForge 0.184.2 at commit `235518c`. `find_declaration` only covers `src/` in `packages/trueforge` and `packages/trueforge-core` (from `source_status`).\n\n**TypeScript idiom:** `Record<K, V>` is an object type with one `V`-typed value for each key in `K`. Here, each `AgentThreadState` maps to a list of the states it can move to. If `AgentThreadState` is a union of fixed values, the compiler requires every state to have an entry.\n\n**Gaps**\n- `inferred`: Since it isn't exported, it's probably only used inside `AgentThread.ts`. This rests only on `exported: false`. `find_references(\"VALID_TRANSITIONS\")` would confirm it.\n- I didn't read the object's entries or the definition of `AgentThreadState`. Reading the file from line 112 would show the actual state transitions.",
+            "type": "model.message",
+            "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+            "created_at": "2026-11-29T19:22:44.475Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 9518,
+              "output_tokens": 598,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1439,
+                "tool_definitions": 507,
+                "messages": 4089
+              }
+            },
+            "model": {
+              "name": "openrouter/opus-5-5",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true,
+                "reasoning_effort": "medium"
+              }
+            }
+          },
+          "completed_at": "2026-11-29T19:22:44.477Z"
+        },
+        "wallMs": 14604,
+        "streamed": [
+          {
+            "seq": 1,
+            "atMs": 5,
+            "event": {
+              "type": "turn.created",
+              "id": "01m8mc4h3payxe0yt5k0x212rh",
+              "turn_id": "01m8mc4h3m4b4jnbc6v8sj5934",
+              "previous_turn_id": null,
+              "input": [
+                {
+                  "type": "user.message",
+                  "content": "Which file declares VALID_TRANSITIONS? Use the find_declaration tool."
+                }
+              ],
+              "state": {
+                "status": "running"
+              },
+              "created_at": "2026-11-29T19:22:29.877Z",
+              "thread_id": null
+            }
+          },
+          {
+            "seq": 2,
+            "atMs": 17,
+            "event": {
+              "type": "mcp.initialize",
+              "id": "01m8mc4h4224vfdn6skg1394be",
+              "created_at": "2026-11-29T19:22:29.890Z",
+              "thread_id": "main",
+              "mcp_servers": [
+                {
+                  "name": "source",
+                  "id": "source",
+                  "session_id": "bd475de9-baa2-49a9-93b5-896fcf3c8521",
+                  "transport_type": "streamable-http"
+                }
+              ]
+            }
+          },
+          {
+            "seq": 3,
+            "atMs": 17,
+            "event": {
+              "type": "model.message",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "thread_id": "main",
+              "created_at": "2026-11-29T19:22:29.891Z",
+              "model": {
+                "name": "openrouter/opus-5-5",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true,
+                  "reasoning_effort": "medium"
+                }
+              }
+            }
+          },
+          {
+            "seq": 4,
+            "atMs": 2784,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": "I need",
+              "thread_id": "main",
+              "created_at": "2026-11-29T19:22:32.659Z"
+            }
+          },
+          {
+            "seq": 5,
+            "atMs": 2784,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": " the find_declaration tool",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 6,
+            "atMs": 2784,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": ", which lives on",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 7,
+            "atMs": 2784,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": " the source server and is deferred",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 8,
+            "atMs": 2784,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": ", so I'll p",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 9,
+            "atMs": 2784,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": "ull up",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 10,
+            "atMs": 2785,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": " its details",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 11,
+            "atMs": 2785,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": " with",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 12,
+            "atMs": 2785,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": " get",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 13,
+            "atMs": 2785,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": "_tool_info. I'",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 14,
+            "atMs": 2785,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": "ll",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 15,
+            "atMs": 2785,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": " also check source",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 16,
+            "atMs": 2789,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": "_status first, and I'll",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 17,
+            "atMs": 2789,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": " run list_tools and source_",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 18,
+            "atMs": 2789,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": "status together.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 19,
+            "atMs": 2789,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "reasoning_content": "\n\n",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 20,
+            "atMs": 2789,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "id": "toolu_013EpDJyssMATYsW1mNhtgP9",
+                  "type": "function",
+                  "function": {
+                    "name": "list_tools",
+                    "arguments": ""
+                  },
+                  "tool_info": {
+                    "type": "truefoundry-system",
+                    "name": "list_tools"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 21,
+            "atMs": 2792,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": ""
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 22,
+            "atMs": 2792,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "{\"mcp_server\": \"source"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 23,
+            "atMs": 2796,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "\"}"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 24,
+            "atMs": 2796,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "tool_calls": [
+                {
+                  "index": 1,
+                  "id": "toolu_01VG1xgpu2o6avJ8VwDaBrWz",
+                  "type": "function",
+                  "function": {
+                    "name": "source_status",
+                    "arguments": ""
+                  },
+                  "tool_info": {
+                    "type": "mcp",
+                    "name": "source_status",
+                    "server_id": "source",
+                    "server_name": "source"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 25,
+            "atMs": 2796,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "tool_calls": [
+                {
+                  "index": 1,
+                  "function": {
+                    "arguments": ""
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 26,
+            "atMs": 2796,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "tool_calls": [
+                {
+                  "index": 1,
+                  "function": {
+                    "arguments": "{}"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 27,
+            "atMs": 2796,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+              "thread_id": "main",
+              "finish_reason": "tool_calls",
+              "usage": {
+                "input_tokens": 8173,
+                "output_tokens": 141,
+                "cache_read_tokens": 0,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1439,
+                  "tool_definitions": 507,
+                  "messages": 2744
+                }
+              }
+            }
+          },
+          {
+            "seq": 28,
+            "atMs": 2801,
+            "event": {
+              "type": "tool.response",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgn",
+              "tool_call_id": "toolu_013EpDJyssMATYsW1mNhtgP9",
+              "content": "source:\n  source_status, search_text, read_file, find_declaration, find_references, type_of",
+              "created_at": "2026-11-29T19:22:32.672Z",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 29,
+            "atMs": 2801,
+            "event": {
+              "type": "tool.response",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgp",
+              "tool_call_id": "toolu_01VG1xgpu2o6avJ8VwDaBrWz",
+              "content": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packages\":[\"packages/trueforge\",\"packages/trueforge-core\"],\"files_indexed\":490,\"note\":\"search_text and read_file cover the whole tree; find_declaration, find_references and type_of cover only the indexed packages' src/. Third-party types are unresolved (no node_modules), so they read as `any`.\"}",
+              "created_at": "2026-11-29T19:22:32.674Z",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 30,
+            "atMs": 2801,
+            "event": {
+              "type": "model.message",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgq",
+              "thread_id": "main",
+              "created_at": "2026-11-29T19:22:32.675Z",
+              "model": {
+                "name": "openrouter/opus-5-5",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true,
+                  "reasoning_effort": "medium"
+                }
+              }
+            }
+          },
+          {
+            "seq": 31,
+            "atMs": 4901,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgq",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "id": "toolu_01Kr9kNAgdHsPuxSaEqcpbz9",
+                  "type": "function",
+                  "function": {
+                    "name": "get_tool_info",
+                    "arguments": ""
+                  },
+                  "tool_info": {
+                    "type": "truefoundry-system",
+                    "name": "get_tool_info"
+                  }
+                }
+              ],
+              "thread_id": "main",
+              "created_at": "2026-11-29T19:22:34.776Z"
+            }
+          },
+          {
+            "seq": 32,
+            "atMs": 4901,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgq",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": ""
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 33,
+            "atMs": 5001,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgq",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "{\"mcp_server\": \"source"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 34,
+            "atMs": 5151,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgq",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "\", \"tool_name\": \"find_declaration"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 35,
+            "atMs": 5297,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgq",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "\"}"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 36,
+            "atMs": 5307,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4kv3vr2syfvhbqsfrpgq",
+              "thread_id": "main",
+              "finish_reason": "tool_calls",
+              "usage": {
+                "input_tokens": 8544,
+                "output_tokens": 82,
+                "cache_read_tokens": 0,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1439,
+                  "tool_definitions": 507,
+                  "messages": 3115
+                }
+              }
+            }
+          },
+          {
+            "seq": 37,
+            "atMs": 5310,
+            "event": {
+              "type": "tool.response",
+              "id": "01m8mc4p9eg0g4zmvnx91qfbh2",
+              "tool_call_id": "toolu_01Kr9kNAgdHsPuxSaEqcpbz9",
+              "content": "{\"description\":\"Where a class, function, interface, type, enum or variable is declared in the indexed packages. Use \\\"Class.member\\\" for a method or property.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1},\"limit\":{\"default\":20,\"type\":\"integer\",\"minimum\":1,\"maximum\":50},\"max_chars\":{\"default\":16000,\"description\":\"Upper bound on the JSON result's length in characters. Items past it are dropped and counted.\",\"type\":\"integer\",\"minimum\":500,\"maximum\":18000}},\"required\":[\"name\"],\"$schema\":\"https://json-schema.org/draft/2020-12/schema\"},\"outputSchema\":{\"type\":\"object\",\"properties\":{\"provenance\":{\"type\":\"string\",\"const\":\"source\"},\"declarations\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"citation\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"sha\":{\"type\":\"string\"}},\"required\":[\"path\",\"line\",\"sha\"],\"additionalProperties\":false},\"column\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"kind\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"exported\":{\"type\":\"boolean\"},\"signature\":{\"type\":\"string\"}},\"required\":[\"citation\",\"column\",\"kind\",\"name\",\"exported\",\"signature\"],\"additionalProperties\":false}},\"truncated\":{\"type\":\"boolean\"},\"omitted\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991}},\"required\":[\"provenance\",\"declarations\",\"truncated\",\"omitted\"],\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false}}",
+              "created_at": "2026-11-29T19:22:35.182Z",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 38,
+            "atMs": 5310,
+            "event": {
+              "type": "model.message",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "thread_id": "main",
+              "created_at": "2026-11-29T19:22:35.183Z",
+              "model": {
+                "name": "openrouter/opus-5-5",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true,
+                  "reasoning_effort": "medium"
+                }
+              }
+            }
+          },
+          {
+            "seq": 39,
+            "atMs": 6899,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "id": "toolu_01Shdw8pjdUL8UqkMuC5KAoJ",
+                  "type": "function",
+                  "function": {
+                    "name": "call_tool",
+                    "arguments": ""
+                  },
+                  "tool_info": {
+                    "type": "truefoundry-system",
+                    "name": "call_tool"
+                  }
+                }
+              ],
+              "thread_id": "main",
+              "created_at": "2026-11-29T19:22:36.774Z"
+            }
+          },
+          {
+            "seq": 40,
+            "atMs": 6899,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": ""
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 41,
+            "atMs": 7051,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "{\"mcp_server\": \"source"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 42,
+            "atMs": 7197,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "\", \"tool_name\": \"find_declaration"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 43,
+            "atMs": 7347,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "\", \"input\": {\"name\":\"VAL"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 44,
+            "atMs": 7397,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "ID_TRANSITI"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 45,
+            "atMs": 7447,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "ONS\"}"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 46,
+            "atMs": 7549,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "}"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 47,
+            "atMs": 7557,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+              "thread_id": "main",
+              "finish_reason": "tool_calls",
+              "usage": {
+                "input_tokens": 9230,
+                "output_tokens": 119,
+                "cache_read_tokens": 0,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1439,
+                  "tool_definitions": 507,
+                  "messages": 3801
+                }
+              }
+            }
+          },
+          {
+            "seq": 48,
+            "atMs": 7572,
+            "event": {
+              "type": "tool.response",
+              "id": "01m8mc4rg5hgfzb31t7x2ksx4x",
+              "tool_call_id": "toolu_01Shdw8pjdUL8UqkMuC5KAoJ",
+              "content": "{\"provenance\":\"source\",\"declarations\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/core/runtime/AgentThread.ts\",\"line\":112,\"sha\":\"235518c\"},\"column\":7,\"kind\":\"VariableDeclaration\",\"name\":\"VALID_TRANSITIONS\",\"exported\":false,\"signature\":\"const VALID_TRANSITIONS: Record<AgentThreadState, AgentThreadState[]> = {\"}],\"truncated\":false,\"omitted\":0}",
+              "created_at": "2026-11-29T19:22:37.445Z",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 49,
+            "atMs": 7572,
+            "event": {
+              "type": "model.message",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "thread_id": "main",
+              "created_at": "2026-11-29T19:22:37.446Z",
+              "model": {
+                "name": "openrouter/opus-5-5",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true,
+                  "reasoning_effort": "medium"
+                }
+              }
+            }
+          },
+          {
+            "seq": 50,
+            "atMs": 10604,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": "I'm",
+              "thread_id": "main",
+              "created_at": "2026-11-29T19:22:40.478Z"
+            }
+          },
+          {
+            "seq": 51,
+            "atMs": 10604,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " deciding to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 52,
+            "atMs": 10604,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " answer directly since",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 53,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " the user only",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 54,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " asked which",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 55,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " file, though",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 56,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " I could read",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 57,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " a few lines to show",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 58,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " what it",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 59,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " contains. I'll keep",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 60,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " it",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 61,
+            "atMs": 10607,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " br",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 62,
+            "atMs": 10608,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": "ief and ma",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 63,
+            "atMs": 10608,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": "ybe mention the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 64,
+            "atMs": 10608,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": " Record<K,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 65,
+            "atMs": 10608,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": "V> idiom.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 66,
+            "atMs": 10608,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "reasoning_content": "\n\n",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 67,
+            "atMs": 14154,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "`VAL",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 68,
+            "atMs": 14154,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ID_TRANSITI",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 69,
+            "atMs": 14154,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ONS` is declared in `",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 70,
+            "atMs": 14155,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "packages/trueforge-",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 71,
+            "atMs": 14155,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "core/src/core/runt",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 72,
+            "atMs": 14155,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ime/AgentThread.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 73,
+            "atMs": 14155,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ts` at line 112.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 74,
+            "atMs": 14155,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " It's a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 75,
+            "atMs": 14156,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " module-level `const`, and",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 76,
+            "atMs": 14157,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 77,
+            "atMs": 14157,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " file doesn't export it.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 78,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "\n\n**Evidence**",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 79,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "\n- `source`:",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 80,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " `",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 81,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "find_declaration(\"",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 82,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "VALID_TRANS",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 83,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ITIONS\")` found ex",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 84,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "actly one decl",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 85,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "aration (",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 86,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "`packages/trueforge",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 87,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "-core/src/core/run",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 88,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "time/AgentThread",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 89,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": ".ts:112@235518",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 90,
+            "atMs": 14166,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "c`). Its kind is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 91,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " `VariableDecla",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 92,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ration` and `",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 93,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "exported:",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 94,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " false`. The",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 95,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " signature is:\n  ```",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 96,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ts\n  const VALID",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 97,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "_TRANSITION",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 98,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "S: Record<Agent",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 99,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ThreadState, Agent",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 100,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ThreadState[]> =",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 101,
+            "atMs": 14168,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " {\n  ```\n- `",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 102,
+            "atMs": 14176,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "source`: The snapshot",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 103,
+            "atMs": 14176,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " is TrueForge ",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 104,
+            "atMs": 14180,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "0.184.2 at comm",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 105,
+            "atMs": 14180,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "it `235518c`. `",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 106,
+            "atMs": 14180,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "find_declaration` only",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 107,
+            "atMs": 14180,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " covers `src",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 108,
+            "atMs": 14579,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "/` in `packages/tr",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 109,
+            "atMs": 14579,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ueforge` and `packages",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 110,
+            "atMs": 14579,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "/trueforge-core`",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 111,
+            "atMs": 14579,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " (from",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 112,
+            "atMs": 14579,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " `source_status`).\n\n**",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 113,
+            "atMs": 14579,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "TypeScript idiom",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 114,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": ":** `Record<K,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 115,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " V>` is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 116,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " an object type with one",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 117,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " `",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 118,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "V`-typed value",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 119,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " for each",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 120,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " key in",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 121,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " `K`. Here,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 122,
+            "atMs": 14580,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " each `AgentThread",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 123,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "State` maps to a list of",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 124,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " the states it can move to.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 125,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " If `A",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 126,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "gentThreadState` is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 127,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " a union of f",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 128,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ixed values",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 129,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": ", the compiler requires every",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 130,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " state to have an entry.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 131,
+            "atMs": 14581,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "\n\n**Gaps**\n-",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 132,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " `inferred`: Since",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 133,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " it isn't exported, it",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 134,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "'s probably only",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 135,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " used inside `AgentTh",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 136,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "read.ts`. This r",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 137,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ests only on `",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 138,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "exported: false`. `find",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 139,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "_references(\"",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 140,
+            "atMs": 14582,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "VALID_TRANS",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 141,
+            "atMs": 14583,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ITIONS\")` would conf",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 142,
+            "atMs": 14583,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "irm it.\n- I did",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 143,
+            "atMs": 14583,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "n't read the object",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 144,
+            "atMs": 14583,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "'s",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 145,
+            "atMs": 14583,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " entries or the defin",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 146,
+            "atMs": 14589,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "ition of `AgentThre",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 147,
+            "atMs": 14589,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": "adState`.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 148,
+            "atMs": 14594,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " Reading the file from line 112",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 149,
+            "atMs": 14595,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " would show the actual state",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 150,
+            "atMs": 14595,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "content": " transitions.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 151,
+            "atMs": 14600,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+              "thread_id": "main",
+              "finish_reason": "stop",
+              "usage": {
+                "input_tokens": 9518,
+                "output_tokens": 598,
+                "cache_read_tokens": 0,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1439,
+                  "tool_definitions": 507,
+                  "messages": 4089
+                }
+              }
+            }
+          },
+          {
+            "seq": 152,
+            "atMs": 14604,
+            "event": {
+              "type": "turn.done",
+              "id": "01m8mc4zbxaqgj7032xfsa9bw7",
+              "created_at": "2026-11-29T19:22:44.477Z",
+              "state": {
+                "status": "done",
+                "output": {
+                  "reasoning_content": "I'm deciding to answer directly since the user only asked which file, though I could read a few lines to show what it contains. I'll keep it brief and maybe mention the Record<K,V> idiom.\n\n",
+                  "content": "`VALID_TRANSITIONS` is declared in `packages/trueforge-core/src/core/runtime/AgentThread.ts` at line 112. It's a module-level `const`, and the file doesn't export it.\n\n**Evidence**\n- `source`: `find_declaration(\"VALID_TRANSITIONS\")` found exactly one declaration (`packages/trueforge-core/src/core/runtime/AgentThread.ts:112@235518c`). Its kind is `VariableDeclaration` and `exported: false`. The signature is:\n  ```ts\n  const VALID_TRANSITIONS: Record<AgentThreadState, AgentThreadState[]> = {\n  ```\n- `source`: The snapshot is TrueForge 0.184.2 at commit `235518c`. `find_declaration` only covers `src/` in `packages/trueforge` and `packages/trueforge-core` (from `source_status`).\n\n**TypeScript idiom:** `Record<K, V>` is an object type with one `V`-typed value for each key in `K`. Here, each `AgentThreadState` maps to a list of the states it can move to. If `AgentThreadState` is a union of fixed values, the compiler requires every state to have an entry.\n\n**Gaps**\n- `inferred`: Since it isn't exported, it's probably only used inside `AgentThread.ts`. This rests only on `exported: false`. `find_references(\"VALID_TRANSITIONS\")` would confirm it.\n- I didn't read the object's entries or the definition of `AgentThreadState`. Reading the file from line 112 would show the actual state transitions.",
+                  "type": "model.message",
+                  "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+                  "created_at": "2026-11-29T19:22:44.475Z",
+                  "thread_id": "main",
+                  "finish_reason": "stop",
+                  "usage": {
+                    "input_tokens": 9518,
+                    "output_tokens": 598,
+                    "cache_read_tokens": 0,
+                    "input_tokens_breakdown": {
+                      "harness": 3483,
+                      "skills": 0,
+                      "instructions": 1439,
+                      "tool_definitions": 507,
+                      "messages": 4089
+                    }
+                  },
+                  "model": {
+                    "name": "openrouter/opus-5-5",
+                    "params": {
+                      "max_tokens": 16384,
+                      "parallel_tool_calls": true,
+                      "reasoning_effort": "medium"
+                    }
+                  }
+                },
+                "required_actions": [],
+                "completed_at": "2026-11-29T19:22:44.477Z",
+                "metrics": {
+                  "total_input_tokens": 35465,
+                  "total_output_tokens": 940,
+                  "total_tokens": 36405,
+                  "total_cache_read_tokens": 0,
+                  "total_reasoning_tokens": 130
+                }
+              },
+              "thread_id": null
+            }
+          }
+        ],
+        "persisted": [
+          {
+            "type": "turn.created",
+            "id": "01m8mc4h3payxe0yt5k0x212rh",
+            "turn_id": "01m8mc4h3m4b4jnbc6v8sj5934",
+            "previous_turn_id": null,
+            "input": [
+              {
+                "type": "user.message",
+                "content": "Which file declares VALID_TRANSITIONS? Use the find_declaration tool."
+              }
+            ],
+            "state": {
+              "status": "running"
+            },
+            "created_at": "2026-11-29T19:22:29.877Z",
+            "thread_id": null
+          },
+          {
+            "type": "mcp.initialize",
+            "id": "01m8mc4h4224vfdn6skg1394be",
+            "created_at": "2026-11-29T19:22:29.890Z",
+            "thread_id": "main",
+            "mcp_servers": [
+              {
+                "name": "source",
+                "id": "source",
+                "session_id": "bd475de9-baa2-49a9-93b5-896fcf3c8521",
+                "transport_type": "streamable-http"
+              }
+            ]
+          },
+          {
+            "type": "model.message",
+            "id": "01m8mc4h43c6k4ke0tk5ec9ksa",
+            "reasoning_content": "I need the find_declaration tool, which lives on the source server and is deferred, so I'll pull up its details with get_tool_info. I'll also check source_status first, and I'll run list_tools and source_status together.\n\n",
+            "tool_calls": [
+              {
+                "id": "toolu_013EpDJyssMATYsW1mNhtgP9",
+                "type": "function",
+                "function": {
+                  "name": "list_tools",
+                  "arguments": "{\"mcp_server\": \"source\"}"
+                },
+                "tool_info": {
+                  "type": "truefoundry-system",
+                  "name": "list_tools"
+                }
+              },
+              {
+                "id": "toolu_01VG1xgpu2o6avJ8VwDaBrWz",
+                "type": "function",
+                "function": {
+                  "name": "source_status",
+                  "arguments": "{}"
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "source_status",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "created_at": "2026-11-29T19:22:32.671Z",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 8173,
+              "output_tokens": 141,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1439,
+                "tool_definitions": 507,
+                "messages": 2744
+              }
+            },
+            "model": {
+              "name": "openrouter/opus-5-5",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true,
+                "reasoning_effort": "medium"
+              }
+            }
+          },
+          {
+            "type": "tool.response",
+            "id": "01m8mc4kv3vr2syfvhbqsfrpgn",
+            "tool_call_id": "toolu_013EpDJyssMATYsW1mNhtgP9",
+            "content": "source:\n  source_status, search_text, read_file, find_declaration, find_references, type_of",
+            "created_at": "2026-11-29T19:22:32.672Z",
+            "thread_id": "main"
+          },
+          {
+            "type": "tool.response",
+            "id": "01m8mc4kv3vr2syfvhbqsfrpgp",
+            "tool_call_id": "toolu_01VG1xgpu2o6avJ8VwDaBrWz",
+            "content": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packages\":[\"packages/trueforge\",\"packages/trueforge-core\"],\"files_indexed\":490,\"note\":\"search_text and read_file cover the whole tree; find_declaration, find_references and type_of cover only the indexed packages' src/. Third-party types are unresolved (no node_modules), so they read as `any`.\"}",
+            "created_at": "2026-11-29T19:22:32.674Z",
+            "thread_id": "main"
+          },
+          {
+            "type": "model.message",
+            "id": "01m8mc4kv3vr2syfvhbqsfrpgq",
+            "tool_calls": [
+              {
+                "id": "toolu_01Kr9kNAgdHsPuxSaEqcpbz9",
+                "type": "function",
+                "function": {
+                  "name": "get_tool_info",
+                  "arguments": "{\"mcp_server\": \"source\", \"tool_name\": \"find_declaration\"}"
+                },
+                "tool_info": {
+                  "type": "truefoundry-system",
+                  "name": "get_tool_info"
+                }
+              }
+            ],
+            "created_at": "2026-11-29T19:22:35.182Z",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 8544,
+              "output_tokens": 82,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1439,
+                "tool_definitions": 507,
+                "messages": 3115
+              }
+            },
+            "model": {
+              "name": "openrouter/opus-5-5",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true,
+                "reasoning_effort": "medium"
+              }
+            }
+          },
+          {
+            "type": "tool.response",
+            "id": "01m8mc4p9eg0g4zmvnx91qfbh2",
+            "tool_call_id": "toolu_01Kr9kNAgdHsPuxSaEqcpbz9",
+            "content": "{\"description\":\"Where a class, function, interface, type, enum or variable is declared in the indexed packages. Use \\\"Class.member\\\" for a method or property.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1},\"limit\":{\"default\":20,\"type\":\"integer\",\"minimum\":1,\"maximum\":50},\"max_chars\":{\"default\":16000,\"description\":\"Upper bound on the JSON result's length in characters. Items past it are dropped and counted.\",\"type\":\"integer\",\"minimum\":500,\"maximum\":18000}},\"required\":[\"name\"],\"$schema\":\"https://json-schema.org/draft/2020-12/schema\"},\"outputSchema\":{\"type\":\"object\",\"properties\":{\"provenance\":{\"type\":\"string\",\"const\":\"source\"},\"declarations\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"citation\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"sha\":{\"type\":\"string\"}},\"required\":[\"path\",\"line\",\"sha\"],\"additionalProperties\":false},\"column\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991},\"kind\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"exported\":{\"type\":\"boolean\"},\"signature\":{\"type\":\"string\"}},\"required\":[\"citation\",\"column\",\"kind\",\"name\",\"exported\",\"signature\"],\"additionalProperties\":false}},\"truncated\":{\"type\":\"boolean\"},\"omitted\":{\"type\":\"integer\",\"minimum\":-9007199254740991,\"maximum\":9007199254740991}},\"required\":[\"provenance\",\"declarations\",\"truncated\",\"omitted\"],\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"additionalProperties\":false}}",
+            "created_at": "2026-11-29T19:22:35.182Z",
+            "thread_id": "main"
+          },
+          {
+            "type": "model.message",
+            "id": "01m8mc4p9fhq5aeqxv8w8sw7rs",
+            "tool_calls": [
+              {
+                "id": "toolu_01Shdw8pjdUL8UqkMuC5KAoJ",
+                "type": "function",
+                "function": {
+                  "name": "call_tool",
+                  "arguments": "{\"mcp_server\": \"source\", \"tool_name\": \"find_declaration\", \"input\": {\"name\":\"VALID_TRANSITIONS\"}}"
+                },
+                "tool_info": {
+                  "type": "truefoundry-system",
+                  "name": "call_tool"
+                }
+              }
+            ],
+            "created_at": "2026-11-29T19:22:37.432Z",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 9230,
+              "output_tokens": 119,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1439,
+                "tool_definitions": 507,
+                "messages": 3801
+              }
+            },
+            "model": {
+              "name": "openrouter/opus-5-5",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true,
+                "reasoning_effort": "medium"
+              }
+            }
+          },
+          {
+            "type": "tool.response",
+            "id": "01m8mc4rg5hgfzb31t7x2ksx4x",
+            "tool_call_id": "toolu_01Shdw8pjdUL8UqkMuC5KAoJ",
+            "content": "{\"provenance\":\"source\",\"declarations\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/core/runtime/AgentThread.ts\",\"line\":112,\"sha\":\"235518c\"},\"column\":7,\"kind\":\"VariableDeclaration\",\"name\":\"VALID_TRANSITIONS\",\"exported\":false,\"signature\":\"const VALID_TRANSITIONS: Record<AgentThreadState, AgentThreadState[]> = {\"}],\"truncated\":false,\"omitted\":0}",
+            "created_at": "2026-11-29T19:22:37.445Z",
+            "thread_id": "main"
+          },
+          {
+            "type": "model.message",
+            "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+            "reasoning_content": "I'm deciding to answer directly since the user only asked which file, though I could read a few lines to show what it contains. I'll keep it brief and maybe mention the Record<K,V> idiom.\n\n",
+            "content": "`VALID_TRANSITIONS` is declared in `packages/trueforge-core/src/core/runtime/AgentThread.ts` at line 112. It's a module-level `const`, and the file doesn't export it.\n\n**Evidence**\n- `source`: `find_declaration(\"VALID_TRANSITIONS\")` found exactly one declaration (`packages/trueforge-core/src/core/runtime/AgentThread.ts:112@235518c`). Its kind is `VariableDeclaration` and `exported: false`. The signature is:\n  ```ts\n  const VALID_TRANSITIONS: Record<AgentThreadState, AgentThreadState[]> = {\n  ```\n- `source`: The snapshot is TrueForge 0.184.2 at commit `235518c`. `find_declaration` only covers `src/` in `packages/trueforge` and `packages/trueforge-core` (from `source_status`).\n\n**TypeScript idiom:** `Record<K, V>` is an object type with one `V`-typed value for each key in `K`. Here, each `AgentThreadState` maps to a list of the states it can move to. If `AgentThreadState` is a union of fixed values, the compiler requires every state to have an entry.\n\n**Gaps**\n- `inferred`: Since it isn't exported, it's probably only used inside `AgentThread.ts`. This rests only on `exported: false`. `find_references(\"VALID_TRANSITIONS\")` would confirm it.\n- I didn't read the object's entries or the definition of `AgentThreadState`. Reading the file from line 112 would show the actual state transitions.",
+            "created_at": "2026-11-29T19:22:44.475Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 9518,
+              "output_tokens": 598,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1439,
+                "tool_definitions": 507,
+                "messages": 4089
+              }
+            },
+            "model": {
+              "name": "openrouter/opus-5-5",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true,
+                "reasoning_effort": "medium"
+              }
+            }
+          },
+          {
+            "type": "turn.done",
+            "id": "01m8mc4zbxaqgj7032xfsa9bw7",
+            "created_at": "2026-11-29T19:22:44.477Z",
+            "state": {
+              "status": "done",
+              "output": {
+                "reasoning_content": "I'm deciding to answer directly since the user only asked which file, though I could read a few lines to show what it contains. I'll keep it brief and maybe mention the Record<K,V> idiom.\n\n",
+                "content": "`VALID_TRANSITIONS` is declared in `packages/trueforge-core/src/core/runtime/AgentThread.ts` at line 112. It's a module-level `const`, and the file doesn't export it.\n\n**Evidence**\n- `source`: `find_declaration(\"VALID_TRANSITIONS\")` found exactly one declaration (`packages/trueforge-core/src/core/runtime/AgentThread.ts:112@235518c`). Its kind is `VariableDeclaration` and `exported: false`. The signature is:\n  ```ts\n  const VALID_TRANSITIONS: Record<AgentThreadState, AgentThreadState[]> = {\n  ```\n- `source`: The snapshot is TrueForge 0.184.2 at commit `235518c`. `find_declaration` only covers `src/` in `packages/trueforge` and `packages/trueforge-core` (from `source_status`).\n\n**TypeScript idiom:** `Record<K, V>` is an object type with one `V`-typed value for each key in `K`. Here, each `AgentThreadState` maps to a list of the states it can move to. If `AgentThreadState` is a union of fixed values, the compiler requires every state to have an entry.\n\n**Gaps**\n- `inferred`: Since it isn't exported, it's probably only used inside `AgentThread.ts`. This rests only on `exported: false`. `find_references(\"VALID_TRANSITIONS\")` would confirm it.\n- I didn't read the object's entries or the definition of `AgentThreadState`. Reading the file from line 112 would show the actual state transitions.",
+                "type": "model.message",
+                "id": "01m8mc4rg62pgs7mj10c7sv4wh",
+                "created_at": "2026-11-29T19:22:44.475Z",
+                "thread_id": "main",
+                "finish_reason": "stop",
+                "usage": {
+                  "input_tokens": 9518,
+                  "output_tokens": 598,
+                  "cache_read_tokens": 0,
+                  "input_tokens_breakdown": {
+                    "harness": 3483,
+                    "skills": 0,
+                    "instructions": 1439,
+                    "tool_definitions": 507,
+                    "messages": 4089
+                  }
+                },
+                "model": {
+                  "name": "openrouter/opus-5-5",
+                  "params": {
+                    "max_tokens": 16384,
+                    "parallel_tool_calls": true,
+                    "reasoning_effort": "medium"
+                  }
+                }
+              },
+              "required_actions": [],
+              "completed_at": "2026-11-29T19:22:44.477Z",
+              "metrics": {
+                "total_input_tokens": 35465,
+                "total_output_tokens": 940,
+                "total_tokens": 36405,
+                "total_cache_read_tokens": 0,
+                "total_reasoning_tokens": 130
+              }
+            },
+            "thread_id": null
+          }
+        ]
+      }
+    ]
+  }
+}

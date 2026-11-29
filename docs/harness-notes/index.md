@@ -28,8 +28,8 @@ Each one is `experiments/<name>.ts` with `<name>.expected.md`, written before th
 | # | Experiment | Topics | Status |
 |---|---|---|---|
 | 1 | [`turn-anatomy`](../../experiments/turn-anatomy.expected.md) | 1, 3 | Run on 2026-11-28. GLM: 7 met, E6 not met, 2 n/a. Opus: 8 met, E6 and E7 not met. |
-| 2 | `deferred-vs-preloaded` | 4 | not run |
-| 3 | `annotation-gates` | 5, 6 | not run |
+| 2 | [`deferred-vs-preloaded`](../../experiments/deferred-vs-preloaded.expected.md) | 4 | Run on 2026-11-29. GLM: 9 met, E7 n/a. Opus (E10 only): E10 met, the rest n/a. |
+| 3 | [`annotation-gates`](../../experiments/annotation-gates.expected.md) | 5, 6 | Run on 2026-11-29. GLM: 13 met. |
 | 4 | `approval-pause-resume` | 6 | not run |
 | 5 | `forced-compaction` | 7 | not run |
 | 6 | `offload-vs-truncate` | 8 | not run |

@@ -159,6 +159,63 @@ export function readRuns(runs: readonly RecordedRun[]): RunsReading {
   };
 }
 
+// A tool call as the events show it, before `readRuns` resolves `call_tool` (#113).
+export type WireCall = {
+  id: string;
+  name: string; // `function.name`: `call_tool` for every deferred call
+  tool: string; // the real tool, as `RunsReading.calls` names it
+  args: unknown; // the parsed arguments, or the raw string when they aren't JSON
+  toolInfo: unknown; // `tool_info` on the persisted model.message
+  streamedToolInfo: unknown; // `tool_info` on the streamed delta that opened the call
+};
+
+const DeltaToolCallSchema = z.looseObject({ id: z.string(), tool_info: z.unknown() });
+const DeltaToolCallsSchema = z.looseObject({
+  type: z.literal("model.message.delta"),
+  tool_calls: z.array(z.unknown()).catch([]),
+});
+
+// Every persisted tool call with its wire-level name and `tool_info`, in order.
+export function wireCalls(runs: readonly RecordedRun[]): WireCall[] {
+  const streamedInfo = new Map<string, unknown>();
+  for (const run of runs)
+    for (const s of run.streamed ?? []) {
+      // Only the first fragment of a streamed call carries its id and tool_info.
+      for (const raw of parsed(DeltaToolCallsSchema, s.event)?.tool_calls ?? []) {
+        const call = parsed(DeltaToolCallSchema, raw);
+        if (call) streamedInfo.set(call.id, call.tool_info);
+      }
+    }
+  return runs
+    .flatMap((r) => r.persisted)
+    .flatMap((event) => parsed(ModelMessageSchema, event)?.tool_calls ?? [])
+    .flatMap((raw) => {
+      const call = parsed(ToolCallSchema, raw);
+      if (!call) return [];
+      let args: unknown = call.function.arguments;
+      try {
+        args = JSON.parse(call.function.arguments);
+      } catch {
+        // keep the raw string: the model wrote it, and it needn't be JSON
+      }
+      return [
+        {
+          id: call.id,
+          name: call.function.name,
+          tool: toolName(call),
+          args,
+          toolInfo: call.tool_info,
+          streamedToolInfo: streamedInfo.get(call.id),
+        },
+      ];
+    });
+}
+
+// A tool response's content as text: TrueForge sends strings, but the field is untyped.
+export function contentText(content: unknown): string {
+  return typeof content === "string" ? content : JSON.stringify(content ?? "");
+}
+
 // The write calls in `tools` that no Approval gated: per tool, every call past
 // the number of Approvals answered for that tool. The one rule for "was this
 // write gated?", whether the Approvals come from a Record's runs or from a
