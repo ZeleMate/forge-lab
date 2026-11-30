@@ -9,7 +9,7 @@
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { type ExperimentModel, runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
 import { contentText, readRuns, type WireCall, wireCalls } from "./lib/runs";
-import { withServer } from "./lib/spec";
+import { withServer, withSessionsDeferred } from "./lib/spec";
 
 const LIST =
   "Without calling any tool, list the exact names of every function you can call directly, comma-separated, nothing else.";
@@ -35,13 +35,16 @@ await runExperiment<Observed>({
   name: "deferred-vs-preloaded",
   dir: import.meta.dir,
   async drive(ctx) {
-    const discoverySession = await ctx.openSession();
+    // "registered" means `source` as registered; `sessions` stays fully deferred,
+    // as it was when the expectations were written.
+    const base = withSessionsDeferred(ctx.spec);
+    const discoverySession = await ctx.openSession(base);
     if (ctx.model === "opus-5-5") return { discovery: await ctx.turn(discoverySession, DISCOVER) };
 
-    const nonePreloaded: WireSpec = withServer(ctx.spec, "source", { preload: false, preload_tools: [] });
-    const allPreloaded: WireSpec = withServer(ctx.spec, "source", { preload: true, preload_tools: [] });
+    const nonePreloaded: WireSpec = withServer(base, "source", { preload: false, preload_tools: [] });
+    const allPreloaded: WireSpec = withServer(base, "source", { preload: true, preload_tools: [] });
 
-    const reg = await ctx.openSession();
+    const reg = await ctx.openSession(base);
     const listingReg = await ctx.turn(reg, LIST);
     const noDiscovery = await ctx.turn(reg, NO_DISCOVERY);
     const viaCallTool = await ctx.turn(reg, VIA_CALL_TOOL);

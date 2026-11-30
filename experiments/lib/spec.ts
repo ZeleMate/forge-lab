@@ -26,3 +26,9 @@ export function withServer(spec: WireSpec, name: string, patch: Partial<Attachme
     }),
   };
 }
+
+// The spec with `sessions` fully deferred, as Cartographer had it before #131
+// preloaded `wait_turn`. Experiments 1 and 2 were written against that spec:
+// their checks expect only `source` to be connected at Turn start.
+export const withSessionsDeferred = (spec: WireSpec): WireSpec =>
+  withServer(spec, "sessions", { preload_tools: undefined });

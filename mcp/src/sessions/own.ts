@@ -46,6 +46,9 @@ export function ownSessionFinder(api: SessionsApi, mcpSessionId: string | undefi
     });
     if (!running(turns)) return false;
     // Newest first: after an MCP server restart, the latest Turn re-initialized.
+    // A restart between Turns is seen at the next Turn's start (`sessions` has a
+    // preloaded tool, #131); a restart mid-Turn reconnects inside the next call,
+    // whose event lands only after it returns, so that one call still misses.
     for (const turn of [...turns].reverse()) {
       const { items: events } = await api.listTurnEvents(sessionId, turn.id, { limit: EVENTS_SCANNED });
       const match = events.some(
