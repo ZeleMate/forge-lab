@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { WireSpec } from "@forge-lab/lib/trueforge";
-import { withServer } from "./spec";
+import { withServer, withSessionsDeferred } from "./spec";
 
 const spec: WireSpec = {
   model: { name: "m" },
@@ -36,5 +36,12 @@ describe("withServer", () => {
 
   test("throws for a server the spec doesn't attach", () => {
     expect(() => withServer(spec, "triage", {})).toThrow("no triage server");
+  });
+});
+
+describe("withSessionsDeferred", () => {
+  test("drops the sessions server's preloads and keeps everything else", () => {
+    const preloaded = withServer(spec, "sessions", { preload_tools: ["wait_turn"] });
+    expect(withSessionsDeferred(preloaded).mcp_servers as unknown[]).toEqual(spec.mcp_servers as unknown[]);
   });
 });

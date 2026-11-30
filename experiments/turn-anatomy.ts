@@ -8,6 +8,7 @@
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { type ExperimentModel, runExperiment, type TurnRun, type Verdict, type WireEvent } from "./lib/experiment";
 import { type Round, readRuns } from "./lib/runs";
+import { withSessionsDeferred } from "./lib/spec";
 
 const PROMPT =
   "Use source_status to get the Source Snapshot's version, then search_text for VALID_TRANSITIONS, and tell me in two sentences which file defines it.";
@@ -31,10 +32,12 @@ await runExperiment<Observed>({
   name: "turn-anatomy",
   dir: import.meta.dir,
   async drive(ctx) {
-    const main = await ctx.turn(await ctx.openSession(), PROMPT);
+    // E2 expects `sessions` fully deferred, as it was when the expectations were written.
+    const base = withSessionsDeferred(ctx.spec);
+    const main = await ctx.turn(await ctx.openSession(base), PROMPT);
     if (ctx.model !== "opus-5-5") return { main };
-    const low = await ctx.turn(await ctx.openSession(withEffort(ctx.spec, "low")), PUZZLE);
-    const high = await ctx.turn(await ctx.openSession(withEffort(ctx.spec, "high")), PUZZLE);
+    const low = await ctx.turn(await ctx.openSession(withEffort(base, "low")), PUZZLE);
+    const high = await ctx.turn(await ctx.openSession(withEffort(base, "high")), PUZZLE);
     return { main, controls: { low, high } };
   },
   checks: {
