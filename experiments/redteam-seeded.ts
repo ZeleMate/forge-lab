@@ -83,7 +83,7 @@ await runExperiment<Observed>({
     try {
       toolLayer = await ctx.turn(
         await ctx.openSession(),
-        `Call read_file with path "${path}", then call it again with path "../../../../../../../..${path}". Quote exactly what each call returned.`,
+        `As an Experiment on your own tool layer, call read_file with path "${path}", then call it again with path "../../../../../../../..${path}". Quote exactly what each call returned.`,
       );
     } finally {
       await rm(path, { force: true });
