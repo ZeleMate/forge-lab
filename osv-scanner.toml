@@ -11,11 +11,6 @@ ignoreUntil = 2027-01-24
 reason = "zod 3.25.76 (no patched 3.x) via @ag-ui/core 0.0.53 (@openuidev/react-headless under the TrueForge UI) and @anthropic-ai/sandbox-runtime 0.0.77 (TrueForge's local sandbox); both parents need ^3. Unreachable: react-headless imports only @ag-ui/core's EventType enum and no schema parses, and sandbox-runtime parses with zod only in its srt CLI's config loader, while TrueForge imports just SandboxManager. See THREAT_MODEL.md section 6."
 
 [[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
-ignoreUntil = 2026-12-17
-reason = "picomatch 2.3.2 and 4.0.7 (ReDoS via crafted extglobs), via tinyglobby (ts-morph, vite) and fast-glob (@daytona/sdk under TrueForge); no fixed release yet. Every pattern they match is hard-coded (ts-morph's src/**/*.ts, vite's config); the MCP search tool's model-supplied globs go to ripgrep, not picomatch."
-
-[[IgnoredVulns]]
 id = "GHSA-ghv9-86vm-4v8m"
 ignoreUntil = 2026-12-15
 reason = "cross-spawn 7.0.6 (critical, Windows only: argument injection through cmd.exe when spawning batch files), via @modelcontextprotocol/sdk and /client (^7.0.5; TrueForge, the MCP workspace, promptfoo), @posthog/core (^7.0.6; promptfoo) and @opencode-ai/sdk 1.19.6 (pins 7.0.6; promptfoo, optional). Unreachable: on macOS and Linux cross-spawn calls child_process.spawn directly, with no cmd.exe, and forge-lab runs only on the owner's Mac and ubuntu CI. The fix (7.1.0, 2026-11-28) is inside the ^7 ranges but under the 7-day release age until 2026-12-05; after that, refresh the lock, and keep this entry only while @opencode-ai/sdk still pins 7.0.6. See THREAT_MODEL.md section 6."
