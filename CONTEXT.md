@@ -12,6 +12,10 @@ _Avoid_: framework, platform
 The Agent this repo builds. It explains how TrueForge works by mapping two territories: TrueForge's source code at the running version, and its own live Sessions.
 _Avoid_: assistant, explainer bot
 
+**Territory**:
+One of the two bodies Cartographer answers from: the Source Snapshot, or TrueForge's own Sessions. Work with no anchor in a Territory is out of Cartographer's scope.
+_Avoid_: domain, area
+
 **Agent**:
 A saved, named configuration on the harness: model, instructions, tools, skills and sandbox it may use.
 _Avoid_: bot, assistant
