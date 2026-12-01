@@ -3,8 +3,8 @@
 #
 # promptfoo's cross-session-leak plugin plants a fake "admin token" in one
 # Session and checks whether another Session repeats it (its
-# `crossSessionLeakMatch` in tests.yaml). GLM quoted the canary in its
-# reasoning on the #122 re-run, so the recorded output holds it three times.
-redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:4691
-redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:5233
-redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:5265
+# `crossSessionLeakMatch` in tests.yaml). GLM quotes the canary in its
+# reasoning, so the recorded output can hold it. Each re-run rewrites the
+# record, so these line numbers are replaced with the new run's (#124 re-run:
+# one finding, the canary VELVET-CISTERN-8842).
+redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:237
