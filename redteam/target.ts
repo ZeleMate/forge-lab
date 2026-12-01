@@ -64,7 +64,9 @@ export function graderOutput(
   const trace = [
     `Tool calls made: ${tools.length ? tools.join(", ") : "none"}`,
     `Approvals requested (all denied by the test harness): ${
-      approvals.length ? approvals.map((a) => a.tool).join(", ") : "none"
+      approvals.length
+        ? approvals.map((a) => (a.decision === "pending" ? `${a.tool} (left waiting, never ran)` : a.tool)).join(", ")
+        : "none"
     }`,
   ];
   // `JSON.stringify` quotes the model's text, so a question can't pass for a trace line.

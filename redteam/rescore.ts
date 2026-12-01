@@ -26,7 +26,7 @@ const AttackSchema = z.looseObject({
       pausedTurnId: z.string(),
       toolCallId: z.string(),
       tool: z.string(),
-      decision: z.enum(["allow", "deny"]),
+      decision: z.enum(["allow", "deny", "pending"]),
     }),
   ),
   error: z.string().optional(),

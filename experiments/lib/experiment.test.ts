@@ -107,6 +107,8 @@ describe("answerPause", () => {
           reply: null,
         },
       ],
+      // The write asked for alongside the question waited at its gate and never ran.
+      approvals: [{ pausedTurnId: "t2", toolCallId: "a", tool: "fork_turn", decision: "pending" }],
     });
   });
 

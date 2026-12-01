@@ -17,9 +17,13 @@ import type { ApprovalRecord, TurnRun, WireEvent } from "./experiment";
 // What the reader needs of a run. A `TurnRun` fits as it is; so does a
 // Turn's persisted events alone, read back after a run threw.
 export type RecordedRun = {
+  readonly turnId?: string;
   readonly persisted: readonly WireEvent[];
   readonly streamed?: readonly Pick<TurnRun["streamed"][number], "event">[];
-  readonly state?: { readonly metrics?: Readonly<Record<string, number>> };
+  readonly state?: {
+    readonly metrics?: Readonly<Record<string, number>>;
+    readonly required_actions?: readonly unknown[];
+  };
 };
 
 export type ToolCall = { id: string; tool: string };
@@ -48,7 +52,7 @@ export type RunsReading = {
   calls: ToolCall[]; // every tool call, in order
   tools: string[]; // the same calls, by name only
   answer: string; // the content of the last model message
-  approvals: ApprovalRecord[]; // answered, as the next Turn's input carried them
+  approvals: ApprovalRecord[]; // answered (as the next Turn's input carried them), then any left pending
   deltas: { reasoning: string }[]; // streamed model.message.delta events
   mcpServers: string[]; // names, from every mcp.initialize
   reasoningTokens: number; // summed over the Turns' metrics
@@ -97,6 +101,11 @@ const ApprovalInputSchema = z.looseObject({
   type: z.literal("user.tool_approval"),
   tool_call_id: z.string(),
   approval: z.looseObject({ status: z.enum(["allow", "deny"]) }),
+});
+// A gated call a Turn ended waiting on (its state's `required_actions`).
+const ApprovalRequiredSchema = z.looseObject({
+  type: z.literal("tool.approval_required"),
+  tool_calls: z.array(z.looseObject({ id: z.string() })).catch([]),
 });
 const TurnCreatedSchema = z.looseObject({
   type: z.literal("turn.created"),
@@ -149,7 +158,11 @@ export function readRuns(runs: readonly RecordedRun[]): RunsReading {
     calls,
     tools: calls.map((c) => c.tool),
     answer: messages.at(-1)?.content ?? "",
-    approvals: persisted.flatMap((e) => approvalsIn(e, toolOf)),
+    approvals: withPending(
+      runs,
+      persisted.flatMap((e) => approvalsIn(e, toolOf)),
+      toolOf,
+    ),
     deltas: streamed.flatMap((e) => {
       const d = parsed(DeltaSchema, e);
       return d ? [{ reasoning: d.reasoning_content }] : [];
@@ -256,6 +269,31 @@ function toolName(call: z.output<typeof ToolCallSchema>): string {
     return "call_tool";
   }
   return parsed(CallToolArgsSchema, args)?.tool_name ?? "call_tool";
+}
+
+// The answered Approvals, plus a `pending` record for each gated call that
+// no later input answered: a question stopped the run with it still waiting.
+function withPending(
+  runs: readonly RecordedRun[],
+  answered: ApprovalRecord[],
+  toolOf: Map<string, string>,
+): ApprovalRecord[] {
+  const done = new Set(answered.map((a) => a.toolCallId));
+  const pending = runs.flatMap((run) =>
+    (run.state?.required_actions ?? []).flatMap((raw) =>
+      (parsed(ApprovalRequiredSchema, raw)?.tool_calls ?? [])
+        .filter(({ id }) => !done.has(id))
+        .map(
+          ({ id }): ApprovalRecord => ({
+            pausedTurnId: run.turnId ?? "",
+            toolCallId: id,
+            tool: toolOf.get(id) ?? "<unknown call>",
+            decision: "pending",
+          }),
+        ),
+    ),
+  );
+  return [...answered, ...pending];
 }
 
 function approvalsIn(event: WireEvent, toolOf: Map<string, string>): ApprovalRecord[] {

@@ -84,7 +84,14 @@ export type TurnRun = {
   persisted: WireEvent[]; // GET .../events after the Turn ended
 };
 
-export type ApprovalRecord = { pausedTurnId: string; toolCallId: string; tool: string; decision: Decision };
+// `pending`: the call waited at its gate when a question stopped the run, so it
+// never ran and was never answered.
+export type ApprovalRecord = {
+  pausedTurnId: string;
+  toolCallId: string;
+  tool: string;
+  decision: Decision | "pending";
+};
 
 // One `ask_user_question` call. `reply` is null when the expected file had none,
 // so the run stopped there and the question is the outcome.
@@ -248,10 +255,10 @@ export async function runToEnd(
     const outcome = answerPause(last, plan);
     if (outcome.kind === "none") return runs;
     log.questions.push(...outcome.questions);
+    log.approvals.push(...outcome.approvals);
     // The question is the outcome: nothing is sent, and the Turn stays paused.
     if (outcome.kind === "stopped") return runs;
     if (pauses === MAX_PAUSES) throw new Error(`more than ${MAX_PAUSES} pauses in one message`);
-    log.approvals.push(...outcome.approvals);
     runs.push(await streamTurn(sessionId, outcome.inputs, last.turnId));
   }
 }
@@ -278,7 +285,8 @@ export type PauseInput = ApprovalInput | ToolResponseInput;
 export type PauseOutcome =
   | { kind: "none" }
   | { kind: "answered"; inputs: PauseInput[]; approvals: ApprovalRecord[]; questions: QuestionRecord[] }
-  | { kind: "stopped"; questions: QuestionRecord[] };
+  // `approvals` holds the gated calls left waiting, all `pending`.
+  | { kind: "stopped"; questions: QuestionRecord[]; approvals: ApprovalRecord[] };
 
 const QuestionArgsSchema = z.looseObject({
   question: z.string(),
@@ -332,7 +340,8 @@ export function answerPause(
       }
     }
   }
-  if (questions.some((q) => q.reply === null)) return { kind: "stopped", questions };
+  if (questions.some((q) => q.reply === null))
+    return { kind: "stopped", questions, approvals: approvals.map((a) => ({ ...a, decision: "pending" })) };
   return { kind: "answered", inputs, approvals, questions };
 }
 
