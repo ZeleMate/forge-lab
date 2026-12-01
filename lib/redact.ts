@@ -1,7 +1,8 @@
 // Keeps the titles of the user's own chats out of recorded Experiment output
-// (#43). TrueForge titles a Session with its first user message, and the
-// `list_sessions` tool returns every Session's title, chats included, so any
-// record that holds a `list_sessions` result holds the first line of each chat.
+// (#43). TrueForge titles a Session with its first user message. Since #122 the
+// ungated sessions tools withhold chat titles, but `get_chat_turn` still shows
+// one behind its Approval, and a script can read TrueForge directly, so this
+// stays as the second line: a Record must never depend on the tools alone.
 // The repo is public, so every Record is passed through here by the record
 // writer, lib/record.ts (ADR 0005); this file only matches and replaces.
 //
