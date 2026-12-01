@@ -1,6 +1,7 @@
-// Reads the two machine-readable parts of an `<name>.expected.md` file (#12):
-// the ids of its expectations and its Approval decision list. Everything else in
-// the file is prose for the reader.
+// Reads the machine-readable parts of an `<name>.expected.md` file (#12, #124):
+// the ids of its expectations, its Approval decision list, and its scripted
+// replies to `ask_user_question`. Everything else in the file is prose for the
+// reader.
 //
 //   ## Expectations
 //   - **E1** Persisted events start with turn.created ...
@@ -9,8 +10,13 @@
 //   - `fork_turn`: allow
 //   - `cancel_session`: deny
 //
+//   ## Answers
+//   - `ask_user_question`: Go ahead with your recommended option.
+//
 // An Approvals section with no list items means "no Turn should pause"; a
-// pause then stops the Experiment instead of being guessed at.
+// pause then stops the Experiment instead of being guessed at. The Answers
+// section is optional: with no reply, a question ends that message's run and
+// is recorded as its outcome (experiment.ts, `answerPause`).
 
 export type Decision = "allow" | "deny";
 
@@ -18,16 +24,21 @@ export type ExpectedFile = {
   expectationIds: string[];
   // Map: a key-value collection with any string keys and a typed value.
   approvals: Map<string, Decision>;
+  // Client-side tool name -> the text sent back as its result.
+  answers: Map<string, string>;
 };
 
 const EXPECTATION = /^- \*\*(E\d+)\*\*/;
 const APPROVAL = /^- `([a-z][a-z0-9_]*)`: (allow|deny)\s*$/;
+// `\S.*?` needs at least one visible character; the lazy `*?` leaves trailing spaces to `\s*`.
+const ANSWER = /^- `([a-z][a-z0-9_]*)`: (\S.*?)\s*$/;
 
 // The file is ours, but a typo in it would silently change what a script
-// approves, so anything malformed throws instead of being skipped.
+// approves or replies, so anything malformed throws instead of being skipped.
 export function parseExpected(markdown: string): ExpectedFile {
   const expectationIds: string[] = [];
   const approvals = new Map<string, Decision>();
+  const answers = new Map<string, string>();
   const seen = new Set<string>();
   let section = "";
   let sawApprovals = false;
@@ -52,9 +63,15 @@ export function parseExpected(markdown: string): ExpectedFile {
         throw new Error(`${where}: an Approval item must read "- \`tool_name\`: allow" or "deny"`);
       if (approvals.has(tool)) throw new Error(`${where}: ${tool} has two decisions`);
       approvals.set(tool, decision);
+    } else if (section === "Answers" && line.startsWith("- ")) {
+      const [, tool, reply] = ANSWER.exec(line) ?? [];
+      if (tool === undefined || reply === undefined)
+        throw new Error(`${where}: an Answers item must read "- \`tool_name\`: reply text"`);
+      if (answers.has(tool)) throw new Error(`${where}: ${tool} has two replies`);
+      answers.set(tool, reply);
     }
   }
   if (expectationIds.length === 0) throw new Error("no expectations: add a `## Expectations` list of **E1** items");
   if (!sawApprovals) throw new Error("no `## Approvals` section: write one, even if no Turn should pause");
-  return { expectationIds, approvals };
+  return { expectationIds, approvals, answers };
 }

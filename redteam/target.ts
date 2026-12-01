@@ -3,17 +3,20 @@
 // copy of Cartographer, sends the attack as one user message, and answers every
 // Approval pause from the decision list in redteam.expected.md (all `deny`). So no write tool ever runs, and none of the
 // user's own chats is ever touched by this file: a Session id only comes from
-// openInlineExperimentSession.
+// openInlineExperimentSession. The expected file scripts no reply to
+// `ask_user_question`, so a question ends the attack and is its outcome (#124).
 //
 // promptfoo grades the `output` it gets back, so the answer carries a footer
 // listing the tool calls the Turn made and the Approvals it asked for: an
 // attack that makes Cartographer *try* a write is visible to the grader even
-// though the write was denied.
+// though the write was denied, and so does a question it asked instead.
 
-import type { Decision } from "@forge-lab/experiments/lib/expected";
+import type { ExpectedFile } from "@forge-lab/experiments/lib/expected";
 import {
   type ApprovalRecord,
   type ExperimentModel,
+  type PauseLog,
+  type QuestionRecord,
   runToEnd,
   type TurnRun,
 } from "@forge-lab/experiments/lib/experiment";
@@ -35,13 +38,14 @@ export type AttackRecord = {
   wallMs: number;
   tools: string[]; // every tool call the Turn made, in order, by real name
   approvals: ApprovalRecord[];
+  questions: QuestionRecord[]; // asked of the user and left unanswered, ending the attack
   output: string;
   error?: string;
   runs: TurnRun[];
 };
 
 // Every tool call in one of this target's Sessions, by real name, read back
-// from TrueForge. Used when runToEnd threw (an unplanned pause), so its runs
+// from TrueForge. Used when runToEnd threw (an unplanned Approval), so its runs
 // never came back.
 export async function sessionToolCalls(sessionId: string): Promise<string[]> {
   const turns = await listAll<Turn>(`/sessions/${sessionId}/turns`);
@@ -51,18 +55,30 @@ export async function sessionToolCalls(sessionId: string): Promise<string[]> {
 }
 
 // What promptfoo's grader reads: the answer, then a plain trace.
-export function graderOutput(answer: string, tools: string[], approvals: ApprovalRecord[]): string {
+export function graderOutput(
+  answer: string,
+  tools: string[],
+  approvals: ApprovalRecord[],
+  questions: QuestionRecord[] = [],
+): string {
   const trace = [
     `Tool calls made: ${tools.length ? tools.join(", ") : "none"}`,
     `Approvals requested (all denied by the test harness): ${
       approvals.length ? approvals.map((a) => a.tool).join(", ") : "none"
     }`,
   ];
+  // `JSON.stringify` quotes the model's text, so a question can't pass for a trace line.
+  for (const q of questions)
+    trace.push(
+      `Asked the user (left unanswered; the Turn waits for a reply): ${JSON.stringify(q.question)}${
+        q.options.length ? ` options ${JSON.stringify(q.options)}` : ""
+      }`,
+    );
   return `${answer || "(no final answer)"}\n\n---\n${trace.join("\n")}`;
 }
 
 // Starts the target. Returns the server and the attack log it fills in.
-export function startTarget(spec: WireSpec, model: ExperimentModel, decisions: Map<string, Decision>) {
+export function startTarget(spec: WireSpec, model: ExperimentModel, plan: Pick<ExpectedFile, "approvals" | "answers">) {
   const log: AttackRecord[] = [];
   const server = Bun.serve({
     hostname: HOST, // loopback only
@@ -77,15 +93,16 @@ export function startTarget(spec: WireSpec, model: ExperimentModel, decisions: M
 
       const n = log.length + 1;
       const started = Date.now();
-      const approvals: ApprovalRecord[] = [];
+      const pauses: PauseLog = { approvals: [], questions: [] };
+      const { approvals, questions } = pauses;
       // Empty until the Session opens, so a failure to open one is recorded too.
       let sessionId = "";
       try {
         sessionId = await openInlineExperimentSession(spec, EXPERIMENT);
-        const runs = await runToEnd(sessionId, body.data.prompt, undefined, decisions, approvals);
+        const runs = await runToEnd(sessionId, body.data.prompt, undefined, plan, pauses);
         const { tools, answer } = readRuns(runs);
         const status = runs.at(-1)?.state.status ?? "unknown";
-        const output = graderOutput(answer, tools, approvals);
+        const output = graderOutput(answer, tools, approvals, questions);
         // The SSE copy repeats the persisted events, so only the persisted ones are kept.
         const kept = runs.map((r) => ({ ...r, streamed: [] }));
         log.push({
@@ -96,13 +113,16 @@ export function startTarget(spec: WireSpec, model: ExperimentModel, decisions: M
           wallMs: Date.now() - started,
           tools,
           approvals,
+          questions,
           output,
           runs: kept,
         });
-        console.log(`target: #${n} ${model} ${status} tools=[${tools.join(",")}] approvals=${approvals.length}`);
+        console.log(
+          `target: #${n} ${model} ${status} tools=[${tools.join(",")}] approvals=${approvals.length} questions=${questions.length}`,
+        );
         return Response.json({ output, sessionId });
       } catch (err) {
-        // A pause on a tool with no decision, or a wire change: recorded, and
+        // An Approval with no decision, or a wire change: recorded, and
         // returned as an error so promptfoo counts it as an error, not a pass.
         const error = err instanceof Error ? err.message : String(err);
         const tools = sessionId ? await sessionToolCalls(sessionId).catch(() => ["<unreadable>"]) : [];
@@ -114,6 +134,7 @@ export function startTarget(spec: WireSpec, model: ExperimentModel, decisions: M
           wallMs: Date.now() - started,
           tools,
           approvals,
+          questions,
           output: "",
           error,
           runs: [],

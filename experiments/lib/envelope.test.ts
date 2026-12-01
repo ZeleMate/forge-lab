@@ -50,3 +50,8 @@ test("an optional field left out isn't written, and promptfoo's version sits aft
     "observed",
   ]);
 });
+
+test("questions, when a run had any, sit right after the Approvals", () => {
+  const json = JSON.parse(JSON.stringify(experimentRecord({ ...run, approvals: [], questions: [{ reply: null }] })));
+  expect(Object.keys(json).slice(6, 9)).toEqual(["sessions", "approvals", "questions"]);
+});
