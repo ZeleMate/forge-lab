@@ -107,7 +107,8 @@ export const TurnSummary = z.object({
 });
 export type TurnSummary = z.infer<typeof TurnSummary>;
 
-// `{ detail = true } = {}` destructures an optional options object with a default.
+// `{ detail: showDetail = true } = {}` destructures an optional options object,
+// renaming `detail` to `showDetail` and defaulting it to true.
 export function turnSummary(t: Turn, inputChars: number, { detail: showDetail = true } = {}): TurnSummary {
   const s = t.state;
   const metrics = metricsOf(t);
