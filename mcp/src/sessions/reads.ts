@@ -52,7 +52,7 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
     {
       title: "List Sessions",
       description:
-        "TrueForge Sessions, most recently updated first: the user's chats and Experiment Sessions (tagged `experiment`). Filter by Agent name or tags.",
+        "TrueForge Sessions, most recently updated first: the user's chats and Experiment Sessions (tagged `experiment`). Filter by Agent name or tags. A chat's title is its first message, so chats and their Replays show title null with title_hidden; to find a chat, ask the user for its id (it's in the chat app's URL).",
       inputSchema: z.object({
         agent_name: z.string().optional().describe("Only Sessions bound to this named Agent, e.g. cartographer."),
         experiment: z.string().optional().describe("Only Experiment Sessions with this `experiment` tag."),
@@ -86,7 +86,7 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
         fitList(
           { provenance: "observed" as const, ...(page.next ? { next_cursor: page.next } : {}) },
           "sessions",
-          page.items.map(sessionSummary),
+          page.items.map((s) => sessionSummary(s)),
           args.max_chars,
         ),
       );
@@ -132,7 +132,7 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
     };
     return ok(
       fitList(
-        { provenance: "observed" as const, session: sessionSummary(session), turn: detail },
+        { provenance: "observed" as const, session: sessionSummary(session, { approved: !gate }), turn: detail },
         "turns",
         [...turns].reverse().map((t) => turnSummary(t, 120)),
         args.max_chars,
@@ -333,15 +333,16 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
       annotations: READ_ANNOTATIONS,
     },
     guarded(async (args) => {
-      // A chat is followed by status only: its input is cut to nothing, so waiting
-      // on a fork's replay needs no Approval and shows none of the chat.
-      const inputChars = (await chatRefusal(await api.getSession(args.session_id))) ? 0 : 500;
+      // A chat is followed by status only: no input and no error detail (a
+      // provider error can quote the request), so waiting on a fork's replay
+      // needs no Approval and shows none of the chat (#122).
+      const statusOnly = (await chatRefusal(await api.getSession(args.session_id))) !== undefined;
       const waited = await waitForTurn(api, clock, args.session_id, args.turn_id, args.timeout_s * 1000);
       return ok({
         provenance: "observed" as const,
         still_running: !waited.finished,
         waited_ms: waited.waitedMs,
-        turn: turnSummary(waited.turn, inputChars),
+        turn: turnSummary(waited.turn, statusOnly ? 0 : 500, { detail: !statusOnly }),
       });
     }),
   );

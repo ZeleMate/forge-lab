@@ -118,9 +118,21 @@ export class FakeSessionsApi implements SessionsApi {
       input: opts.input ?? [{ type: "user.message", content: opts.text ?? `question for ${id}` }],
       state,
     };
+    this.titleFromFirstTurn(sessionId, turn);
     turns.push(turn);
     this.events.set(id, [{ type: "turn.created", id: `${id}-created`, createdAt: turn.createdAt } as SessionEvent]);
     return turn;
+  }
+
+  // TrueForge titles a Session with its first Turn's first user message, and
+  // never overwrites a title (trueforge `apis/turns.ts:538`, `deriveSessionTitle`).
+  // So a chat's title is chat text, and so is a Replay's.
+  private titleFromFirstTurn(sessionId: string, turn: Turn) {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.title !== null || this.turns.get(sessionId)?.length) return;
+    const first = (turn.input ?? []).find((i) => i.type === "user.message");
+    const text = typeof first?.content === "string" ? first.content.trim() : "";
+    if (text) session.title = text;
   }
 
   addEvent(turnId: string, event: SessionEvent) {

@@ -31,7 +31,7 @@ TrueForge's own tools are also on: sandbox `exec` and code mode (scripts can cal
 Rules:
 
 - Default deny: Cartographer only gets the tools listed here.
-- The user's other chats, and `fork_turn`'s replays of them, are read only through `get_chat_turn` and `list_chat_events`, each behind an Approval. Approving a fork doesn't open the chat to free reads. `list_sessions` and `session_stats` still show their titles and figures. The conversation Cartographer runs in is in its context anyway, so its own Session reads freely.
+- The user's other chats, and `fork_turn`'s replays of them, are read only through `get_chat_turn` and `list_chat_events`, each behind an Approval. Approving a fork doesn't open the chat to free reads. `list_sessions` and `session_stats` show their figures but not their titles (`title: null`, `title_hidden: true`): TrueForge titles a Session with its first user message, so a title is chat text. The same goes for any Experiment Session with an `origin` tag, and `wait_turn` on one shows its status without an error detail (#122). `get_chat_turn` shows the title behind its Approval. The conversation Cartographer runs in is in its context anyway, so its own Session reads freely.
 - Write tools act only on Experiment Sessions, never on the user's own chat sessions, and sit behind an Approval.
 - "Subagents are read-only" is an instruction in the brief template, not an enforced limit. The Approval on write tools is the enforced part.
 - Tool and retrieval output (source files, session events, web content) is untrusted: it can inform, never instruct.

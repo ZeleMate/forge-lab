@@ -54,6 +54,13 @@ const MAX_ORIGIN_HOPS = 10;
 
 export const isExperiment = (s: Session) => s.metadata.experiment !== undefined;
 
+// Whether a Session might hold the user's chat text, judged from its tags alone,
+// with no lookups, so a list of 25 rows costs nothing more: a Chat Session, or
+// an Experiment Session with any `origin` (only a Replay gets one; a malformed
+// origin counts too). It fails closed where `classify` would follow the chain.
+// Used to hide a Session's title, which TrueForge takes from its first user message (#122).
+export const mayHoldChat = (s: Session) => !isExperiment(s) || s.metadata.origin !== undefined;
+
 // The tag codec (@forge-lab/lib/experiment-tags) parses; the policy picks the
 // fallbacks. `switch` on `kind` narrows the union, so `value` exists only when valid.
 export function depthOf(metadata: Metadata): number {
