@@ -3,7 +3,7 @@
 // `{session_id, turn_id, event_id}` citation.
 
 import { z } from "zod";
-import { isExperiment } from "./access";
+import { isExperiment, mayHoldChat } from "./access";
 import type { Session, SessionEvent, Turn } from "./api";
 import { recordedMetrics, requiredActions } from "./turns";
 
@@ -32,6 +32,9 @@ export function textOf(content: unknown): string {
 export const SessionSummary = z.object({
   citation: SessionCitation,
   title: z.string().nullable(),
+  // Set when the title is withheld: TrueForge titles a Session with its first
+  // user message, so a chat's or Replay's title is chat text (#122).
+  title_hidden: z.literal(true).optional(),
   agent: z.string(),
   metadata: z.record(z.string(), z.string()),
   experiment: z.boolean(),
@@ -42,10 +45,19 @@ export const SessionSummary = z.object({
   updated_at: z.string(),
 });
 
-export function sessionSummary(s: Session): z.infer<typeof SessionSummary> {
+// `approved` is set only behind an Approval (get_chat_turn); every other caller
+// gets a chat's or Replay's title withheld. It's an options object, not a bare
+// boolean, so `rows.map(sessionSummary)` is a type error: `map` passes the
+// index as the second argument, and a truthy index would show the title.
+export function sessionSummary(
+  s: Session,
+  { approved = false }: { approved?: boolean } = {},
+): z.infer<typeof SessionSummary> {
+  const hide = !approved && mayHoldChat(s);
   return {
     citation: { session_id: s.id },
-    title: s.title,
+    title: hide ? null : s.title,
+    ...(hide ? { title_hidden: true as const } : {}),
     // A named Agent shows its name; an inline copy (every Experiment Session) shows "inline".
     agent: s.agent.type === "reference" ? (s.agent.name ?? s.agent.id) : "inline",
     metadata: s.metadata,
@@ -95,10 +107,17 @@ export const TurnSummary = z.object({
 });
 export type TurnSummary = z.infer<typeof TurnSummary>;
 
-export function turnSummary(t: Turn, inputChars: number): TurnSummary {
+// `{ detail = true } = {}` destructures an optional options object with a default.
+export function turnSummary(t: Turn, inputChars: number, { detail: showDetail = true } = {}): TurnSummary {
   const s = t.state;
   const metrics = metricsOf(t);
-  const detail = s.status === "cancelled" ? s.reason : s.status === "error" ? s.message : undefined;
+  const detail = !showDetail
+    ? undefined
+    : s.status === "cancelled"
+      ? s.reason
+      : s.status === "error"
+        ? s.message
+        : undefined;
   return {
     citation: { session_id: t.sessionId, turn_id: t.id },
     previous_turn_id: t.previousTurnId,

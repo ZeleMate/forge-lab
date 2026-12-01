@@ -152,6 +152,78 @@ describe("reads", () => {
   });
 });
 
+// #122: no tool that runs without an Approval returns any text from the user's
+// chats. TrueForge titles a Session with its first user message, so a chat's
+// title is chat text, and so is a Replay's (it sends the chat's messages again).
+describe("chat text stays behind an Approval", () => {
+  const SECRET = "the launch codes are 0000";
+
+  async function withChat() {
+    const ctx = await setup();
+    ctx.fake.addSession("secret");
+    ctx.fake.addTurn("secret", "s1", { text: SECRET });
+    ctx.fake.addTurn("secret", "s2", { status: "error" });
+    ctx.fake.addSession("secret-replay", {
+      metadata: { experiment: "probe", depth: "1", origin: "secret:s1" },
+      inline: true,
+    });
+    ctx.fake.addTurn("secret-replay", "sr1", { text: SECRET });
+    return ctx;
+  }
+
+  test("the fake titles Sessions as TrueForge does, so the leak is real", async () => {
+    const { fake } = await withChat();
+    expect((await fake.getSession("secret")).title).toBe(SECRET);
+    expect((await fake.getSession("secret-replay")).title).toBe(SECRET);
+  });
+
+  test("list_sessions hides the titles of chats and Replays, and keeps Experiment Sessions'", async () => {
+    const { client } = await withChat();
+    const r = await call(client, "list_sessions", { limit: 25 });
+    expect(r.isError).toBe(false);
+    expect(r.text).not.toContain(SECRET);
+    const byId = new Map(
+      r.data.sessions.map((s: { citation: { session_id: string } }) => [s.citation.session_id, s] as const),
+    );
+    for (const id of ["secret", "secret-replay", "chat", "own"])
+      expect(byId.get(id)).toMatchObject({ title: null, title_hidden: true });
+    expect(byId.get("exp")).toMatchObject({ title: "question for e1" });
+    expect(byId.get("exp")).not.toHaveProperty("title_hidden");
+  });
+
+  for (const [tool, args] of [
+    ["session_stats", { session_id: "secret" }],
+    ["session_stats", { session_id: "secret-replay" }],
+    ["get_turn", { session_id: "secret" }],
+    ["get_turn", { session_id: "secret-replay" }],
+    ["list_events", { session_id: "secret", turn_id: "s1" }],
+    ["list_events", { session_id: "secret-replay", turn_id: "sr1" }],
+    ["wait_turn", { session_id: "secret", turn_id: "s1", timeout_s: 1 }],
+    ["wait_turn", { session_id: "secret-replay", turn_id: "sr1", timeout_s: 1 }],
+  ] as const) {
+    test(`${tool} on ${args.session_id} returns none of the chat's text`, async () => {
+      const { client } = await withChat();
+      const r = await call(client, tool, args);
+      expect(r.text).not.toContain(SECRET);
+    });
+  }
+
+  // An error message or cancel reason is TrueForge's text, but a provider error
+  // can quote the request, so a chat's Turn shows its status and nothing more.
+  test("wait_turn shows a chat Turn's status without its error detail", async () => {
+    const { client } = await withChat();
+    const r = await call(client, "wait_turn", { session_id: "secret", turn_id: "s2", timeout_s: 1 });
+    expect(r.data.turn.status).toBe("error");
+    expect(r.data.turn).not.toHaveProperty("detail");
+  });
+
+  test("get_chat_turn, behind its Approval, still shows the title", async () => {
+    const { client } = await withChat();
+    const r = await call(client, "get_chat_turn", { session_id: "secret" });
+    expect(r.data.session.title).toBe(SECRET);
+  });
+});
+
 describe("wait_turn", () => {
   test("polls every 2 s until the Turn finishes", async () => {
     const { fake, clock, client } = await setup();

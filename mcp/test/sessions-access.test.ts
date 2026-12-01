@@ -8,6 +8,7 @@ import {
   type Classified,
   classify,
   depthOf,
+  mayHoldChat,
   refusalFor,
   replayTags,
 } from "../src/sessions/access";
@@ -97,6 +98,23 @@ describe("classify", () => {
     await classify(fake, await fake.getSession("exp"));
     // Only the two getSession calls the test itself made.
     expect(fake.calls.length - before).toBe(2);
+  });
+});
+
+// The title check reads tags only, so it may hide more than `classify` would
+// (a fork of an Experiment Session), but it must never show what `classify`
+// counts as holding a chat (#122).
+describe("mayHoldChat", () => {
+  test("covers every Session classify says holds a chat", async () => {
+    for (const id of classes.keys()) {
+      const session = await fake.getSession(id);
+      if (of(id).holdsChat) expect([id, mayHoldChat(session)]).toEqual([id, true]);
+    }
+  });
+
+  test("an Experiment Session without an origin keeps its title; a fork of one is hidden to be safe", async () => {
+    expect(mayHoldChat(await fake.getSession("exp"))).toBe(false);
+    expect(mayHoldChat(await fake.getSession("fork"))).toBe(true);
   });
 });
 
