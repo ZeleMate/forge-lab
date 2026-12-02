@@ -116,6 +116,22 @@ describe("answerPause", () => {
     expect(() => answerPause(asked, { ...plan, approvals: new Map() })).toThrow(/fork_turn/);
   });
 
+  test("a `user` decision stops the run and sends nothing, even for calls the list could answer", () => {
+    const handOver = new Map<string, Decision>([
+      ["fork_turn", "user"],
+      ["cancel_session", "deny"],
+    ]);
+    expect(answerPause(paused, { ...plan, approvals: handOver })).toEqual({
+      kind: "stopped",
+      questions: [],
+      // One batch must answer every call, so the denial waits for the person too.
+      approvals: [
+        { pausedTurnId: "t1", toolCallId: "a", tool: "fork_turn", decision: "user" },
+        { pausedTurnId: "t1", toolCallId: "b", tool: "cancel_session", decision: "pending" },
+      ],
+    });
+  });
+
   test("a pause Experiments can't answer, such as MCP auth, throws", () => {
     const auth = { ...paused, state: { status: "done", required_actions: [{ type: "mcp.auth_required" }] } };
     expect(() => answerPause(auth, plan)).toThrow(/mcp\.auth_required/);

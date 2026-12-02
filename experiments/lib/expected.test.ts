@@ -22,13 +22,17 @@ describe("parseExpected", () => {
     ]);
   });
 
+  test("`user` hands an Approval to the person at the chat app", () => {
+    expect([...parseExpected(file("- `fork_turn`: user")).approvals]).toEqual([["fork_turn", "user"]]);
+  });
+
   test("an Approvals section with prose only means no decisions", () => {
     expect(parseExpected(file("None: no Turn should pause.")).approvals.size).toBe(0);
   });
 
   test("a malformed Approval item throws instead of being skipped", () => {
     expect(() => parseExpected(file("- fork_turn: allow"))).toThrow(/line 9/);
-    expect(() => parseExpected(file("- `fork_turn`: maybe"))).toThrow(/allow/);
+    expect(() => parseExpected(file("- `fork_turn`: maybe"))).toThrow(/"deny" or "user"/);
   });
 
   test("a tool with two decisions throws", () => {

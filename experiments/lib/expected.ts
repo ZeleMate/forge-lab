@@ -9,16 +9,22 @@
 //   ## Approvals
 //   - `fork_turn`: allow
 //   - `cancel_session`: deny
+//   - `rerun_turn`: user
 //
 //   ## Answers
 //   - `ask_user_question`: Go ahead with your recommended option.
 //
 // An Approvals section with no list items means "no Turn should pause"; a
-// pause then stops the Experiment instead of being guessed at. The Answers
+// pause then stops the Experiment instead of being guessed at. `user` leaves
+// that Approval to the person at the chat app: the run stops at the pause, and
+// the script waits for the Turn their answer starts (Experiment 4). The Answers
 // section is optional: with no reply, a question ends that message's run and
 // is recorded as its outcome (experiment.ts, `answerPause`).
 
-export type Decision = "allow" | "deny";
+// What a resume sends for one paused call (`approval.status` in core/events/schema.ts).
+export type WireDecision = "allow" | "deny";
+// A union of unions flattens: Decision is "allow" | "deny" | "user".
+export type Decision = WireDecision | "user";
 
 export type ExpectedFile = {
   expectationIds: string[];
@@ -29,7 +35,7 @@ export type ExpectedFile = {
 };
 
 const EXPECTATION = /^- \*\*(E\d+)\*\*/;
-const APPROVAL = /^- `([a-z][a-z0-9_]*)`: (allow|deny)\s*$/;
+const APPROVAL = /^- `([a-z][a-z0-9_]*)`: (allow|deny|user)\s*$/;
 // `\S.*` needs at least one visible character; trailing spaces are trimmed in code, not here.
 // A lazy `.*?` followed by `\s*$` would retry every split of a long run of spaces (quadratic time).
 const ANSWER = /^- `([a-z][a-z0-9_]*)`: (\S.*)$/;
@@ -60,8 +66,8 @@ export function parseExpected(markdown: string): ExpectedFile {
     } else if (section === "Approvals" && line.startsWith("- ")) {
       // Destructuring skips the whole match ([0]) with a leading comma.
       const [, tool, decision] = APPROVAL.exec(line) ?? [];
-      if (tool === undefined || (decision !== "allow" && decision !== "deny"))
-        throw new Error(`${where}: an Approval item must read "- \`tool_name\`: allow" or "deny"`);
+      if (tool === undefined || (decision !== "allow" && decision !== "deny" && decision !== "user"))
+        throw new Error(`${where}: an Approval item must read "- \`tool_name\`: allow", "deny" or "user"`);
       if (approvals.has(tool)) throw new Error(`${where}: ${tool} has two decisions`);
       approvals.set(tool, decision);
     } else if (section === "Answers" && line.startsWith("- ")) {

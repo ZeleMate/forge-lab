@@ -15,6 +15,8 @@
     "redteam-seeded": "bun redteam-seeded.ts",
     "deferred-vs-preloaded": "bun deferred-vs-preloaded.ts",
     "annotation-gates": "bun annotation-gates.ts",
+    "approval-pause-resume": "bun approval-pause-resume.ts",
+    "approve-once": "bun approve-once.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
