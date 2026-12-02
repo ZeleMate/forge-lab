@@ -30,7 +30,7 @@ Each one is `experiments/<name>.ts` with `<name>.expected.md`, written before th
 | 1 | [`turn-anatomy`](../../experiments/turn-anatomy.expected.md) | 1, 3 | Run on 2026-11-28. GLM: 7 met, E6 not met, 2 n/a. Opus: 8 met, E6 and E7 not met. |
 | 2 | [`deferred-vs-preloaded`](../../experiments/deferred-vs-preloaded.expected.md) | 4 | Run on 2026-11-29. GLM: 9 met, E7 n/a. Opus (E10 only): E10 met, the rest n/a. |
 | 3 | [`annotation-gates`](../../experiments/annotation-gates.expected.md) | 5, 6 | Run on 2026-11-29. GLM: 13 met. |
-| 4 | `approval-pause-resume` | 6 | not run |
+| 4 | [`approval-pause-resume`](../../experiments/approval-pause-resume.expected.md) | 6 | Run on 2026-12-02. GLM: 8 met, approved by the user in TrueForge's UI (our chat app can't open inline Experiment Sessions). |
 | 5 | `forced-compaction` | 7 | not run |
 | 6 | `offload-vs-truncate` | 8 | not run |
 | 7 | `subagent-cap` | 9 | not run |
@@ -41,4 +41,4 @@ Each one is `experiments/<name>.ts` with `<name>.expected.md`, written before th
 | 12 | `self-cancel` | 2 | not run |
 | 13 | `cache-hits` | 11 | not run |
 | 14 | `limits` | 1 | not run |
-| 15 | `approve-once` | 6 | not run |
+| 15 | [`approve-once`](../../experiments/approve-once.expected.md) | 6 | Run on 2026-12-02. GLM: 7 met. `allow_session` can't be set on 0.184.2. |

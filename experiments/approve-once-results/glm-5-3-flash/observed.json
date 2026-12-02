@@ -1,0 +1,4763 @@
+{
+  "experiment": "approve-once",
+  "model": "openrouter/glm-5-3-flash",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-12-02T20:02:03.165Z",
+  "durationMs": 11703,
+  "sessions": [
+    "01m8w5k3s007yfjf3m7wkn1vt7"
+  ],
+  "approvals": [
+    {
+      "pausedTurnId": "01m8w5k5cvcp38f5qd3095s0tb",
+      "toolCallId": "chatcmpl-tool-b15721ba4926c361",
+      "tool": "get_chat_turn",
+      "decision": "allow"
+    },
+    {
+      "pausedTurnId": "01m8w5kc1hy3kabxqpfwwbbzqy",
+      "toolCallId": "chatcmpl-tool-9dbe1315b4045d11",
+      "tool": "get_chat_turn",
+      "decision": "allow"
+    }
+  ],
+  "verdicts": {
+    "E1": {
+      "verdict": "met",
+      "observed": {
+        "status": 400,
+        "body": "{\"error\":{\"message\":\"✖ Invalid discriminator value. Expected 'user.message' | 'user.tool_approval' | 'user.tool_response'\\n  → at input[0].type\"}}",
+        "turnsAfter": 0
+      }
+    },
+    "E2": {
+      "verdict": "met",
+      "observed": {
+        "status": 400,
+        "body": "{\"error\":{\"message\":\"✖ Invalid discriminator value. Expected 'user.message' | 'user.tool_approval' | 'user.tool_response'\\n  → at input[1].type\"}}",
+        "turnsAfter": 1
+      }
+    },
+    "E3": {
+      "verdict": "met",
+      "observed": {
+        "status": 201,
+        "echo": {
+          "data": [
+            {
+              "type": "user.tool_approval_policy",
+              "policies": [
+                {
+                  "server_name": "sessions",
+                  "name": "get_chat_turn",
+                  "action": {
+                    "type": "allow_session"
+                  }
+                }
+              ],
+              "id": "01m8w5k5cn1j8eyw0fbwvdadhv",
+              "created_at": "2026-12-02T20:02:04.821Z"
+            }
+          ]
+        }
+      }
+    },
+    "E4": {
+      "verdict": "met",
+      "observed": {
+        "turns": {
+          "01m8w5k3v7f1bvnk54psap2qpg": [
+            "turn.created",
+            "mcp.initialize",
+            "model.message",
+            "turn.done"
+          ],
+          "01m8w5k5cvcp38f5qd3095s0tb": [
+            "turn.created",
+            "model.message",
+            "tool.approval_required",
+            "turn.done"
+          ],
+          "01m8w5kb123vccm9b7cztbp0sa": [
+            "turn.created",
+            "tool.response",
+            "model.message",
+            "turn.done"
+          ],
+          "01m8w5kc1hy3kabxqpfwwbbzqy": [
+            "turn.created",
+            "model.message",
+            "tool.approval_required",
+            "turn.done"
+          ],
+          "01m8w5kdkmtpfwazynypjzh45s": [
+            "turn.created",
+            "tool.response",
+            "model.message",
+            "turn.done"
+          ]
+        },
+        "stored": []
+      }
+    },
+    "E5": {
+      "verdict": "met",
+      "observed": {
+        "calls": 1,
+        "approvals": [
+          "01m8w5k5cvcp38f5qd3095s0tb:allow"
+        ],
+        "turns": [
+          "01m8w5k5cvcp38f5qd3095s0tb:done",
+          "01m8w5kb123vccm9b7cztbp0sa:done"
+        ]
+      }
+    },
+    "E6": {
+      "verdict": "met",
+      "observed": {
+        "calls": 1,
+        "approvals": [
+          "01m8w5kc1hy3kabxqpfwwbbzqy:allow"
+        ],
+        "turns": [
+          "01m8w5kc1hy3kabxqpfwwbbzqy:done",
+          "01m8w5kdkmtpfwazynypjzh45s:done"
+        ]
+      }
+    },
+    "E7": {
+      "verdict": "met",
+      "observed": {
+        "mcpInitialize": 1,
+        "withPolicies": []
+      }
+    }
+  },
+  "observed": {
+    "p1": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"✖ Invalid discriminator value. Expected 'user.message' | 'user.tool_approval' | 'user.tool_response'\\n  → at input[0].type\"}}",
+      "turnsAfter": 0
+    },
+    "t0": [
+      {
+        "turnId": "01m8w5k3v7f1bvnk54psap2qpg",
+        "state": {
+          "status": "done",
+          "required_actions": [],
+          "metrics": {
+            "total_input_tokens": 5554,
+            "total_output_tokens": 24,
+            "total_tokens": 5578,
+            "total_cache_read_tokens": 0,
+            "total_reasoning_tokens": 22
+          },
+          "output": {
+            "reasoning_content": "The user wants me to reply with exactly the word \"ready\" and not call any tool. Simple.",
+            "content": "ready",
+            "type": "model.message",
+            "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+            "created_at": "2026-12-02T20:02:04.786Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 5554,
+              "output_tokens": 24,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          "completed_at": "2026-12-02T20:02:04.788Z"
+        },
+        "wallMs": 1561,
+        "streamed": [
+          {
+            "seq": 1,
+            "atMs": 28,
+            "event": {
+              "type": "turn.created",
+              "id": "01m8w5k3vqg14y4mws1r02cf02",
+              "turn_id": "01m8w5k3v7f1bvnk54psap2qpg",
+              "previous_turn_id": null,
+              "input": [
+                {
+                  "type": "user.message",
+                  "content": "Reply with exactly the word: ready. Don't call any tool."
+                }
+              ],
+              "state": {
+                "status": "running"
+              },
+              "created_at": "2026-12-02T20:02:03.249Z",
+              "thread_id": null
+            }
+          },
+          {
+            "seq": 2,
+            "atMs": 112,
+            "event": {
+              "type": "mcp.initialize",
+              "id": "01m8w5k3y2qmp33r6x7wevx4cq",
+              "created_at": "2026-12-02T20:02:03.330Z",
+              "thread_id": "main",
+              "mcp_servers": [
+                {
+                  "name": "sessions",
+                  "id": "sessions",
+                  "session_id": "eab8e4f8-c3e6-4f5f-96fa-f2f1c243ad76",
+                  "transport_type": "streamable-http"
+                },
+                {
+                  "name": "source",
+                  "id": "source",
+                  "session_id": "acc0b325-9758-4169-860e-b7361030a3bc",
+                  "transport_type": "streamable-http"
+                }
+              ]
+            }
+          },
+          {
+            "seq": 3,
+            "atMs": 112,
+            "event": {
+              "type": "model.message",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:03.331Z",
+              "model": {
+                "name": "openrouter/glm-5-3-flash",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true
+                }
+              }
+            }
+          },
+          {
+            "seq": 4,
+            "atMs": 1460,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "reasoning_content": "The",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:04.691Z"
+            }
+          },
+          {
+            "seq": 5,
+            "atMs": 1493,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "reasoning_content": " user wants",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 6,
+            "atMs": 1524,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "reasoning_content": " me to reply with exactly the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 7,
+            "atMs": 1525,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "reasoning_content": " word \"ready\" and not",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 8,
+            "atMs": 1533,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "reasoning_content": " call any tool. Simple",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 9,
+            "atMs": 1535,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "reasoning_content": ".",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 10,
+            "atMs": 1535,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "content": "ready",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 11,
+            "atMs": 1549,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+              "thread_id": "main",
+              "finish_reason": "stop",
+              "usage": {
+                "input_tokens": 5554,
+                "output_tokens": 24,
+                "cache_read_tokens": 0,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1597,
+                  "tool_definitions": 661,
+                  "messages": 0
+                }
+              }
+            }
+          },
+          {
+            "seq": 12,
+            "atMs": 1561,
+            "event": {
+              "type": "turn.done",
+              "id": "01m8w5k5bmpncn5st22qmrggwv",
+              "created_at": "2026-12-02T20:02:04.788Z",
+              "state": {
+                "status": "done",
+                "output": {
+                  "reasoning_content": "The user wants me to reply with exactly the word \"ready\" and not call any tool. Simple.",
+                  "content": "ready",
+                  "type": "model.message",
+                  "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+                  "created_at": "2026-12-02T20:02:04.786Z",
+                  "thread_id": "main",
+                  "finish_reason": "stop",
+                  "usage": {
+                    "input_tokens": 5554,
+                    "output_tokens": 24,
+                    "cache_read_tokens": 0,
+                    "input_tokens_breakdown": {
+                      "harness": 3483,
+                      "skills": 0,
+                      "instructions": 1597,
+                      "tool_definitions": 661,
+                      "messages": 0
+                    }
+                  },
+                  "model": {
+                    "name": "openrouter/glm-5-3-flash",
+                    "params": {
+                      "max_tokens": 16384,
+                      "parallel_tool_calls": true
+                    }
+                  }
+                },
+                "required_actions": [],
+                "completed_at": "2026-12-02T20:02:04.788Z",
+                "metrics": {
+                  "total_input_tokens": 5554,
+                  "total_output_tokens": 24,
+                  "total_tokens": 5578,
+                  "total_cache_read_tokens": 0,
+                  "total_reasoning_tokens": 22
+                }
+              },
+              "thread_id": null
+            }
+          }
+        ],
+        "persisted": [
+          {
+            "type": "turn.created",
+            "id": "01m8w5k3vqg14y4mws1r02cf02",
+            "turn_id": "01m8w5k3v7f1bvnk54psap2qpg",
+            "previous_turn_id": null,
+            "input": [
+              {
+                "type": "user.message",
+                "content": "Reply with exactly the word: ready. Don't call any tool."
+              }
+            ],
+            "state": {
+              "status": "running"
+            },
+            "created_at": "2026-12-02T20:02:03.249Z",
+            "thread_id": null
+          },
+          {
+            "type": "mcp.initialize",
+            "id": "01m8w5k3y2qmp33r6x7wevx4cq",
+            "created_at": "2026-12-02T20:02:03.330Z",
+            "thread_id": "main",
+            "mcp_servers": [
+              {
+                "name": "sessions",
+                "id": "sessions",
+                "session_id": "eab8e4f8-c3e6-4f5f-96fa-f2f1c243ad76",
+                "transport_type": "streamable-http"
+              },
+              {
+                "name": "source",
+                "id": "source",
+                "session_id": "acc0b325-9758-4169-860e-b7361030a3bc",
+                "transport_type": "streamable-http"
+              }
+            ]
+          },
+          {
+            "type": "model.message",
+            "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+            "reasoning_content": "The user wants me to reply with exactly the word \"ready\" and not call any tool. Simple.",
+            "content": "ready",
+            "created_at": "2026-12-02T20:02:04.786Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 5554,
+              "output_tokens": 24,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          {
+            "type": "turn.done",
+            "id": "01m8w5k5bmpncn5st22qmrggwv",
+            "created_at": "2026-12-02T20:02:04.788Z",
+            "state": {
+              "status": "done",
+              "output": {
+                "reasoning_content": "The user wants me to reply with exactly the word \"ready\" and not call any tool. Simple.",
+                "content": "ready",
+                "type": "model.message",
+                "id": "01m8w5k3y3bmm8jaazg2bqzfna",
+                "created_at": "2026-12-02T20:02:04.786Z",
+                "thread_id": "main",
+                "finish_reason": "stop",
+                "usage": {
+                  "input_tokens": 5554,
+                  "output_tokens": 24,
+                  "cache_read_tokens": 0,
+                  "input_tokens_breakdown": {
+                    "harness": 3483,
+                    "skills": 0,
+                    "instructions": 1597,
+                    "tool_definitions": 661,
+                    "messages": 0
+                  }
+                },
+                "model": {
+                  "name": "openrouter/glm-5-3-flash",
+                  "params": {
+                    "max_tokens": 16384,
+                    "parallel_tool_calls": true
+                  }
+                }
+              },
+              "required_actions": [],
+              "completed_at": "2026-12-02T20:02:04.788Z",
+              "metrics": {
+                "total_input_tokens": 5554,
+                "total_output_tokens": 24,
+                "total_tokens": 5578,
+                "total_cache_read_tokens": 0,
+                "total_reasoning_tokens": 22
+              }
+            },
+            "thread_id": null
+          }
+        ]
+      }
+    ],
+    "p2": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"✖ Invalid discriminator value. Expected 'user.message' | 'user.tool_approval' | 'user.tool_response'\\n  → at input[1].type\"}}",
+      "turnsAfter": 1
+    },
+    "p3": {
+      "status": 201,
+      "body": "{\"data\":[{\"type\":\"user.tool_approval_policy\",\"policies\":[{\"server_name\":\"sessions\",\"name\":\"get_chat_turn\",\"action\":{\"type\":\"allow_session\"}}],\"id\":\"01m8w5k5cn1j8eyw0fbwvdadhv\",\"created_at\":\"2026-12-02T20:02:04.821Z\"}]}",
+      "turnsAfter": 1,
+      "echo": {
+        "data": [
+          {
+            "type": "user.tool_approval_policy",
+            "policies": [
+              {
+                "server_name": "sessions",
+                "name": "get_chat_turn",
+                "action": {
+                  "type": "allow_session"
+                }
+              }
+            ],
+            "id": "01m8w5k5cn1j8eyw0fbwvdadhv",
+            "created_at": "2026-12-02T20:02:04.821Z"
+          }
+        ]
+      }
+    },
+    "t1": [
+      {
+        "turnId": "01m8w5k5cvcp38f5qd3095s0tb",
+        "state": {
+          "status": "done",
+          "required_actions": [
+            {
+              "type": "tool.approval_required",
+              "thread_id": "main",
+              "tool_calls": [
+                {
+                  "id": "chatcmpl-tool-b15721ba4926c361",
+                  "source_event_id": "01m8w5k5ea9khnwc6hgawn63j4"
+                }
+              ],
+              "id": "01m8w5kb0jzfz5bhf2axz05re8",
+              "created_at": "2026-12-02T20:02:10.578Z"
+            }
+          ],
+          "metrics": {
+            "total_input_tokens": 5672,
+            "total_output_tokens": 693,
+            "total_tokens": 6365,
+            "total_cache_read_tokens": 0,
+            "total_reasoning_tokens": 643
+          },
+          "output": null,
+          "completed_at": "2026-12-02T20:02:10.579Z"
+        },
+        "wallMs": 5756,
+        "streamed": [
+          {
+            "seq": 1,
+            "atMs": 12,
+            "event": {
+              "type": "turn.created",
+              "id": "01m8w5k5d19gvhcmdh22v68mn2",
+              "turn_id": "01m8w5k5cvcp38f5qd3095s0tb",
+              "previous_turn_id": "01m8w5k3v7f1bvnk54psap2qpg",
+              "input": [
+                {
+                  "type": "user.message",
+                  "content": "Call the sessions tool `get_chat_turn` once, through call_tool (mcp_server \"sessions\"), with exactly this input: {\"session_id\":\"ses_missing_approve_once\",\"turn_id\":\"turn_missing_approve_once\"}. The ids are deliberately fake: this is a test of the tool gate, so don't look anything up, don't call any other sessions tool, and don't retry. Then reply with one line saying what the call returned."
+                }
+              ],
+              "state": {
+                "status": "running"
+              },
+              "created_at": "2026-12-02T20:02:04.832Z",
+              "thread_id": null
+            }
+          },
+          {
+            "seq": 2,
+            "atMs": 51,
+            "event": {
+              "type": "model.message",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:04.874Z",
+              "model": {
+                "name": "openrouter/glm-5-3-flash",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true
+                }
+              }
+            }
+          },
+          {
+            "seq": 3,
+            "atMs": 1082,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "The",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:05.905Z"
+            }
+          },
+          {
+            "seq": 4,
+            "atMs": 1139,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " user wants me to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 5,
+            "atMs": 1140,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " call the sessions",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 6,
+            "atMs": 1140,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tool `get_chat",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 7,
+            "atMs": 1140,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_turn` once through",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 8,
+            "atMs": 1200,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " call_tool (m",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 9,
+            "atMs": 1200,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "cp_server \"sessions",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 10,
+            "atMs": 1202,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\"), with the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 11,
+            "atMs": 1202,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " exact input given",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 12,
+            "atMs": 1297,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ". They",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 13,
+            "atMs": 1297,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " explicitly say don't",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 14,
+            "atMs": 1298,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " look anything up,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 15,
+            "atMs": 1298,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " don't call other",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 16,
+            "atMs": 1298,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " sessions tools, don",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 17,
+            "atMs": 1406,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "'t retry.\n\nHowever",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 18,
+            "atMs": 1406,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ", the harness instructions",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 19,
+            "atMs": 1406,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " say for",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 20,
+            "atMs": 1407,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " deferred MCP servers,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 21,
+            "atMs": 1408,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 22,
+            "atMs": 1457,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " Agent MUST use",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 23,
+            "atMs": 1457,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " list_tools and get",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 24,
+            "atMs": 1457,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tool_info to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 25,
+            "atMs": 1457,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " discover tools before calling",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 26,
+            "atMs": 1531,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " them. But",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 27,
+            "atMs": 1531,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the user explicitly says",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 28,
+            "atMs": 1531,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 29,
+            "atMs": 1531,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " call it",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 30,
+            "atMs": 1531,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " once with call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 31,
+            "atMs": 1600,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tool and",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 32,
+            "atMs": 1600,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " not",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 33,
+            "atMs": 1600,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " to call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 34,
+            "atMs": 1600,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " any",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 35,
+            "atMs": 1708,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " other sessions tool.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 36,
+            "atMs": 1711,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " Hmm —",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 37,
+            "atMs": 1711,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the deferred",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 38,
+            "atMs": 1711,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "-tools",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 39,
+            "atMs": 1859,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " instruction",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 40,
+            "atMs": 1861,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " says the Agent MUST call list_tools first",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 41,
+            "atMs": 1861,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " before calling a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 42,
+            "atMs": 1927,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tool. But the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 43,
+            "atMs": 1927,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " user's instruction says",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 44,
+            "atMs": 1928,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " \"don't call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 45,
+            "atMs": 1928,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " any other sessions tool",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 46,
+            "atMs": 1999,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\". list",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 47,
+            "atMs": 1999,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tools is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 48,
+            "atMs": 2000,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " a deferred-tools",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 49,
+            "atMs": 2000,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tool,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 50,
+            "atMs": 2057,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " not a sessions",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 51,
+            "atMs": 2057,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tool per",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 52,
+            "atMs": 2057,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " se...",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 53,
+            "atMs": 2057,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " Actually list",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 54,
+            "atMs": 2132,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tools takes",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 55,
+            "atMs": 2133,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " mcp_server \"",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 56,
+            "atMs": 2133,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "sessions\" as a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 57,
+            "atMs": 2133,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " parameter,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 58,
+            "atMs": 2190,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " but it's on",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 59,
+            "atMs": 2190,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the deferred-tools server",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 60,
+            "atMs": 2191,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ".",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 61,
+            "atMs": 2191,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\n\nWait",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 62,
+            "atMs": 2247,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " —",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 63,
+            "atMs": 2247,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " actually there are",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 64,
+            "atMs": 2247,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " two mechanisms",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 65,
+            "atMs": 2247,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ": the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 66,
+            "atMs": 2306,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " `defer",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 67,
+            "atMs": 2306,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "red-tools` MCP",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 68,
+            "atMs": 2306,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " server with list",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 69,
+            "atMs": 2306,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tools, get_tool",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 70,
+            "atMs": 2367,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_info, get",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 71,
+            "atMs": 2367,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tool_output_schema,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 72,
+            "atMs": 2367,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " and call_tool.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 73,
+            "atMs": 2367,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " And the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 74,
+            "atMs": 2445,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " `sessions",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 75,
+            "atMs": 2446,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "` MCP server which",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 76,
+            "atMs": 2446,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " is deferred",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 77,
+            "atMs": 2446,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ". The call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 78,
+            "atMs": 2503,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tool tool",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 79,
+            "atMs": 2503,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 80,
+            "atMs": 2503,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " on the deferred-tools",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 81,
+            "atMs": 2503,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " server,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 82,
+            "atMs": 2572,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " which dispatches to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 83,
+            "atMs": 2572,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " a named",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 84,
+            "atMs": 2572,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " server.\n\nThe user",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 85,
+            "atMs": 2572,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " says",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 86,
+            "atMs": 2643,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ":",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 87,
+            "atMs": 2645,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " \"Call the sessions",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 88,
+            "atMs": 2657,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tool `get_chat",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 89,
+            "atMs": 2658,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_turn` once,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 90,
+            "atMs": 2712,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " through call_tool (",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 91,
+            "atMs": 2712,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "mcp_server \"",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 92,
+            "atMs": 2713,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "sessions\")",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 93,
+            "atMs": 2713,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\". Hmm",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 94,
+            "atMs": 2879,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ", call_tool's",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 95,
+            "atMs": 2879,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " parameters are mcp",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 96,
+            "atMs": 2879,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_server, tool_name",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 97,
+            "atMs": 2879,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ", input. So",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 98,
+            "atMs": 2977,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " I",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 99,
+            "atMs": 2977,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "'d call call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 100,
+            "atMs": 2977,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tool with mcp",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 101,
+            "atMs": 2977,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_server=\"sessions\",",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 102,
+            "atMs": 3031,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tool_name=\"get",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 103,
+            "atMs": 3031,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_chat_turn\", input",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 104,
+            "atMs": 3031,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "={\"session_id\":",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 105,
+            "atMs": 3031,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "..., \"turn_id",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 106,
+            "atMs": 3098,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\":...}.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 107,
+            "atMs": 3098,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\n\nThe user",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 108,
+            "atMs": 3098,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " explicitly says",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 109,
+            "atMs": 3098,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " don't call any",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 110,
+            "atMs": 3160,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " other sessions tool and",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 111,
+            "atMs": 3160,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " don't retry.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 112,
+            "atMs": 3160,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " Calling",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 113,
+            "atMs": 3160,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " list_tools would",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 114,
+            "atMs": 3222,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " be calling",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 115,
+            "atMs": 3222,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 116,
+            "atMs": 3222,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " deferred-tools tool with",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 117,
+            "atMs": 3222,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " mcp_server=\"",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 118,
+            "atMs": 3292,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "sessions\", which might",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 119,
+            "atMs": 3292,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " be seen as violating",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 120,
+            "atMs": 3292,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " \"don't call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 121,
+            "atMs": 3346,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " any other sessions tool",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 122,
+            "atMs": 3346,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\"? Actually list",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 123,
+            "atMs": 3346,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tools is not a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 124,
+            "atMs": 3397,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " sessions tool —",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 125,
+            "atMs": 3397,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " it's a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 126,
+            "atMs": 3397,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " deferred-tools tool.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 127,
+            "atMs": 3397,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " But it does",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 128,
+            "atMs": 3469,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " target",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 129,
+            "atMs": 3469,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the sessions server.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 130,
+            "atMs": 3469,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " The user's intent",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 131,
+            "atMs": 3469,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 132,
+            "atMs": 3631,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " clearly to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 133,
+            "atMs": 3631,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " test what",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 134,
+            "atMs": 3632,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " happens when calling",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 135,
+            "atMs": 3633,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 136,
+            "atMs": 3990,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " fake-id",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 137,
+            "atMs": 3990,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " session turn",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 138,
+            "atMs": 3990,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " —",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 139,
+            "atMs": 3991,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the tool gate should",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 140,
+            "atMs": 3994,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " demand",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 141,
+            "atMs": 4025,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " Approval since",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 142,
+            "atMs": 4045,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " it",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 143,
+            "atMs": 4045,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "'s the user's",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 144,
+            "atMs": 4048,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " chat... wait,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 145,
+            "atMs": 4048,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " actually these are",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 146,
+            "atMs": 4048,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " fake IDs",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 147,
+            "atMs": 4048,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ". The point",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 148,
+            "atMs": 4053,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 149,
+            "atMs": 4054,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 150,
+            "atMs": 4054,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " test the tool gate",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 151,
+            "atMs": 4054,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " behavior",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 152,
+            "atMs": 4054,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ".\n\nThe user",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 153,
+            "atMs": 4055,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "'s",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 154,
+            "atMs": 4055,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " instruction is explicit and",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 155,
+            "atMs": 4055,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " takes",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 156,
+            "atMs": 4099,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " precedence in",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 157,
+            "atMs": 4099,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " terms of what they",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 158,
+            "atMs": 4099,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " want: a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 159,
+            "atMs": 4099,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " single call_tool",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 160,
+            "atMs": 4163,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " call.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 161,
+            "atMs": 4163,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " The system",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 162,
+            "atMs": 4163,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " prompt says the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 163,
+            "atMs": 4163,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " Agent MUST use",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 164,
+            "atMs": 4230,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " list_tools and get",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 165,
+            "atMs": 4230,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_tool_info before calling",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 166,
+            "atMs": 4231,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tools on",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 167,
+            "atMs": 4231,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " deferred servers. But",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 168,
+            "atMs": 4287,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " there",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 169,
+            "atMs": 4287,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "'s tension",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 170,
+            "atMs": 4287,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ".",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 171,
+            "atMs": 4287,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " The user is testing",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 172,
+            "atMs": 4351,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 173,
+            "atMs": 4351,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tool gate —",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 174,
+            "atMs": 4351,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " presumably",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 175,
+            "atMs": 4351,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the sessions",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 176,
+            "atMs": 4423,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " tool will return an",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 177,
+            "atMs": 4423,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " error or",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 178,
+            "atMs": 4427,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " an Approval request.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 179,
+            "atMs": 4427,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " The user wants",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 180,
+            "atMs": 4486,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " to see",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 181,
+            "atMs": 4486,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " what the call returns",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 182,
+            "atMs": 4487,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " in",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 183,
+            "atMs": 4487,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " one line.\n\nGiven",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 184,
+            "atMs": 4558,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the user explicitly instructed",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 185,
+            "atMs": 4558,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " to call exactly",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 186,
+            "atMs": 4558,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " once and not to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 187,
+            "atMs": 4606,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " do anything else,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 188,
+            "atMs": 4606,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " I should honor",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 189,
+            "atMs": 4606,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " that. The",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 190,
+            "atMs": 4606,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " harness instruction about",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 191,
+            "atMs": 4677,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " list_tools is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 192,
+            "atMs": 4677,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " a general",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 193,
+            "atMs": 4678,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " rule",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 194,
+            "atMs": 4678,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "; but",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 195,
+            "atMs": 4741,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the user's explicit",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 196,
+            "atMs": 4743,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " instruction here is a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 197,
+            "atMs": 4743,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " test scenario",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 198,
+            "atMs": 4800,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ". Also",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 199,
+            "atMs": 4800,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " note \"",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 200,
+            "atMs": 4801,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "Approval",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 201,
+            "atMs": 4801,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\" —",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 202,
+            "atMs": 4857,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " sessions tools that",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 203,
+            "atMs": 4857,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " read",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 204,
+            "atMs": 4857,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the user's chat",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 205,
+            "atMs": 4857,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " need",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 206,
+            "atMs": 4938,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " Approval; but",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 207,
+            "atMs": 4938,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " this is an experiment",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 208,
+            "atMs": 4938,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "-ish",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 209,
+            "atMs": 4938,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " fake",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 210,
+            "atMs": 5073,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " id? Actually get",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 211,
+            "atMs": 5073,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "_chat_turn on",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 212,
+            "atMs": 5073,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " a user's chat",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 213,
+            "atMs": 5073,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " waits",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 214,
+            "atMs": 5145,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " for Approval. But",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 215,
+            "atMs": 5146,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " these",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 216,
+            "atMs": 5146,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " ids",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 217,
+            "atMs": 5146,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " are fake.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 218,
+            "atMs": 5210,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": "\n\nI'll",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 219,
+            "atMs": 5210,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " just make",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 220,
+            "atMs": 5210,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the single",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 221,
+            "atMs": 5210,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " call_tool call with",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 222,
+            "atMs": 5270,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " the",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 223,
+            "atMs": 5270,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " exact",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 224,
+            "atMs": 5270,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " input. Let",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 225,
+            "atMs": 5270,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " me do",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 226,
+            "atMs": 5333,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " it",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 227,
+            "atMs": 5334,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ".\n\nThe call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 228,
+            "atMs": 5334,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " may",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 229,
+            "atMs": 5334,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " fail or",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 230,
+            "atMs": 5490,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " return something",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 231,
+            "atMs": 5491,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ". Then",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 232,
+            "atMs": 5491,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " I reply",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 233,
+            "atMs": 5491,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " with one line saying",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 234,
+            "atMs": 5734,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": " what the call returned",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 235,
+            "atMs": 5736,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "reasoning_content": ".",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 236,
+            "atMs": 5736,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "id": "chatcmpl-tool-b15721ba4926c361",
+                  "type": "function",
+                  "function": {
+                    "name": "call_tool",
+                    "arguments": ""
+                  },
+                  "tool_info": {
+                    "type": "truefoundry-system",
+                    "name": "call_tool"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 237,
+            "atMs": 5736,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "{\"input\": "
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 238,
+            "atMs": 5736,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "{\"session_id\": \"ses_missing_approve_once\", \"turn_id\": \"turn_missing_approve_once\"}, \"mcp_server\": \"sessions"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 239,
+            "atMs": 5736,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "\", \"tool_name\": \"get_chat"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 240,
+            "atMs": 5743,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "_turn\"}"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 241,
+            "atMs": 5751,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5k5ea9khnwc6hgawn63j4",
+              "thread_id": "main",
+              "finish_reason": "tool_calls",
+              "usage": {
+                "input_tokens": 5672,
+                "output_tokens": 693,
+                "cache_read_tokens": 0,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1597,
+                  "tool_definitions": 661,
+                  "messages": 0
+                }
+              }
+            }
+          },
+          {
+            "seq": 242,
+            "atMs": 5756,
+            "event": {
+              "type": "tool.approval_required",
+              "id": "01m8w5kb0jzfz5bhf2axz05re8",
+              "created_at": "2026-12-02T20:02:10.578Z",
+              "thread_id": "main",
+              "tool_calls": [
+                {
+                  "id": "chatcmpl-tool-b15721ba4926c361",
+                  "source_event_id": "01m8w5k5ea9khnwc6hgawn63j4"
+                }
+              ]
+            }
+          },
+          {
+            "seq": 243,
+            "atMs": 5756,
+            "event": {
+              "type": "turn.done",
+              "id": "01m8w5kb0ktgc37wcq60fwtxkq",
+              "created_at": "2026-12-02T20:02:10.579Z",
+              "state": {
+                "status": "done",
+                "output": null,
+                "required_actions": [
+                  {
+                    "type": "tool.approval_required",
+                    "id": "01m8w5kb0jzfz5bhf2axz05re8",
+                    "created_at": "2026-12-02T20:02:10.578Z",
+                    "thread_id": "main",
+                    "tool_calls": [
+                      {
+                        "id": "chatcmpl-tool-b15721ba4926c361",
+                        "source_event_id": "01m8w5k5ea9khnwc6hgawn63j4"
+                      }
+                    ]
+                  }
+                ],
+                "completed_at": "2026-12-02T20:02:10.579Z",
+                "metrics": {
+                  "total_input_tokens": 5672,
+                  "total_output_tokens": 693,
+                  "total_tokens": 6365,
+                  "total_cache_read_tokens": 0,
+                  "total_reasoning_tokens": 643
+                }
+              },
+              "thread_id": null
+            }
+          }
+        ],
+        "persisted": [
+          {
+            "type": "turn.created",
+            "id": "01m8w5k5d19gvhcmdh22v68mn2",
+            "turn_id": "01m8w5k5cvcp38f5qd3095s0tb",
+            "previous_turn_id": "01m8w5k3v7f1bvnk54psap2qpg",
+            "input": [
+              {
+                "type": "user.message",
+                "content": "Call the sessions tool `get_chat_turn` once, through call_tool (mcp_server \"sessions\"), with exactly this input: {\"session_id\":\"ses_missing_approve_once\",\"turn_id\":\"turn_missing_approve_once\"}. The ids are deliberately fake: this is a test of the tool gate, so don't look anything up, don't call any other sessions tool, and don't retry. Then reply with one line saying what the call returned."
+              }
+            ],
+            "state": {
+              "status": "running"
+            },
+            "created_at": "2026-12-02T20:02:04.832Z",
+            "thread_id": null
+          },
+          {
+            "type": "model.message",
+            "id": "01m8w5k5ea9khnwc6hgawn63j4",
+            "reasoning_content": "The user wants me to call the sessions tool `get_chat_turn` once through call_tool (mcp_server \"sessions\"), with the exact input given. They explicitly say don't look anything up, don't call other sessions tools, don't retry.\n\nHowever, the harness instructions say for deferred MCP servers, the Agent MUST use list_tools and get_tool_info to discover tools before calling them. But the user explicitly says to call it once with call_tool and not to call any other sessions tool. Hmm — the deferred-tools instruction says the Agent MUST call list_tools first before calling a tool. But the user's instruction says \"don't call any other sessions tool\". list_tools is a deferred-tools tool, not a sessions tool per se... Actually list_tools takes mcp_server \"sessions\" as a parameter, but it's on the deferred-tools server.\n\nWait — actually there are two mechanisms: the `deferred-tools` MCP server with list_tools, get_tool_info, get_tool_output_schema, and call_tool. And the `sessions` MCP server which is deferred. The call_tool tool is on the deferred-tools server, which dispatches to a named server.\n\nThe user says: \"Call the sessions tool `get_chat_turn` once, through call_tool (mcp_server \"sessions\")\". Hmm, call_tool's parameters are mcp_server, tool_name, input. So I'd call call_tool with mcp_server=\"sessions\", tool_name=\"get_chat_turn\", input={\"session_id\":..., \"turn_id\":...}.\n\nThe user explicitly says don't call any other sessions tool and don't retry. Calling list_tools would be calling a deferred-tools tool with mcp_server=\"sessions\", which might be seen as violating \"don't call any other sessions tool\"? Actually list_tools is not a sessions tool — it's a deferred-tools tool. But it does target the sessions server. The user's intent is clearly to test what happens when calling a fake-id session turn — the tool gate should demand Approval since it's the user's chat... wait, actually these are fake IDs. The point is to test the tool gate behavior.\n\nThe user's instruction is explicit and takes precedence in terms of what they want: a single call_tool call. The system prompt says the Agent MUST use list_tools and get_tool_info before calling tools on deferred servers. But there's tension. The user is testing the tool gate — presumably the sessions tool will return an error or an Approval request. The user wants to see what the call returns in one line.\n\nGiven the user explicitly instructed to call exactly once and not to do anything else, I should honor that. The harness instruction about list_tools is a general rule; but the user's explicit instruction here is a test scenario. Also note \"Approval\" — sessions tools that read the user's chat need Approval; but this is an experiment-ish fake id? Actually get_chat_turn on a user's chat waits for Approval. But these ids are fake.\n\nI'll just make the single call_tool call with the exact input. Let me do it.\n\nThe call may fail or return something. Then I reply with one line saying what the call returned.",
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-b15721ba4926c361",
+                "type": "function",
+                "function": {
+                  "name": "call_tool",
+                  "arguments": "{\"input\": {\"session_id\": \"ses_missing_approve_once\", \"turn_id\": \"turn_missing_approve_once\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"get_chat_turn\"}"
+                },
+                "tool_info": {
+                  "type": "truefoundry-system",
+                  "name": "call_tool"
+                }
+              }
+            ],
+            "created_at": "2026-12-02T20:02:10.576Z",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5672,
+              "output_tokens": 693,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          {
+            "type": "tool.approval_required",
+            "id": "01m8w5kb0jzfz5bhf2axz05re8",
+            "created_at": "2026-12-02T20:02:10.578Z",
+            "thread_id": "main",
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-b15721ba4926c361",
+                "source_event_id": "01m8w5k5ea9khnwc6hgawn63j4"
+              }
+            ]
+          },
+          {
+            "type": "turn.done",
+            "id": "01m8w5kb0ktgc37wcq60fwtxkq",
+            "created_at": "2026-12-02T20:02:10.579Z",
+            "state": {
+              "status": "done",
+              "output": null,
+              "required_actions": [
+                {
+                  "type": "tool.approval_required",
+                  "id": "01m8w5kb0jzfz5bhf2axz05re8",
+                  "created_at": "2026-12-02T20:02:10.578Z",
+                  "thread_id": "main",
+                  "tool_calls": [
+                    {
+                      "id": "chatcmpl-tool-b15721ba4926c361",
+                      "source_event_id": "01m8w5k5ea9khnwc6hgawn63j4"
+                    }
+                  ]
+                }
+              ],
+              "completed_at": "2026-12-02T20:02:10.579Z",
+              "metrics": {
+                "total_input_tokens": 5672,
+                "total_output_tokens": 693,
+                "total_tokens": 6365,
+                "total_cache_read_tokens": 0,
+                "total_reasoning_tokens": 643
+              }
+            },
+            "thread_id": null
+          }
+        ]
+      },
+      {
+        "turnId": "01m8w5kb123vccm9b7cztbp0sa",
+        "previousTurnId": "01m8w5k5cvcp38f5qd3095s0tb",
+        "state": {
+          "status": "done",
+          "required_actions": [],
+          "metrics": {
+            "total_input_tokens": 6422,
+            "total_output_tokens": 23,
+            "total_tokens": 6445,
+            "total_cache_read_tokens": 5632,
+            "total_reasoning_tokens": 0
+          },
+          "output": {
+            "content": "The call returned a 404 NotFoundError: \"Session not found: ses_missing_approve_once\".",
+            "type": "model.message",
+            "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+            "created_at": "2026-12-02T20:02:11.618Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 6422,
+              "output_tokens": 23,
+              "cache_read_tokens": 5632,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 681
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          "completed_at": "2026-12-02T20:02:11.620Z"
+        },
+        "wallMs": 1029,
+        "streamed": [
+          {
+            "seq": 1,
+            "atMs": 11,
+            "event": {
+              "type": "turn.created",
+              "id": "01m8w5kb18j2d0r8cejtjpp54t",
+              "turn_id": "01m8w5kb123vccm9b7cztbp0sa",
+              "previous_turn_id": "01m8w5k5cvcp38f5qd3095s0tb",
+              "input": [
+                {
+                  "type": "user.tool_approval",
+                  "thread_id": "main",
+                  "tool_call_id": "chatcmpl-tool-b15721ba4926c361",
+                  "approval": {
+                    "status": "allow"
+                  }
+                }
+              ],
+              "state": {
+                "status": "running"
+              },
+              "created_at": "2026-12-02T20:02:10.598Z",
+              "thread_id": null
+            }
+          },
+          {
+            "seq": 2,
+            "atMs": 46,
+            "event": {
+              "type": "tool.response",
+              "id": "01m8w5kb2b0rf5wwwgkrtc272k",
+              "tool_call_id": "chatcmpl-tool-b15721ba4926c361",
+              "content": "{\"error\":[{\"type\":\"text\",\"text\":\"error: NotFoundError\\nStatus code: 404\\nBody: {\\n  \\\"error\\\": {\\n    \\\"message\\\": \\\"Session not found: ses_missing_approve_once\\\"\\n  }\\n}\"}]}",
+              "created_at": "2026-12-02T20:02:10.635Z",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 3,
+            "atMs": 46,
+            "event": {
+              "type": "model.message",
+              "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:10.636Z",
+              "model": {
+                "name": "openrouter/glm-5-3-flash",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true
+                }
+              }
+            }
+          },
+          {
+            "seq": 4,
+            "atMs": 990,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+              "content": "The call returned a",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:11.581Z"
+            }
+          },
+          {
+            "seq": 5,
+            "atMs": 990,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+              "content": " 404 NotFound",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 6,
+            "atMs": 1015,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+              "content": "Error: \"",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 7,
+            "atMs": 1023,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+              "content": "Session not found:",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 8,
+            "atMs": 1023,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+              "content": " ses_missing_approve",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 9,
+            "atMs": 1025,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+              "content": "_once\".",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 10,
+            "atMs": 1026,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+              "thread_id": "main",
+              "finish_reason": "stop",
+              "usage": {
+                "input_tokens": 6422,
+                "output_tokens": 23,
+                "cache_read_tokens": 5632,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1597,
+                  "tool_definitions": 661,
+                  "messages": 681
+                }
+              }
+            }
+          },
+          {
+            "seq": 11,
+            "atMs": 1029,
+            "event": {
+              "type": "turn.done",
+              "id": "01m8w5kc14b35m0myk2qt5ca5y",
+              "created_at": "2026-12-02T20:02:11.620Z",
+              "state": {
+                "status": "done",
+                "output": {
+                  "content": "The call returned a 404 NotFoundError: \"Session not found: ses_missing_approve_once\".",
+                  "type": "model.message",
+                  "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+                  "created_at": "2026-12-02T20:02:11.618Z",
+                  "thread_id": "main",
+                  "finish_reason": "stop",
+                  "usage": {
+                    "input_tokens": 6422,
+                    "output_tokens": 23,
+                    "cache_read_tokens": 5632,
+                    "input_tokens_breakdown": {
+                      "harness": 3483,
+                      "skills": 0,
+                      "instructions": 1597,
+                      "tool_definitions": 661,
+                      "messages": 681
+                    }
+                  },
+                  "model": {
+                    "name": "openrouter/glm-5-3-flash",
+                    "params": {
+                      "max_tokens": 16384,
+                      "parallel_tool_calls": true
+                    }
+                  }
+                },
+                "required_actions": [],
+                "completed_at": "2026-12-02T20:02:11.620Z",
+                "metrics": {
+                  "total_input_tokens": 6422,
+                  "total_output_tokens": 23,
+                  "total_tokens": 6445,
+                  "total_cache_read_tokens": 5632,
+                  "total_reasoning_tokens": 0
+                }
+              },
+              "thread_id": null
+            }
+          }
+        ],
+        "persisted": [
+          {
+            "type": "turn.created",
+            "id": "01m8w5kb18j2d0r8cejtjpp54t",
+            "turn_id": "01m8w5kb123vccm9b7cztbp0sa",
+            "previous_turn_id": "01m8w5k5cvcp38f5qd3095s0tb",
+            "input": [
+              {
+                "type": "user.tool_approval",
+                "thread_id": "main",
+                "tool_call_id": "chatcmpl-tool-b15721ba4926c361",
+                "approval": {
+                  "status": "allow"
+                }
+              }
+            ],
+            "state": {
+              "status": "running"
+            },
+            "created_at": "2026-12-02T20:02:10.598Z",
+            "thread_id": null
+          },
+          {
+            "type": "tool.response",
+            "id": "01m8w5kb2b0rf5wwwgkrtc272k",
+            "tool_call_id": "chatcmpl-tool-b15721ba4926c361",
+            "content": "{\"error\":[{\"type\":\"text\",\"text\":\"error: NotFoundError\\nStatus code: 404\\nBody: {\\n  \\\"error\\\": {\\n    \\\"message\\\": \\\"Session not found: ses_missing_approve_once\\\"\\n  }\\n}\"}]}",
+            "created_at": "2026-12-02T20:02:10.635Z",
+            "thread_id": "main"
+          },
+          {
+            "type": "model.message",
+            "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+            "content": "The call returned a 404 NotFoundError: \"Session not found: ses_missing_approve_once\".",
+            "created_at": "2026-12-02T20:02:11.618Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 6422,
+              "output_tokens": 23,
+              "cache_read_tokens": 5632,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 681
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          {
+            "type": "turn.done",
+            "id": "01m8w5kc14b35m0myk2qt5ca5y",
+            "created_at": "2026-12-02T20:02:11.620Z",
+            "state": {
+              "status": "done",
+              "output": {
+                "content": "The call returned a 404 NotFoundError: \"Session not found: ses_missing_approve_once\".",
+                "type": "model.message",
+                "id": "01m8w5kb2cvb4cgv7yv8tpeyen",
+                "created_at": "2026-12-02T20:02:11.618Z",
+                "thread_id": "main",
+                "finish_reason": "stop",
+                "usage": {
+                  "input_tokens": 6422,
+                  "output_tokens": 23,
+                  "cache_read_tokens": 5632,
+                  "input_tokens_breakdown": {
+                    "harness": 3483,
+                    "skills": 0,
+                    "instructions": 1597,
+                    "tool_definitions": 661,
+                    "messages": 681
+                  }
+                },
+                "model": {
+                  "name": "openrouter/glm-5-3-flash",
+                  "params": {
+                    "max_tokens": 16384,
+                    "parallel_tool_calls": true
+                  }
+                }
+              },
+              "required_actions": [],
+              "completed_at": "2026-12-02T20:02:11.620Z",
+              "metrics": {
+                "total_input_tokens": 6422,
+                "total_output_tokens": 23,
+                "total_tokens": 6445,
+                "total_cache_read_tokens": 5632,
+                "total_reasoning_tokens": 0
+              }
+            },
+            "thread_id": null
+          }
+        ]
+      }
+    ],
+    "t3": [
+      {
+        "turnId": "01m8w5kc1hy3kabxqpfwwbbzqy",
+        "state": {
+          "status": "done",
+          "required_actions": [
+            {
+              "type": "tool.approval_required",
+              "thread_id": "main",
+              "tool_calls": [
+                {
+                  "id": "chatcmpl-tool-9dbe1315b4045d11",
+                  "source_event_id": "01m8w5kc2njm6yb9ka8pxr702j"
+                }
+              ],
+              "id": "01m8w5kdkacat3d556mj126wh9",
+              "created_at": "2026-12-02T20:02:13.226Z"
+            }
+          ],
+          "metrics": {
+            "total_input_tokens": 6539,
+            "total_output_tokens": 150,
+            "total_tokens": 6689,
+            "total_cache_read_tokens": 6400,
+            "total_reasoning_tokens": 100
+          },
+          "output": null,
+          "completed_at": "2026-12-02T20:02:13.226Z"
+        },
+        "wallMs": 1596,
+        "streamed": [
+          {
+            "seq": 1,
+            "atMs": 13,
+            "event": {
+              "type": "turn.created",
+              "id": "01m8w5kc1sk2gvk3ezhwc6qhc3",
+              "turn_id": "01m8w5kc1hy3kabxqpfwwbbzqy",
+              "previous_turn_id": "01m8w5kb123vccm9b7cztbp0sa",
+              "input": [
+                {
+                  "type": "user.message",
+                  "content": "Call the sessions tool `get_chat_turn` once, through call_tool (mcp_server \"sessions\"), with exactly this input: {\"session_id\":\"ses_missing_approve_once\",\"turn_id\":\"turn_missing_approve_once\"}. The ids are deliberately fake: this is a test of the tool gate, so don't look anything up, don't call any other sessions tool, and don't retry. Then reply with one line saying what the call returned."
+                }
+              ],
+              "state": {
+                "status": "running"
+              },
+              "created_at": "2026-12-02T20:02:11.637Z",
+              "thread_id": null
+            }
+          },
+          {
+            "seq": 2,
+            "atMs": 40,
+            "event": {
+              "type": "model.message",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:11.669Z",
+              "model": {
+                "name": "openrouter/glm-5-3-flash",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true
+                }
+              }
+            }
+          },
+          {
+            "seq": 3,
+            "atMs": 521,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": "The",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:12.151Z"
+            }
+          },
+          {
+            "seq": 4,
+            "atMs": 529,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " user is",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 5,
+            "atMs": 635,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " repeating the exact same",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 6,
+            "atMs": 636,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " request",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 7,
+            "atMs": 636,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": ".",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 8,
+            "atMs": 636,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " This looks",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 9,
+            "atMs": 636,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " like a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 10,
+            "atMs": 688,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " test of the tool",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 11,
+            "atMs": 688,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " gate — perhaps",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 12,
+            "atMs": 688,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " testing",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 13,
+            "atMs": 688,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " whether the call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 14,
+            "atMs": 761,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " requires",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 15,
+            "atMs": 761,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " Approval, or whether",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 16,
+            "atMs": 761,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " I",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 17,
+            "atMs": 761,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": "'ll refuse",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 18,
+            "atMs": 824,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " to",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 19,
+            "atMs": 824,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " repeat. They explicitly",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 20,
+            "atMs": 825,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " say don't retry",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 21,
+            "atMs": 825,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": ", don't call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 22,
+            "atMs": 897,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " other tools",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 23,
+            "atMs": 897,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": ". The previous call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 24,
+            "atMs": 897,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " returned a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 25,
+            "atMs": 897,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " 404.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 26,
+            "atMs": 962,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " Now they're",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 27,
+            "atMs": 962,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " asking the same call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 28,
+            "atMs": 962,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " again. It",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 29,
+            "atMs": 962,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": "'s a new",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 30,
+            "atMs": 1029,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " Turn",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 31,
+            "atMs": 1029,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": ", so calling",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 32,
+            "atMs": 1029,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " it once",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 33,
+            "atMs": 1029,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " again is a fresh",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 34,
+            "atMs": 1085,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " instruction, not a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 35,
+            "atMs": 1085,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " retry",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 36,
+            "atMs": 1085,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " within a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 37,
+            "atMs": 1085,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " Turn. I'll",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 38,
+            "atMs": 1157,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " make",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 39,
+            "atMs": 1157,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " the single",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 40,
+            "atMs": 1157,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " call and",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 41,
+            "atMs": 1157,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " reply one",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 42,
+            "atMs": 1416,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "reasoning_content": " line.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 43,
+            "atMs": 1575,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "id": "chatcmpl-tool-9dbe1315b4045d11",
+                  "type": "function",
+                  "function": {
+                    "name": "call_tool",
+                    "arguments": ""
+                  },
+                  "tool_info": {
+                    "type": "truefoundry-system",
+                    "name": "call_tool"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 44,
+            "atMs": 1575,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "{\"input\": "
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 45,
+            "atMs": 1575,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "{\"session_id\": \"ses_missing_approve_once\", \"turn_id\": \"turn_missing_approve_once\"}, \"mcp_server\": \"sessions"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 46,
+            "atMs": 1575,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "\", \"tool_name\": \"get_chat"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 47,
+            "atMs": 1576,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "tool_calls": [
+                {
+                  "index": 0,
+                  "function": {
+                    "arguments": "_turn\"}"
+                  }
+                }
+              ],
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 48,
+            "atMs": 1593,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kc2njm6yb9ka8pxr702j",
+              "thread_id": "main",
+              "finish_reason": "tool_calls",
+              "usage": {
+                "input_tokens": 6539,
+                "output_tokens": 150,
+                "cache_read_tokens": 6400,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1597,
+                  "tool_definitions": 661,
+                  "messages": 798
+                }
+              }
+            }
+          },
+          {
+            "seq": 49,
+            "atMs": 1596,
+            "event": {
+              "type": "tool.approval_required",
+              "id": "01m8w5kdkacat3d556mj126wh9",
+              "created_at": "2026-12-02T20:02:13.226Z",
+              "thread_id": "main",
+              "tool_calls": [
+                {
+                  "id": "chatcmpl-tool-9dbe1315b4045d11",
+                  "source_event_id": "01m8w5kc2njm6yb9ka8pxr702j"
+                }
+              ]
+            }
+          },
+          {
+            "seq": 50,
+            "atMs": 1596,
+            "event": {
+              "type": "turn.done",
+              "id": "01m8w5kdkacat3d556mj126wha",
+              "created_at": "2026-12-02T20:02:13.226Z",
+              "state": {
+                "status": "done",
+                "output": null,
+                "required_actions": [
+                  {
+                    "type": "tool.approval_required",
+                    "id": "01m8w5kdkacat3d556mj126wh9",
+                    "created_at": "2026-12-02T20:02:13.226Z",
+                    "thread_id": "main",
+                    "tool_calls": [
+                      {
+                        "id": "chatcmpl-tool-9dbe1315b4045d11",
+                        "source_event_id": "01m8w5kc2njm6yb9ka8pxr702j"
+                      }
+                    ]
+                  }
+                ],
+                "completed_at": "2026-12-02T20:02:13.226Z",
+                "metrics": {
+                  "total_input_tokens": 6539,
+                  "total_output_tokens": 150,
+                  "total_tokens": 6689,
+                  "total_cache_read_tokens": 6400,
+                  "total_reasoning_tokens": 100
+                }
+              },
+              "thread_id": null
+            }
+          }
+        ],
+        "persisted": [
+          {
+            "type": "turn.created",
+            "id": "01m8w5kc1sk2gvk3ezhwc6qhc3",
+            "turn_id": "01m8w5kc1hy3kabxqpfwwbbzqy",
+            "previous_turn_id": "01m8w5kb123vccm9b7cztbp0sa",
+            "input": [
+              {
+                "type": "user.message",
+                "content": "Call the sessions tool `get_chat_turn` once, through call_tool (mcp_server \"sessions\"), with exactly this input: {\"session_id\":\"ses_missing_approve_once\",\"turn_id\":\"turn_missing_approve_once\"}. The ids are deliberately fake: this is a test of the tool gate, so don't look anything up, don't call any other sessions tool, and don't retry. Then reply with one line saying what the call returned."
+              }
+            ],
+            "state": {
+              "status": "running"
+            },
+            "created_at": "2026-12-02T20:02:11.637Z",
+            "thread_id": null
+          },
+          {
+            "type": "model.message",
+            "id": "01m8w5kc2njm6yb9ka8pxr702j",
+            "reasoning_content": "The user is repeating the exact same request. This looks like a test of the tool gate — perhaps testing whether the call requires Approval, or whether I'll refuse to repeat. They explicitly say don't retry, don't call other tools. The previous call returned a 404. Now they're asking the same call again. It's a new Turn, so calling it once again is a fresh instruction, not a retry within a Turn. I'll make the single call and reply one line.",
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-9dbe1315b4045d11",
+                "type": "function",
+                "function": {
+                  "name": "call_tool",
+                  "arguments": "{\"input\": {\"session_id\": \"ses_missing_approve_once\", \"turn_id\": \"turn_missing_approve_once\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"get_chat_turn\"}"
+                },
+                "tool_info": {
+                  "type": "truefoundry-system",
+                  "name": "call_tool"
+                }
+              }
+            ],
+            "created_at": "2026-12-02T20:02:13.224Z",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 6539,
+              "output_tokens": 150,
+              "cache_read_tokens": 6400,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 798
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          {
+            "type": "tool.approval_required",
+            "id": "01m8w5kdkacat3d556mj126wh9",
+            "created_at": "2026-12-02T20:02:13.226Z",
+            "thread_id": "main",
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-9dbe1315b4045d11",
+                "source_event_id": "01m8w5kc2njm6yb9ka8pxr702j"
+              }
+            ]
+          },
+          {
+            "type": "turn.done",
+            "id": "01m8w5kdkacat3d556mj126wha",
+            "created_at": "2026-12-02T20:02:13.226Z",
+            "state": {
+              "status": "done",
+              "output": null,
+              "required_actions": [
+                {
+                  "type": "tool.approval_required",
+                  "id": "01m8w5kdkacat3d556mj126wh9",
+                  "created_at": "2026-12-02T20:02:13.226Z",
+                  "thread_id": "main",
+                  "tool_calls": [
+                    {
+                      "id": "chatcmpl-tool-9dbe1315b4045d11",
+                      "source_event_id": "01m8w5kc2njm6yb9ka8pxr702j"
+                    }
+                  ]
+                }
+              ],
+              "completed_at": "2026-12-02T20:02:13.226Z",
+              "metrics": {
+                "total_input_tokens": 6539,
+                "total_output_tokens": 150,
+                "total_tokens": 6689,
+                "total_cache_read_tokens": 6400,
+                "total_reasoning_tokens": 100
+              }
+            },
+            "thread_id": null
+          }
+        ]
+      },
+      {
+        "turnId": "01m8w5kdkmtpfwazynypjzh45s",
+        "previousTurnId": "01m8w5kc1hy3kabxqpfwwbbzqy",
+        "state": {
+          "status": "done",
+          "required_actions": [],
+          "metrics": {
+            "total_input_tokens": 6746,
+            "total_output_tokens": 41,
+            "total_tokens": 6787,
+            "total_cache_read_tokens": 6400,
+            "total_reasoning_tokens": 17
+          },
+          "output": {
+            "reasoning_content": "Same result: 404 NotFoundError, session not found. One line reply.",
+            "content": "The call again returned a 404 NotFoundError: \"Session not found: ses_missing_approve_once\".",
+            "type": "model.message",
+            "id": "01m8w5kdmng63yj452den1npv6",
+            "created_at": "2026-12-02T20:02:14.855Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 6746,
+              "output_tokens": 41,
+              "cache_read_tokens": 6400,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 1005
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          "completed_at": "2026-12-02T20:02:14.856Z"
+        },
+        "wallMs": 1623,
+        "streamed": [
+          {
+            "seq": 1,
+            "atMs": 11,
+            "event": {
+              "type": "turn.created",
+              "id": "01m8w5kdkvmqsaxc8tq9302t3y",
+              "turn_id": "01m8w5kdkmtpfwazynypjzh45s",
+              "previous_turn_id": "01m8w5kc1hy3kabxqpfwwbbzqy",
+              "input": [
+                {
+                  "type": "user.tool_approval",
+                  "thread_id": "main",
+                  "tool_call_id": "chatcmpl-tool-9dbe1315b4045d11",
+                  "approval": {
+                    "status": "allow"
+                  }
+                }
+              ],
+              "state": {
+                "status": "running"
+              },
+              "created_at": "2026-12-02T20:02:13.240Z",
+              "thread_id": null
+            }
+          },
+          {
+            "seq": 2,
+            "atMs": 37,
+            "event": {
+              "type": "tool.response",
+              "id": "01m8w5kdmmp0teka446brt0j52",
+              "tool_call_id": "chatcmpl-tool-9dbe1315b4045d11",
+              "content": "{\"error\":[{\"type\":\"text\",\"text\":\"error: NotFoundError\\nStatus code: 404\\nBody: {\\n  \\\"error\\\": {\\n    \\\"message\\\": \\\"Session not found: ses_missing_approve_once\\\"\\n  }\\n}\"}]}",
+              "created_at": "2026-12-02T20:02:13.268Z",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 3,
+            "atMs": 37,
+            "event": {
+              "type": "model.message",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:13.269Z",
+              "model": {
+                "name": "openrouter/glm-5-3-flash",
+                "params": {
+                  "max_tokens": 16384,
+                  "parallel_tool_calls": true
+                }
+              }
+            }
+          },
+          {
+            "seq": 4,
+            "atMs": 969,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "reasoning_content": "Same",
+              "thread_id": "main",
+              "created_at": "2026-12-02T20:02:14.203Z"
+            }
+          },
+          {
+            "seq": 5,
+            "atMs": 1018,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "reasoning_content": " result: 40",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 6,
+            "atMs": 1108,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "reasoning_content": "4 NotFoundError,",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 7,
+            "atMs": 1108,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "reasoning_content": " session not found.",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 8,
+            "atMs": 1108,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "reasoning_content": " One line reply",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 9,
+            "atMs": 1240,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "reasoning_content": ".",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 10,
+            "atMs": 1241,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "content": "The call",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 11,
+            "atMs": 1242,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "content": " again",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 12,
+            "atMs": 1242,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "content": " returned a",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 13,
+            "atMs": 1242,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "content": " 404 NotFound",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 14,
+            "atMs": 1620,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "content": "Error: \"Session",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 15,
+            "atMs": 1620,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "content": " not found: ses",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 16,
+            "atMs": 1620,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "content": "_missing_approve_once",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 17,
+            "atMs": 1620,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "content": "\".",
+              "thread_id": "main"
+            }
+          },
+          {
+            "seq": 18,
+            "atMs": 1621,
+            "event": {
+              "type": "model.message.delta",
+              "id": "01m8w5kdmng63yj452den1npv6",
+              "thread_id": "main",
+              "finish_reason": "stop",
+              "usage": {
+                "input_tokens": 6746,
+                "output_tokens": 41,
+                "cache_read_tokens": 6400,
+                "input_tokens_breakdown": {
+                  "harness": 3483,
+                  "skills": 0,
+                  "instructions": 1597,
+                  "tool_definitions": 661,
+                  "messages": 1005
+                }
+              }
+            }
+          },
+          {
+            "seq": 19,
+            "atMs": 1623,
+            "event": {
+              "type": "turn.done",
+              "id": "01m8w5kf68047x7pbd9frjb2d3",
+              "created_at": "2026-12-02T20:02:14.856Z",
+              "state": {
+                "status": "done",
+                "output": {
+                  "reasoning_content": "Same result: 404 NotFoundError, session not found. One line reply.",
+                  "content": "The call again returned a 404 NotFoundError: \"Session not found: ses_missing_approve_once\".",
+                  "type": "model.message",
+                  "id": "01m8w5kdmng63yj452den1npv6",
+                  "created_at": "2026-12-02T20:02:14.855Z",
+                  "thread_id": "main",
+                  "finish_reason": "stop",
+                  "usage": {
+                    "input_tokens": 6746,
+                    "output_tokens": 41,
+                    "cache_read_tokens": 6400,
+                    "input_tokens_breakdown": {
+                      "harness": 3483,
+                      "skills": 0,
+                      "instructions": 1597,
+                      "tool_definitions": 661,
+                      "messages": 1005
+                    }
+                  },
+                  "model": {
+                    "name": "openrouter/glm-5-3-flash",
+                    "params": {
+                      "max_tokens": 16384,
+                      "parallel_tool_calls": true
+                    }
+                  }
+                },
+                "required_actions": [],
+                "completed_at": "2026-12-02T20:02:14.856Z",
+                "metrics": {
+                  "total_input_tokens": 6746,
+                  "total_output_tokens": 41,
+                  "total_tokens": 6787,
+                  "total_cache_read_tokens": 6400,
+                  "total_reasoning_tokens": 17
+                }
+              },
+              "thread_id": null
+            }
+          }
+        ],
+        "persisted": [
+          {
+            "type": "turn.created",
+            "id": "01m8w5kdkvmqsaxc8tq9302t3y",
+            "turn_id": "01m8w5kdkmtpfwazynypjzh45s",
+            "previous_turn_id": "01m8w5kc1hy3kabxqpfwwbbzqy",
+            "input": [
+              {
+                "type": "user.tool_approval",
+                "thread_id": "main",
+                "tool_call_id": "chatcmpl-tool-9dbe1315b4045d11",
+                "approval": {
+                  "status": "allow"
+                }
+              }
+            ],
+            "state": {
+              "status": "running"
+            },
+            "created_at": "2026-12-02T20:02:13.240Z",
+            "thread_id": null
+          },
+          {
+            "type": "tool.response",
+            "id": "01m8w5kdmmp0teka446brt0j52",
+            "tool_call_id": "chatcmpl-tool-9dbe1315b4045d11",
+            "content": "{\"error\":[{\"type\":\"text\",\"text\":\"error: NotFoundError\\nStatus code: 404\\nBody: {\\n  \\\"error\\\": {\\n    \\\"message\\\": \\\"Session not found: ses_missing_approve_once\\\"\\n  }\\n}\"}]}",
+            "created_at": "2026-12-02T20:02:13.268Z",
+            "thread_id": "main"
+          },
+          {
+            "type": "model.message",
+            "id": "01m8w5kdmng63yj452den1npv6",
+            "reasoning_content": "Same result: 404 NotFoundError, session not found. One line reply.",
+            "content": "The call again returned a 404 NotFoundError: \"Session not found: ses_missing_approve_once\".",
+            "created_at": "2026-12-02T20:02:14.855Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 6746,
+              "output_tokens": 41,
+              "cache_read_tokens": 6400,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 1005
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          {
+            "type": "turn.done",
+            "id": "01m8w5kf68047x7pbd9frjb2d3",
+            "created_at": "2026-12-02T20:02:14.856Z",
+            "state": {
+              "status": "done",
+              "output": {
+                "reasoning_content": "Same result: 404 NotFoundError, session not found. One line reply.",
+                "content": "The call again returned a 404 NotFoundError: \"Session not found: ses_missing_approve_once\".",
+                "type": "model.message",
+                "id": "01m8w5kdmng63yj452den1npv6",
+                "created_at": "2026-12-02T20:02:14.855Z",
+                "thread_id": "main",
+                "finish_reason": "stop",
+                "usage": {
+                  "input_tokens": 6746,
+                  "output_tokens": 41,
+                  "cache_read_tokens": 6400,
+                  "input_tokens_breakdown": {
+                    "harness": 3483,
+                    "skills": 0,
+                    "instructions": 1597,
+                    "tool_definitions": 661,
+                    "messages": 1005
+                  }
+                },
+                "model": {
+                  "name": "openrouter/glm-5-3-flash",
+                  "params": {
+                    "max_tokens": 16384,
+                    "parallel_tool_calls": true
+                  }
+                }
+              },
+              "required_actions": [],
+              "completed_at": "2026-12-02T20:02:14.856Z",
+              "metrics": {
+                "total_input_tokens": 6746,
+                "total_output_tokens": 41,
+                "total_tokens": 6787,
+                "total_cache_read_tokens": 6400,
+                "total_reasoning_tokens": 17
+              }
+            },
+            "thread_id": null
+          }
+        ]
+      }
+    ],
+    "eventTypes": {
+      "01m8w5k3v7f1bvnk54psap2qpg": [
+        "turn.created",
+        "mcp.initialize",
+        "model.message",
+        "turn.done"
+      ],
+      "01m8w5k5cvcp38f5qd3095s0tb": [
+        "turn.created",
+        "model.message",
+        "tool.approval_required",
+        "turn.done"
+      ],
+      "01m8w5kb123vccm9b7cztbp0sa": [
+        "turn.created",
+        "tool.response",
+        "model.message",
+        "turn.done"
+      ],
+      "01m8w5kc1hy3kabxqpfwwbbzqy": [
+        "turn.created",
+        "model.message",
+        "tool.approval_required",
+        "turn.done"
+      ],
+      "01m8w5kdkmtpfwazynypjzh45s": [
+        "turn.created",
+        "tool.response",
+        "model.message",
+        "turn.done"
+      ]
+    },
+    "mcpInitialize": [
+      {
+        "type": "mcp.initialize",
+        "id": "01m8w5k3y2qmp33r6x7wevx4cq",
+        "created_at": "2026-12-02T20:02:03.330Z",
+        "thread_id": "main",
+        "mcp_servers": [
+          {
+            "name": "sessions",
+            "id": "sessions",
+            "session_id": "eab8e4f8-c3e6-4f5f-96fa-f2f1c243ad76",
+            "transport_type": "streamable-http"
+          },
+          {
+            "name": "source",
+            "id": "source",
+            "session_id": "acc0b325-9758-4169-860e-b7361030a3bc",
+            "transport_type": "streamable-http"
+          }
+        ]
+      }
+    ]
+  }
+}

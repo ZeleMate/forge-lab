@@ -85,13 +85,13 @@ Mechanism (`core/mcp/ToolSet.ts#callTool`):
 1. `callTool` runs without a decision. If the tool's policy says approval is required, it returns an `approvalRequired` marker **instead of calling the server**.
 2. The loop derives `user-input-required`, emits `tool.approval_required` with `{id, source_event_id}` refs, and the turn ends with `turn.done` status `done` and `required_actions: [...]`. A `done` turn with `required_actions` is paused, not finished.
 3. The client sends a **new turn** whose input is `user.tool_approval` items: `{thread_id, tool_call_id, approval: {status:"allow"} | {status:"deny", reason?}}`.
-4. Validation: the batch must resolve **every** pending approval at once, and user messages cannot be mixed with approval items (`validateInputMessageTypesGivenContext`). A user message cannot be sent while approvals are pending.
+4. Validation: the batch must resolve **every** pending approval at once, and user messages cannot be mixed with approval items (`validateInputMessageTypesGivenContext`). A user message cannot be sent while approvals are pending. *(Sharpened by Experiment 4 `approval-pause-resume`, 2026-12-02, on 0.184.2: mixing a user message into the approval batch is refused by the request schema with a 400; an approval for a call that isn't pending passes the schema and is refused by the send validation with a 422. Neither persists a Turn. The paused Turn keeps its `required_actions` after it is answered, and a second answer from it is accepted as a sibling Turn, so an Approval belongs to a branch of the Session tree, not to the Session. TrueForge's own UI answers with the same `user.tool_approval` item as a script. See `experiments/approval-pause-resume-results/`.)*
 5. On resume the tool executes, or a deny becomes an error tool result `User denied tool call: <reason>`, and the loop continues.
 
 Notes:
 - Approval state lives in the **context** as `AgentApprovalDecisionMessage`s, so it survives restarts.
 - Approvals also apply to subagent tool calls and to tool calls made from Code Mode scripts (`docs:key-features/code-mode`). *(Corrected by Experiment 3 `annotation-gates`, 2026-11-29, on 0.184.2: a script's call to a gated tool never pauses, it is refused. The sandbox's `mcp_client` refuses any tool annotated as write or destructive, whatever the selectors say, and the harness refuses a tool that would need an Approval, such as a name-gated read (`CodeModeDispatcher.ts:140-144`).)*
-- **"Approve once" is on the roadmap** (`docs:roadmap`), but the API already has a `user.tool_approval_policy` input with `allow_session` (optional `expire_at`) per `(server_name, tool)` (`core/events/schema.ts`, OpenAPI `ToolApprovalPolicyAllowSession`). The docs do not describe it. **(inferred)** it is a working session-scoped "always allow".
+- **"Approve once" is on the roadmap** (`docs:roadmap`), but the API already has a `user.tool_approval_policy` input with `allow_session` (optional `expire_at`) per `(server_name, tool)` (`core/events/schema.ts`, OpenAPI `ToolApprovalPolicyAllowSession`). The docs do not describe it. **(inferred)** it is a working session-scoped "always allow". *(Corrected by Experiment 15 `approve-once`, 2026-12-02, on 0.184.2: it can't be set. `POST /turns` rejects the policy item with a 400; `POST /sessions/{id}/turns/{turn_id}/events` answers 201 with a minted id but stores and applies nothing (its insert is commented out, `trueforge/src/apis/turns.ts:1109-1114`); `applyApprovalPolicies` is called only from tests. A name-gated tool paused in every later Turn, and TrueForge's Approval card offers only Allow and Deny. See `experiments/approve-once-results/`.)*
 - Client-side tools use the same pause pattern: `ask_user_question` emits `tool.response_required`, and the client answers with `user.tool_response`.
 - MCP OAuth uses a third pause, `mcp.auth_required`. The turn ends and the next turn retries.
 
@@ -193,7 +193,7 @@ Quirks for client authors (the Paper Scout React app):
 | Iteration limit default | 100 in "What's in an agent", 512 in the spec table | `DEFAULT_AGENT_CONFIG_ITERATION_LIMIT = 512` in `agentSpec.ts`. `DEFAULT_ITERATION_LIMIT = 25` is only the fallback when the definition has no limit | **512**, set it explicitly |
 | Local sandbox | Roadmap. Daytona only | Local SRT provider exists in standalone | Verify empirically |
 | "Plans the turn" | Marketing wording | No planner. Plain ReAct loop | Treat as ReAct |
-| Approve-once | Roadmap | `allow_session` policy in the API | Verify empirically |
+| Approve-once | Roadmap | `allow_session` policy in the API | Verify empirically *(checked by Experiment 15, 2026-12-02: schema only, it can't be set on 0.184.2)* |
 | Subagent count | "run concurrently" | Batches of 5 | Keep fan-out at 5 or fewer |
 | Large-response thresholds | Described as configurable | Only `enabled` is in the spec | Fixed per agent |
 
@@ -221,7 +221,7 @@ From `agent-session/schemas/agentSpec.ts` and `docs:create-agent/overview`.
 | `config.context_management.compaction` (`enabled`, `trigger.value`) | true, 80% context | Set a low trigger when demonstrating compaction |
 | `config.context_management.large_tool_response.enabled` | true | Only effective with sandbox |
 
-Per-request controls: `previous_turn_id`, `stream`, and input item types `user.message` (text, file parts as base64 data URIs), `user.tool_approval`, `user.tool_response`, `user.tool_approval_policy`.
+Per-request controls: `previous_turn_id`, `stream`, and input item types `user.message` (text, file parts as base64 data URIs), `user.tool_approval`, `user.tool_response`, `user.tool_approval_policy`. *(Corrected by Experiment 15, 2026-12-02, on 0.184.2: `user.tool_approval_policy` is not a Turn input item; `POST /turns` rejects it with a 400. It is accepted only by the Turn events route, which doesn't store it yet. See §5.)*
 
 Not settable from an agent spec: the subagent model override, the cap of 5 concurrent subagents, offload thresholds, custom capabilities, the system prompt's harness part.
 
@@ -246,7 +246,7 @@ Not settable from an agent spec: the subagent model override, the cap of 5 concu
 ## 14. Open questions
 
 1. Does the local SRT sandbox actually work with `npx @truefoundry/trueforge` on this Mac, and is it enough for Code Mode and skills? If not, Paper Scout needs a Daytona key. (Candidate ticket: sandbox and code mode research or prototype.)
-2. Does `user.tool_approval_policy` / `allow_session` work end to end, and does the UI expose it?
+2. Does `user.tool_approval_policy` / `allow_session` work end to end, and does the UI expose it? *(Answered by Experiment 15, 2026-12-02: no, and no. See §5.)*
 3. Does the `agent.context.overwrite` event reach SSE clients, and what does the UI show after compaction?
 4. How do the Anthropic prompt-cache breakpoints interact with deferred tools and compaction? Unverified, no cache hit metrics were inspected.
 5. Does a named session picking up an edited agent mid-conversation behave well with an already-loaded snapshot (changed tools, changed instructions)?
