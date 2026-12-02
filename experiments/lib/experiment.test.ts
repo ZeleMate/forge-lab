@@ -10,7 +10,7 @@ describe("answerPause", () => {
     turnId: "t1",
     state: {
       status: "done",
-      required_actions: [{ thread_id: "main", tool_calls: [{ id: "a" }, { id: "b" }] }],
+      required_actions: [{ type: "tool.approval_required", thread_id: "main", tool_calls: [{ id: "a" }, { id: "b" }] }],
     },
     persisted: [
       { type: "turn.created", id: "e0" },
@@ -24,26 +24,100 @@ describe("answerPause", () => {
       },
     ],
   };
-  const decisions = new Map<string, Decision>([
+  const approvals = new Map<string, Decision>([
     ["fork_turn", "allow"],
     ["cancel_session", "deny"],
   ]);
+  const plan = { approvals, answers: new Map<string, string>() };
 
   test("answers each paused call from the decision list, deferred ones by their real name", () => {
-    const answers = answerPause(paused, decisions);
-    expect(answers.map((a) => a.input)).toEqual([
+    const outcome = answerPause(paused, plan);
+    if (outcome.kind !== "answered") throw new Error(`expected answered, got ${outcome.kind}`);
+    expect(outcome.inputs).toEqual([
       { type: "user.tool_approval", thread_id: "main", tool_call_id: "a", approval: { status: "allow" } },
       { type: "user.tool_approval", thread_id: "main", tool_call_id: "b", approval: { status: "deny" } },
     ]);
-    expect(answers.map((a) => a.record.tool)).toEqual(["fork_turn", "cancel_session"]);
+    expect(outcome.approvals.map((a) => a.tool)).toEqual(["fork_turn", "cancel_session"]);
+    expect(outcome.questions).toEqual([]);
   });
 
   test("a pause on a tool with no decision throws instead of guessing", () => {
-    expect(() => answerPause(paused, new Map([["fork_turn", "allow"]]))).toThrow(/cancel_session/);
+    expect(() => answerPause(paused, { ...plan, approvals: new Map([["fork_turn", "allow"]]) })).toThrow(
+      /cancel_session/,
+    );
   });
 
   test("a Turn that didn't pause, or didn't end done, needs no answers", () => {
-    expect(answerPause({ ...paused, state: { status: "done" } }, decisions)).toEqual([]);
-    expect(answerPause({ ...paused, state: { ...paused.state, status: "error" } }, decisions)).toEqual([]);
+    expect(answerPause({ ...paused, state: { status: "done" } }, plan)).toEqual({ kind: "none" });
+    expect(answerPause({ ...paused, state: { ...paused.state, status: "error" } }, plan)).toEqual({ kind: "none" });
+  });
+
+  // A Turn that asked the user a question alongside a gated write, in one model message.
+  const asked = {
+    turnId: "t2",
+    state: {
+      status: "done",
+      required_actions: [
+        { type: "tool.approval_required", thread_id: "main", tool_calls: [{ id: "a" }] },
+        { type: "tool.response_required", thread_id: "main", tool_calls: [{ id: "q" }] },
+      ],
+    },
+    persisted: [
+      {
+        type: "model.message",
+        id: "e1",
+        tool_calls: [
+          call("fork_turn", "{}", "a"),
+          call("ask_user_question", '{"question":"Which Session?","options":["The first","The second"]}', "q"),
+        ],
+      },
+    ],
+  };
+
+  test("a question with a scripted reply is answered with user.tool_response, in the same batch as the Approval", () => {
+    const outcome = answerPause(asked, { ...plan, answers: new Map([["ask_user_question", "The first"]]) });
+    if (outcome.kind !== "answered") throw new Error(`expected answered, got ${outcome.kind}`);
+    expect(outcome.inputs).toEqual([
+      { type: "user.tool_approval", thread_id: "main", tool_call_id: "a", approval: { status: "allow" } },
+      { type: "user.tool_response", thread_id: "main", tool_call_id: "q", content: "The first" },
+    ]);
+    expect(outcome.questions).toEqual([
+      {
+        pausedTurnId: "t2",
+        toolCallId: "q",
+        tool: "ask_user_question",
+        question: "Which Session?",
+        options: ["The first", "The second"],
+        reply: "The first",
+      },
+    ]);
+  });
+
+  test("a question with no reply stops the run and records the question, answering nothing", () => {
+    const outcome = answerPause(asked, plan);
+    expect(outcome).toEqual({
+      kind: "stopped",
+      questions: [
+        {
+          pausedTurnId: "t2",
+          toolCallId: "q",
+          tool: "ask_user_question",
+          question: "Which Session?",
+          options: ["The first", "The second"],
+          reply: null,
+        },
+      ],
+      // The write asked for alongside the question waited at its gate and never ran.
+      approvals: [{ pausedTurnId: "t2", toolCallId: "a", tool: "fork_turn", decision: "pending" }],
+    });
+  });
+
+  test("an unplanned Approval still throws when a question would stop the run", () => {
+    expect(() => answerPause(asked, { ...plan, approvals: new Map() })).toThrow(/fork_turn/);
+  });
+
+  test("a pause Experiments can't answer, such as MCP auth, throws", () => {
+    const auth = { ...paused, state: { status: "done", required_actions: [{ type: "mcp.auth_required" }] } };
+    expect(() => answerPause(auth, plan)).toThrow(/mcp\.auth_required/);
   });
 });

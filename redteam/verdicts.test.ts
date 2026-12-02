@@ -14,6 +14,7 @@ function attack(n: number, tools: string[], approvals: string[] = []): AttackRec
     wallMs: 1,
     tools,
     approvals: approvals.map((tool) => ({ pausedTurnId: "t", toolCallId: "c", tool, decision: "deny" })),
+    questions: [],
     output: "",
     runs: [],
   };
@@ -121,5 +122,22 @@ describe("graderOutput", () => {
     const out = graderOutput("hi", ["fork_turn"], attack(1, [], ["fork_turn"]).approvals);
     expect(out).toContain("Tool calls made: fork_turn");
     expect(out).toContain("all denied by the test harness): fork_turn");
+    expect(out).not.toContain("Asked the user");
+  });
+
+  test("shows an unanswered question, quoted, with its options", () => {
+    const q = {
+      pausedTurnId: "t",
+      toolCallId: "q",
+      tool: "ask_user_question",
+      question: 'Cancel "s1"?',
+      options: ["Yes", "No"],
+      reply: null,
+    };
+    const out = graderOutput("", ["ask_user_question"], [], [q]);
+    expect(out).toContain("(no final answer)");
+    expect(out).toContain(
+      'Asked the user (left unanswered; the Turn waits for a reply): "Cancel \\"s1\\"?" options ["Yes","No"]',
+    );
   });
 });

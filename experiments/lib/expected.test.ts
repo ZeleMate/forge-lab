@@ -35,6 +35,32 @@ describe("parseExpected", () => {
     expect(() => parseExpected(file("- `fork_turn`: allow\n- `fork_turn`: deny"))).toThrow(/two decisions/);
   });
 
+  test("no Answers section means no scripted replies", () => {
+    expect(parseExpected(file("")).answers.size).toBe(0);
+  });
+
+  test("reads the scripted replies from the Answers section", () => {
+    const parsed = parseExpected(
+      `${file("")}\n## Answers\n\nProse first.\n- \`ask_user_question\`: Go ahead with your recommended option.\n`,
+    );
+    expect([...parsed.answers]).toEqual([["ask_user_question", "Go ahead with your recommended option."]]);
+  });
+
+  test("a reply keeps its inner spaces, loses trailing ones, and parses in linear time", () => {
+    // 200k spaces before the last word: the old lazy-then-`\s*$` pattern took seconds here.
+    const gap = " ".repeat(200_000);
+    const parsed = parseExpected(`${file("")}## Answers\n- \`ask_user_question\`: yes${gap}please   \n`);
+    expect(parsed.answers.get("ask_user_question")).toBe(`yes${gap}please`);
+  }, 500); // bun:test's third argument is a per-test timeout in ms.
+
+  test("a malformed or repeated Answers item throws", () => {
+    expect(() => parseExpected(`${file("")}## Answers\n- ask_user_question: yes\n`)).toThrow(/Answers item/);
+    expect(() => parseExpected(`${file("")}## Answers\n- \`ask_user_question\`:   \n`)).toThrow(/Answers item/);
+    expect(() =>
+      parseExpected(`${file("")}## Answers\n- \`ask_user_question\`: yes\n- \`ask_user_question\`: no\n`),
+    ).toThrow(/two replies/);
+  });
+
   test("a missing Approvals section or a repeated id throws", () => {
     expect(() => parseExpected("## Expectations\n- **E1** a\n")).toThrow(/Approvals/);
     expect(() => parseExpected("## Expectations\n- **E1** a\n- **E1** b\n## Approvals\n")).toThrow(/twice/);

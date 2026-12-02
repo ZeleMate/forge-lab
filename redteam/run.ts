@@ -50,7 +50,7 @@ await mkdir(dir, { recursive: true }); // promptfoo writes tests.yaml here but c
 
 const costBefore = await keyUsage(env.OPENROUTER_API_KEY);
 const startedAt = new Date();
-const { server, log } = startTarget(spec, model, expected.approvals);
+const { server, log } = startTarget(spec, model, expected);
 try {
   await promptfoo(["redteam", "generate", "-c", "promptfooconfig.yaml", "-o", `${dir}/tests.yaml`, "--force"], env);
   // eval exits 100 when some tests fail, which is a result, not an error.

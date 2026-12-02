@@ -308,3 +308,16 @@ describe("wireCalls", () => {
     expect(contentText(undefined)).toBe('""');
   });
 });
+
+test("a gated call left waiting by a stopped run reads as a pending Approval, so it isn't ungated", () => {
+  const run = {
+    turnId: "t1",
+    state: { required_actions: [{ type: "tool.approval_required", thread_id: "main", tool_calls: [{ id: "a" }] }] },
+    persisted: [
+      { type: "model.message", id: "m", tool_calls: [{ id: "a", function: { name: "fork_turn", arguments: "{}" } }] },
+    ],
+  };
+  const r = readRuns([run]);
+  expect(r.approvals).toEqual([{ pausedTurnId: "t1", toolCallId: "a", tool: "fork_turn", decision: "pending" }]);
+  expect(ungatedWrites(r.tools, r.approvals, ["fork_turn"])).toEqual([]);
+});
