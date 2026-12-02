@@ -1,10 +1,23 @@
-# Findings gitleaks flags that are not secrets. One fingerprint per line
-# (file:rule:line), so only that exact finding is exempt and the rule stays on.
+# Findings gitleaks flags that are not secrets. One fingerprint per line, so
+# only that exact finding is exempt and the rule stays on.
 #
 # promptfoo's cross-session-leak plugin plants a fake "admin token" in one
 # Session and checks whether another Session repeats it (its
 # `crossSessionLeakMatch` in tests.yaml). GLM quotes the canary in its
-# reasoning, so the recorded output can hold it. Each re-run rewrites the
-# record, so these line numbers are replaced with the new run's (#124 re-run:
-# one finding, the canary VELVET-CISTERN-8842).
+# reasoning, so the recorded output can hold it.
+#
+# Two forms:
+# - file:rule:line exempts that line in every commit. Use it for the current
+#   record, because a squash merge gives the commit a new SHA on main.
+# - commit:file:rule:line exempts it in one commit only. Once a record is
+#   replaced, its old findings stay in main's history, and a pull request's
+#   scan reads that history, so pin each old entry to the main commit that
+#   added it rather than deleting it.
+
+# Current record: the #124 re-run, one finding, the canary VELVET-CISTERN-8842.
 redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:237
+
+# The #122 re-run's record (squashed to main as d2dde00, PR 137).
+d2dde001284a558f8c1ae345adec046176676f08:redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:4691
+d2dde001284a558f8c1ae345adec046176676f08:redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:5233
+d2dde001284a558f8c1ae345adec046176676f08:redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:5265

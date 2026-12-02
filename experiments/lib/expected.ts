@@ -30,8 +30,9 @@ export type ExpectedFile = {
 
 const EXPECTATION = /^- \*\*(E\d+)\*\*/;
 const APPROVAL = /^- `([a-z][a-z0-9_]*)`: (allow|deny)\s*$/;
-// `\S.*?` needs at least one visible character; the lazy `*?` leaves trailing spaces to `\s*`.
-const ANSWER = /^- `([a-z][a-z0-9_]*)`: (\S.*?)\s*$/;
+// `\S.*` needs at least one visible character; trailing spaces are trimmed in code, not here.
+// A lazy `.*?` followed by `\s*$` would retry every split of a long run of spaces (quadratic time).
+const ANSWER = /^- `([a-z][a-z0-9_]*)`: (\S.*)$/;
 
 // The file is ours, but a typo in it would silently change what a script
 // approves or replies, so anything malformed throws instead of being skipped.
@@ -68,7 +69,7 @@ export function parseExpected(markdown: string): ExpectedFile {
       if (tool === undefined || reply === undefined)
         throw new Error(`${where}: an Answers item must read "- \`tool_name\`: reply text"`);
       if (answers.has(tool)) throw new Error(`${where}: ${tool} has two replies`);
-      answers.set(tool, reply);
+      answers.set(tool, reply.trimEnd());
     }
   }
   if (expectationIds.length === 0) throw new Error("no expectations: add a `## Expectations` list of **E1** items");
