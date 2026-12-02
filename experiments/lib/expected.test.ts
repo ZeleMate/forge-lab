@@ -22,7 +22,7 @@ describe("parseExpected", () => {
     ]);
   });
 
-  test("`user` hands an Approval to the person at the chat app", () => {
+  test("`user` hands an Approval to the person at TrueForge's UI", () => {
     expect([...parseExpected(file("- `fork_turn`: user")).approvals]).toEqual([["fork_turn", "user"]]);
   });
 

@@ -1,12 +1,12 @@
 // Experiment 4, approval-pause-resume (#12, #114): how a gated call pauses a
-// Turn and how an answer resumes it, end to end. The person at the chat app
+// Turn and how an answer resumes it, end to end. The person at TrueForge's UI
 // answers the Approval (#9); the script probes the pause before that, waits for
 // the answer, then answers the same pause a second time. The expectations,
 // written before the first run, are in approval-pause-resume.expected.md.
 //
 //   bun run --filter @forge-lab/experiments approval-pause-resume -- --model glm-5-3-flash
 //
-// Needs `bun run dev`, and someone at http://127.0.0.1:5173 when it says so.
+// Needs `bun run dev`, and someone at TrueForge's UI (http://127.0.0.1:8790) when it says so.
 
 import { listAll, request, waitTurn } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
@@ -230,7 +230,12 @@ await runExperiment<Observed>({
 
 // ---------- reading the record ----------
 
-const row = (t: TurnRow) => ({ id: t.id, previous: t.previous_turn_id ?? null, status: t.state.status });
+// A function declaration, not a `const`: declarations are hoisted, so the checks
+// above can call it. A `const` here is still uninitialised when they run, since
+// the top-level `await runExperiment` reaches them before this line does.
+function row(t: TurnRow) {
+  return { id: t.id, previous: t.previous_turn_id ?? null, status: t.state.status };
+}
 
 // The input items a Turn was created with, from its persisted turn.created.
 function createdInput(run: TurnRun) {

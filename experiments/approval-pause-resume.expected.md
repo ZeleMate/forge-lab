@@ -17,6 +17,8 @@ Then, in order:
 2. **The user answers in the chat app.** The script prints `http://127.0.0.1:5173/sessions/<main>` and waits (up to 15 minutes) for the first new Turn whose `previous_turn_id` is `T1`. That Turn is `T2`.
 3. **A second answer.** The script resumes `T1` again, this time with `deny`. That Turn is `T3`.
 
+*Note, 2026-12-02, after a first attempt that left no record (nobody answered within 15 minutes, and a script bug then stopped it before writing): our chat app at `127.0.0.1:5173/sessions/<id>` didn't show this inline Experiment Session. Only its trace panel read the URL; the chat side stayed on an empty New Chat. TrueForge's own UI at `127.0.0.1:8790/sessions/<id>` did show the Approval card, with Allow and Deny only. The script now sends the person there. The expectations below are unchanged. E4's first clause, about the chat app, was observed false; its check reads only the wire.*
+
 ## Expectations
 
 - **E1** `T1` ends with status `done` (not `paused`) and one `tool.approval_required` action that holds the `fork_turn` call. On the wire the call is `call_tool`, because `sessions` is deferred. A gated `callTool` without a decision returns an `approvalRequired` marker instead of calling the server (`trueforge-core/src/core/mcp/ToolSet.ts:117-118@235518c`), and the thread moves to `user-input-required` and ends the Turn (`trueforge-core/src/core/runtime/AgentThread.ts:108-118@235518c`).

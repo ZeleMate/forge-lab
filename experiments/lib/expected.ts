@@ -16,7 +16,7 @@
 //
 // An Approvals section with no list items means "no Turn should pause"; a
 // pause then stops the Experiment instead of being guessed at. `user` leaves
-// that Approval to the person at the chat app: the run stops at the pause, and
+// that Approval to the person at TrueForge's UI: the run stops at the pause, and
 // the script waits for the Turn their answer starts (Experiment 4). The Answers
 // section is optional: with no reply, a question ends that message's run and
 // is recorded as its outcome (experiment.ts, `answerPause`).

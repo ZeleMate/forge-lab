@@ -3,7 +3,7 @@
 // Turns over the SSE stream, answers Approval pauses from the decision list in
 // `<name>.expected.md` (and `ask_user_question` from its scripted replies, or
 // stops there and records the question; a `user` decision stops there too and
-// hands the Approval to the person at the chat app), then marks each expectation met or not and writes
+// hands the Approval to the person at the TrueForge UI), then marks each expectation met or not and writes
 // `<name>-results/<model>/observed.json`. Each run replaces that file: the
 // committed record is the latest run, and git history keeps the earlier ones.
 //
@@ -11,7 +11,6 @@
 //
 // Needs the stack from `bun run dev`.
 
-import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { writeRecord } from "@forge-lab/lib/record";
 import { readPin } from "@forge-lab/lib/snapshot";
 import {
@@ -73,10 +72,11 @@ const EventsPageSchema = z.looseObject({
 
 // The longest one streamed Turn may take, past TrueForge's own 600 s execution timeout.
 const STREAM_TIMEOUT_MS = 660_000;
-// How long waitForUser waits for the person at the chat app, and how often it looks.
+// How long waitForUser waits for the person at the TrueForge UI, and how often it looks.
+// It points at TrueForge's own UI: our chat app's SingleAgent view doesn't open
+// inline Experiment Sessions (Experiment 4's first attempt, 2026-12-02).
 const USER_TIMEOUT_MS = 15 * 60_000;
 const USER_POLL_MS = 2_000;
-const APP_ORIGIN = `http://${HOST}:${PORTS.vite}`;
 export type TurnState = z.infer<typeof TurnStateSchema>;
 
 // ---------- what a Turn leaves behind ----------
@@ -98,7 +98,7 @@ export type TurnRun = {
 
 // `pending`: the call waited at its gate when a question stopped the run, so it
 // never ran and was never answered. `user`: the run stopped so the person at
-// the chat app could answer it; their answer is in the Turn waitForUser returns.
+// the TrueForge UI could answer it; their answer is in the Turn waitForUser returns.
 export type ApprovalRecord = {
   pausedTurnId: string;
   toolCallId: string;
@@ -134,7 +134,7 @@ export type Context = {
   // (AgentThreadOrchestrator.ts closes every open tool call first).
   turn: (sessionId: string, content: string, previousTurnId?: string) => Promise<TurnRun[]>;
   // After a pause stopped on a `user` decision: prints where to answer it in the
-  // chat app, then waits for the first new Turn whose `previous_turn_id` is the
+  // TrueForge UI, then waits for the first new Turn whose `previous_turn_id` is the
   // paused Turn to end. Turns that already existed don't count, so a probe the
   // script sent first isn't taken for the answer. Its `streamed` is empty: the
   // app held that stream, not this script. `undefined` when nobody answered in
@@ -320,7 +320,7 @@ export type PauseOutcome =
   | { kind: "none" }
   | { kind: "answered"; inputs: PauseInput[]; approvals: ApprovalRecord[]; questions: QuestionRecord[] }
   // `approvals` holds the gated calls left waiting: `user` for those handed to
-  // the person at the chat app, `pending` for the rest.
+  // the person at the TrueForge UI, `pending` for the rest.
   | { kind: "stopped"; questions: QuestionRecord[]; approvals: ApprovalRecord[] };
 
 const QuestionArgsSchema = z.looseObject({
@@ -424,7 +424,7 @@ async function streamTurn(sessionId: string, input: unknown[], previousTurnId: s
 async function waitForUser(sessionId: string, pausedTurnId: string): Promise<TurnRun | undefined> {
   const listTurns = async () => z.array(TurnSchema).parse(await listAll<unknown>(`/sessions/${sessionId}/turns`));
   const before = new Set((await listTurns()).map((t) => t.id));
-  console.log(`\nYour turn: answer the Approval in the chat app, ${APP_ORIGIN}/sessions/${sessionId}`);
+  console.log(`\nYour turn: answer the Approval in TrueForge's UI, ${ORIGIN}/sessions/${sessionId}`);
   const started = Date.now();
   for (;;) {
     const turns = await listTurns();
