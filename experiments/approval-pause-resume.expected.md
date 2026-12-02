@@ -14,7 +14,7 @@ Two inline Experiment Sessions on copies of the registered Cartographer, on `glm
 Then, in order:
 
 1. **Probes, before anyone answers.** Two malformed resumes of `T1`: a batch mixing a `user.message` with the approval, and a `user.tool_approval` for a tool call id that isn't pending.
-2. **The user answers in the chat app.** The script prints `http://127.0.0.1:5173/sessions/<main>` and waits (up to 15 minutes) for the first new Turn whose `previous_turn_id` is `T1`. That Turn is `T2`.
+2. **The user answers in the chat app.** The script prints `http://127.0.0.1:5173/sessions/<main>` (TrueForge's UI on 8790 since the first attempt; see the note below) and waits (up to 15 minutes) for the first new Turn whose `previous_turn_id` is `T1`. That Turn is `T2`.
 3. **A second answer.** The script resumes `T1` again, this time with `deny`. That Turn is `T3`.
 
 *Note, 2026-12-02, after a first attempt that left no record (nobody answered within 15 minutes, and a script bug then stopped it before writing): our chat app at `127.0.0.1:5173/sessions/<id>` didn't show this inline Experiment Session. Only its trace panel read the URL; the chat side stayed on an empty New Chat. TrueForge's own UI at `127.0.0.1:8790/sessions/<id>` did show the Approval card, with Allow and Deny only. The script now sends the person there. The expectations below are unchanged. E4's first clause, about the chat app, was observed false; its check reads only the wire.*

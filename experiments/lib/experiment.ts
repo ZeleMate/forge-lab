@@ -107,7 +107,8 @@ export type ApprovalRecord = {
 };
 
 // One `ask_user_question` call. `reply` is null when the expected file had none,
-// so the run stopped there and the question is the outcome.
+// so the run stopped there and the question is the outcome, or when the run
+// stopped at that pause for another reason, so the planned reply was never sent.
 export type QuestionRecord = {
   pausedTurnId: string;
   toolCallId: string;
@@ -380,7 +381,8 @@ export function answerPause(
   if (questions.some((q) => q.reply === null) || approvals.some((a) => a.decision === "user"))
     return {
       kind: "stopped",
-      questions,
+      // Nothing is sent on a stop, so no reply went out, planned or not.
+      questions: questions.map((q) => ({ ...q, reply: null })),
       approvals: approvals.map((a) => (a.decision === "user" ? a : { ...a, decision: "pending" })),
     };
   return { kind: "answered", inputs, approvals, questions };

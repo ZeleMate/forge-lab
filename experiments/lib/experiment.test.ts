@@ -132,6 +132,15 @@ describe("answerPause", () => {
     });
   });
 
+  test("a `user` stop records a scripted reply as unsent", () => {
+    const outcome = answerPause(asked, {
+      approvals: new Map<string, Decision>([["fork_turn", "user"]]),
+      answers: new Map([["ask_user_question", "The first"]]),
+    });
+    if (outcome.kind !== "stopped") throw new Error(`expected stopped, got ${outcome.kind}`);
+    expect(outcome.questions.map((q) => q.reply)).toEqual([null]);
+  });
+
   test("a pause Experiments can't answer, such as MCP auth, throws", () => {
     const auth = { ...paused, state: { status: "done", required_actions: [{ type: "mcp.auth_required" }] } };
     expect(() => answerPause(auth, plan)).toThrow(/mcp\.auth_required/);

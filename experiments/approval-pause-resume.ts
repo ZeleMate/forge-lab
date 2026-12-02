@@ -119,16 +119,20 @@ await runExperiment<Observed>({
     const targetAfterT2 = await settled(targetId);
     const t1After = (await listTurns(mainId)).find((t) => t.id === t1.turnId) ?? null;
 
-    const t3 = await ctx.send(
-      mainId,
-      [
-        {
-          ...approval(pending.toolCallId, "deny"),
-          approval: { status: "deny", reason: "a second answer to the same pause" },
-        },
-      ],
-      t1.turnId,
-    );
+    // A second answer only means something after a first one: without T2, the
+    // deny would be T1's first answer, so it isn't sent.
+    const t3 =
+      t2 &&
+      (await ctx.send(
+        mainId,
+        [
+          {
+            ...approval(pending.toolCallId, "deny"),
+            approval: { status: "deny", reason: "a second answer to the same pause" },
+          },
+        ],
+        t1.turnId,
+      ));
     const targetAfterT3 = await settled(targetId);
 
     return {
@@ -212,7 +216,7 @@ await runExperiment<Observed>({
       return verdict(ok, t1After && { status: t1After.state.status, required_actions: t1After.state.required_actions });
     },
     E8: (o) => {
-      if (!o.t3) return verdict(false, "no T3");
+      if (!o.t2 || !o.t3) return verdict(false, o.t2 ? "no T3" : "no first answer (T2), so no second one was sent");
       const response = responseFor(o.t3, o.pending?.toolCallId);
       const ok =
         o.t3.state.status !== "error" &&
