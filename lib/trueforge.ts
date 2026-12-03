@@ -146,7 +146,10 @@ export const SLOW_PROMPT = "Write a 600-word essay about how maps changed naviga
 // The parts of a snake_case spec the scripts change.
 export type WireSpec = {
   model: { name: string; params?: Record<string, unknown> };
+  instructions?: string;
   mcp_servers?: { name: string; require_approval_for_tools?: string[] }[];
+  // Skills registered under /settings/skills, attached by name (agentSpec.ts SkillSchema).
+  skills?: { name: string; preload?: boolean }[];
   config?: Record<string, unknown>;
 };
 
