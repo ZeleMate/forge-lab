@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { WireSpec } from "@forge-lab/lib/trueforge";
-import { withConfig, withServer, withSessionsDeferred } from "./spec";
+import { withConfig, withInstructions, withServer, withSessionsDeferred, withSkills } from "./spec";
 
 const spec: WireSpec = {
   model: { name: "m" },
@@ -71,5 +71,30 @@ describe("withConfig", () => {
     expect(withConfig({ model: { name: "m" } }, "sandbox", { enabled: false }).config).toEqual({
       sandbox: { enabled: false },
     });
+  });
+});
+
+describe("withInstructions", () => {
+  const base: WireSpec = { model: { name: "m" }, instructions: "At most 3 Subagents. Pick the 3 most relevant." };
+
+  test("replaces each exact text once and leaves the input unchanged", () => {
+    const out = withInstructions(base, [
+      ["At most 3 Subagents.", "At most 6 Subagents."],
+      ["the 3 most", "the 6 most"],
+    ]);
+    expect(out.instructions).toBe("At most 6 Subagents. Pick the 6 most relevant.");
+    expect(base.instructions).toBe("At most 3 Subagents. Pick the 3 most relevant.");
+  });
+
+  test("throws when a text is missing or occurs twice", () => {
+    expect(() => withInstructions(base, [["At most 5", "x"]])).toThrow("0 copies");
+    expect(() => withInstructions(base, [["3", "x"]])).toThrow("2 copies");
+  });
+});
+
+describe("withSkills", () => {
+  test("attaches the named skills, replacing any the spec had", () => {
+    const out = withSkills({ model: { name: "m" }, skills: [{ name: "old", preload: true }] }, ["probe"]);
+    expect(out.skills).toEqual([{ name: "probe" }]);
   });
 });

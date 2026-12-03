@@ -45,3 +45,25 @@ export function withConfig(spec: WireSpec, section: string, patch: Record<string
   // Computed keys (`[section]`) name an object field from a variable.
   return { ...spec, config: { ...config, [section]: { ...base, ...patch } } };
 }
+
+// A copy of the spec whose instructions have each `[from, to]` pair replaced
+// (#116): Experiments 7 and 8 lift the Subagent cap or drop the brief template
+// in their own copy, never in the registered Agent. Each `from` must occur
+// exactly once, so an edit that no longer matches the instructions throws
+// instead of quietly running the Experiment on the unedited text.
+export function withInstructions(spec: WireSpec, edits: readonly (readonly [string, string])[]): WireSpec {
+  let text = spec.instructions ?? "";
+  for (const [from, to] of edits) {
+    // `split` counts the occurrences: n matches leave n + 1 pieces.
+    const pieces = text.split(from);
+    if (pieces.length !== 2)
+      throw new Error(`instructions hold ${pieces.length - 1} copies of ${JSON.stringify(from)}`);
+    text = pieces.join(to);
+  }
+  return { ...spec, instructions: text };
+}
+
+// A copy of the spec with these registered skills attached by name, not preloaded (#116).
+export function withSkills(spec: WireSpec, names: readonly string[]): WireSpec {
+  return { ...spec, skills: names.map((name) => ({ name })) };
+}
