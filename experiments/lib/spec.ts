@@ -32,3 +32,15 @@ export function withServer(spec: WireSpec, name: string, patch: Partial<Attachme
 // their checks expect only `source` to be connected at Turn start.
 export const withSessionsDeferred = (spec: WireSpec): WireSpec =>
   withServer(spec, "sessions", { preload_tools: undefined });
+
+// A copy of the spec with one `config` section patched (#115): `patch` fields
+// replace the section's own, its other fields and the other sections stay.
+// `config.sandbox` with `{ enabled: false }` turns the sandbox off, for example.
+export function withConfig(spec: WireSpec, section: string, patch: Record<string, unknown>): WireSpec {
+  const config = spec.config ?? {};
+  const current = config[section];
+  // A section that's missing (or not an object) starts empty.
+  const base = typeof current === "object" && current !== null ? current : {};
+  // Computed keys (`[section]`) name an object field from a variable.
+  return { ...spec, config: { ...config, [section]: { ...base, ...patch } } };
+}

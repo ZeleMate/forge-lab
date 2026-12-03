@@ -17,6 +17,8 @@
     "annotation-gates": "bun annotation-gates.ts",
     "approval-pause-resume": "bun approval-pause-resume.ts",
     "approve-once": "bun approve-once.ts",
+    "forced-compaction": "bun forced-compaction.ts",
+    "offload-vs-truncate": "bun offload-vs-truncate.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -31,8 +31,8 @@ Each one is `experiments/<name>.ts` with `<name>.expected.md`, written before th
 | 2 | [`deferred-vs-preloaded`](../../experiments/deferred-vs-preloaded.expected.md) | 4 | Run on 2026-11-29. GLM: 9 met, E7 n/a. Opus (E10 only): E10 met, the rest n/a. |
 | 3 | [`annotation-gates`](../../experiments/annotation-gates.expected.md) | 5, 6 | Run on 2026-11-29. GLM: 13 met. |
 | 4 | [`approval-pause-resume`](../../experiments/approval-pause-resume.expected.md) | 6 | Run on 2026-12-02. GLM: 8 met, approved by the user in TrueForge's UI (our chat app can't open inline Experiment Sessions). |
-| 5 | `forced-compaction` | 7 | not run |
-| 6 | `offload-vs-truncate` | 8 | not run |
+| 5 | [`forced-compaction`](../../experiments/forced-compaction.expected.md) | 7 | Run on 2026-12-03. GLM: 5 met; E1, E2, E6 and E9 not met. Compaction counts an estimate of messages added since the last call, so it isn't one step late, and a trigger near the fixed prompt compacts twice. |
+| 6 | [`offload-vs-truncate`](../../experiments/offload-vs-truncate.expected.md) | 8 | Run on 2026-12-03. GLM: 8 met, sandbox on and off. |
 | 7 | `subagent-cap` | 9 | not run |
 | 8 | `subagent-blindness` | 9 | not run |
 | 9 | `code-mode-chain` | 10 | not run |

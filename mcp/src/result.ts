@@ -16,8 +16,11 @@ export const SourceCitation = z.object({ path: z.string(), line: z.number().int(
 // `z.infer` turns a schema into the TypeScript type it validates.
 export type SourceCitation = z.infer<typeof SourceCitation>;
 
-// About 6k tokens is where TrueForge offloads a tool result to a file. Code and
-// JSON tokenize nearer 3 characters per token than 4, so 18,000 stays under it.
+// TrueForge offloads a tool result over 6,000 tokens, which it estimates as
+// characters ÷ 4 without tokenizing, so its line is 24,000 characters; 18,000
+// stays well under it. Several results in one round can still go over the
+// 40,000-character total, and then the largest is offloaded (Experiment 6,
+// offload-vs-truncate, 2026-12-03).
 export const MAX_CHARS_LIMIT = 18_000;
 export const DEFAULT_MAX_CHARS = 16_000;
 export const maxChars = z
