@@ -39,8 +39,9 @@ export const withSessionsDeferred = (spec: WireSpec): WireSpec =>
 export function withConfig(spec: WireSpec, section: string, patch: Record<string, unknown>): WireSpec {
   const config = spec.config ?? {};
   const current = config[section];
-  // A section that's missing (or not an object) starts empty.
-  const base = typeof current === "object" && current !== null ? current : {};
+  // A section that's missing, or isn't a plain object (`Array.isArray` catches
+  // arrays, which `typeof` also calls "object"), starts empty.
+  const base = typeof current === "object" && current !== null && !Array.isArray(current) ? current : {};
   // Computed keys (`[section]`) name an object field from a variable.
   return { ...spec, config: { ...config, [section]: { ...base, ...patch } } };
 }
