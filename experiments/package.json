@@ -19,6 +19,9 @@
     "approve-once": "bun approve-once.ts",
     "forced-compaction": "bun forced-compaction.ts",
     "offload-vs-truncate": "bun offload-vs-truncate.ts",
+    "subagent-cap": "bun subagent-cap.ts",
+    "subagent-blindness": "bun subagent-blindness.ts",
+    "code-mode-chain": "bun code-mode-chain.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
