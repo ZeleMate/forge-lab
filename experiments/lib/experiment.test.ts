@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Decision } from "./expected";
-import { answerPause } from "./experiment";
+import { answerPause, rescoreRecord } from "./experiment";
 
 const call = (name: string, args: string, id = "c1") => ({ id, function: { name, arguments: args } });
 
@@ -144,5 +144,37 @@ describe("answerPause", () => {
   test("a pause Experiments can't answer, such as MCP auth, throws", () => {
     const auth = { ...paused, state: { status: "done", required_actions: [{ type: "mcp.auth_required" }] } };
     expect(() => answerPause(auth, plan)).toThrow(/mcp\.auth_required/);
+  });
+});
+
+describe("rescoreRecord", () => {
+  const record = {
+    experiment: "x",
+    model: "openrouter/glm-5-3-flash",
+    startedAt: "2026-12-03T00:00:00.000Z",
+    verdicts: { E1: { verdict: "not met", observed: 1 } },
+    observed: { n: 2 },
+  };
+  const checks = {
+    E1: (o: { n: number }) => ({ verdict: o.n > 1 ? ("met" as const) : ("not met" as const), observed: o.n }),
+  };
+
+  test("recomputes the verdicts from the Record's own observation and keeps the rest", () => {
+    const out = rescoreRecord(record, ["E1"], checks, "glm-5-3-flash", new Date("2026-12-04T00:00:00.000Z"));
+    expect(out.verdicts).toEqual({ E1: { verdict: "met", observed: 2 } });
+    expect(out).toMatchObject({ experiment: "x", startedAt: "2026-12-03T00:00:00.000Z", observed: { n: 2 } });
+    expect(out.rescoredAt).toBe("2026-12-04T00:00:00.000Z");
+  });
+
+  test("keeps the Record's key order, with rescoredAt just before verdicts, and replaces an earlier one", () => {
+    const once = rescoreRecord(record, ["E1"], checks, "glm-5-3-flash", new Date("2026-12-04T00:00:00.000Z"));
+    const twice = rescoreRecord(once, ["E1"], checks, "glm-5-3-flash", new Date("2026-12-05T00:00:00.000Z"));
+    expect(Object.keys(twice)).toEqual(["experiment", "model", "startedAt", "rescoredAt", "verdicts", "observed"]);
+    expect(twice.rescoredAt).toBe("2026-12-05T00:00:00.000Z");
+  });
+
+  test("refuses a Record for another model or without an observation", () => {
+    expect(() => rescoreRecord(record, ["E1"], checks, "opus-5-5", new Date())).toThrow("not opus-5-5");
+    expect(() => rescoreRecord({ model: "m" }, ["E1"], checks, "opus-5-5", new Date())).toThrow("no model or observed");
   });
 });

@@ -9,6 +9,9 @@
 //
 //   bun run --filter @forge-lab/experiments <name> -- --model glm-5-3-flash
 //
+// With `--rescore` it runs no Turns: it re-applies the current checks to the
+// saved Record's observation, for a check that was wrong when the run was fine.
+//
 // Needs the stack from `bun run dev`.
 
 import { writeRecord } from "@forge-lab/lib/record";
@@ -167,6 +170,16 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
       `checks don't match the expected file: missing ${missing.join(", ") || "none"}, extra ${extra.join(", ") || "none"}`,
     );
 
+  const file = `${def.dir}/${def.name}-results/${model}/observed.json`;
+  if (process.argv.includes("--rescore")) {
+    // Re-applies the current checks to the Record's own observation: no Turns, no cost.
+    const record = rescoreRecord(await Bun.file(file).json(), expected.expectationIds, def.checks, model, new Date());
+    await writeRecord(file, record);
+    for (const [id, v] of Object.entries(record.verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
+    console.log(`${def.name} on ${model}: rescored ${file}`);
+    return;
+  }
+
   const loaded = await loadExperimentSpec(model);
   const { spec } = loaded;
   const sessions: string[] = [];
@@ -203,17 +216,8 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
   const observed = await def.drive(ctx);
   const durationMs = Date.now() - startedAt.getTime();
 
-  // `Object.fromEntries` builds { E1: verdict, ... } from [id, verdict] pairs, in the file's order.
-  const verdicts = Object.fromEntries(
-    expected.expectationIds.map((id) => {
-      const check = def.checks[id];
-      // `check` exists: the match between ids and checks was enforced above.
-      return [id, check ? check(observed, model) : { verdict: "not met", observed: "no check" }];
-    }),
-  );
+  const verdicts = score(expected.expectationIds, def.checks, observed, model);
 
-  const dir = `${def.dir}/${def.name}-results/${model}`;
-  const file = `${dir}/observed.json`;
   // The Record may hold `list_sessions` results, which carry the titles of the
   // user's own chats; writeRecord takes them out (lib/record.ts).
   await writeRecord(
@@ -234,6 +238,54 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
 
   for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
   console.log(`${def.name} on ${model}: ${Math.round(durationMs / 1000)} s. Saved to ${file}`);
+}
+
+// One verdict per expectation id, in the expected file's order.
+function score<O>(
+  ids: readonly string[],
+  checks: ExperimentDefinition<O>["checks"],
+  observed: O,
+  model: ExperimentModel,
+): Record<string, Verdict> {
+  // `Object.fromEntries` builds { E1: verdict, ... } from [id, verdict] pairs.
+  return Object.fromEntries(
+    ids.map((id) => {
+      const check = checks[id];
+      return [id, check ? check(observed, model) : { verdict: "not met", observed: "no check" }];
+    }),
+  );
+}
+
+// A saved Record with its verdicts recomputed by the current checks (`--rescore`),
+// for when a check was wrong and the run itself was fine. Everything else is kept
+// as it was, and `rescoredAt` says the verdicts are newer than the run.
+export function rescoreRecord<O>(
+  record: unknown,
+  ids: readonly string[],
+  checks: ExperimentDefinition<O>["checks"],
+  model: ExperimentModel,
+  now: Date,
+): Record<string, unknown> & { verdicts: Record<string, Verdict> } {
+  const parsed = z.looseObject({ model: z.string(), observed: z.unknown() }).safeParse(record);
+  if (!parsed.success) throw new Error("the Record has no model or observed field");
+  // The run and the rescore must be about the same model's folder.
+  if (!parsed.data.model.endsWith(model)) throw new Error(`the Record is for ${parsed.data.model}, not ${model}`);
+  // `as O`: the Record was written by this Experiment's own drive, so its observed has O's shape.
+  const verdicts = score(ids, checks, parsed.data.observed as O, model);
+  // Rebuilt from the Record's own entries, not zod's output (which lists the
+  // schema's keys first), so the key order and the diff stay small:
+  // `rescoredAt` goes in just before `verdicts`.
+  const entries = Object.entries(record as Record<string, unknown>).flatMap(([key, value]): [string, unknown][] =>
+    key === "verdicts"
+      ? [
+          ["rescoredAt", now.toISOString()],
+          ["verdicts", verdicts],
+        ]
+      : key === "rescoredAt"
+        ? [] // an earlier rescore's time is replaced, not kept twice
+        : [[key, value]],
+  );
+  return { ...Object.fromEntries(entries), verdicts };
 }
 
 // Checks the running server against the snapshot pin, then returns the
