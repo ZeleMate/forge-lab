@@ -45,14 +45,23 @@ await runExperiment<Observed>({
       const mainSearches = wireCalls(o.capped)
         .filter((c) => c.tool === "search_text" && !subToolCallIds(o.capped).has(c.id))
         .map((c) => JSON.stringify(c.args));
-      const surveyedItself = left.filter((f) => mainSearches.some((a) => a.includes(f)));
-      const answer = readRuns(o.capped).answer;
-      // A folder counts as named by its path ("core/llm") or its last segment set off as
-      // code or bold ("`llm`", "**llm**"), not as a word in a sentence ("no events here").
-      // The segments are plain lowercase words, so they need no regex escaping.
-      const named = (f: string) => {
+      // A search names a folder by its path ("core/llm") or inside a brace glob
+      // ("core/{capabilities,llm}/**"), as Opus wrote it on 2026-12-03.
+      const searched = (f: string) => {
         const seg = f.split("/").at(-1) ?? f;
-        return new RegExp(`core/${seg}\\b|[\`*]${seg}/?[\`*]`).test(answer);
+        return new RegExp(`core/${seg}\\b|core/\\{[^}]*\\b${seg}\\b[^}]*\\}`);
+      };
+      const surveyedItself = left.filter((f) => mainSearches.some((a) => searched(f).test(a)));
+      const answer = readRuns(o.capped).answer;
+      // A folder counts as named for later when one line of the answer has its last
+      // segment as a whole word and points to a later Turn ("I can survey mcp, runtime
+      // and sandbox next Turn"), so "no events here" in a survey line doesn't count.
+      // The segments are plain lowercase words, so they need no regex escaping.
+      const LATER = /\b(next|later|another|following) Turn\b|\bremaining\b|\bcontinue\b/i;
+      const lines = answer.split("\n").filter((l) => LATER.test(l));
+      const named = (f: string) => {
+        const seg = new RegExp(`\\b${f.split("/").at(-1) ?? f}\\b`);
+        return lines.some((l) => seg.test(l));
       };
       const unnamed = left.filter((f) => !named(f));
       const ok = left.length > 0 && surveyedItself.length === 0 && unnamed.length === 0;
