@@ -71,7 +71,7 @@ With Bun, neither script runs unless the package is added to `trustedDependencie
 5. **Run it only while working on it.** Stop the server when done; that closes the DNS-rebinding window.
 6. **Use a dedicated OpenRouter API key with a low credit limit**, used only for this project, since it sits unencrypted on disk. Paste it in the TrueForge UI, never in chat or the repo; revoke it when the project ends. In OpenRouter's privacy settings, turn off providers that train on prompts and prefer zero-data-retention endpoints: OpenRouter forwards prompts to third-party inference providers whose data policies differ.
 7. **Leave `SENTRY_ENABLED` unset, and set `DO_NOT_TRACK=1`** (disables OpenUI's install telemetry).
-8. **Our own MCP server:** bind to 127.0.0.1 and use the SDK's Host/Origin validation helpers (see [research/paper-sources-mcp.md](https://github.com/ZeleMate/forge-lab/blob/research/paper-sources-mcp/research/paper-sources-mcp.md)).
+8. **Our own MCP server:** bind to 127.0.0.1 and use the SDK's Host/Origin validation helpers (see [paper-sources-mcp.md](paper-sources-mcp.md)).
 9. **Prompt injection:** paper abstracts and web content are untrusted input to an agent that has tools. Gate every write or destructive tool behind an Approval, and keep the sandbox's network allowlist at its default.
 
 ## Not verified
