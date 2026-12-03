@@ -10,6 +10,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { execOutput, threeLengths } from "./lib/exec";
 import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { readThreads } from "./lib/threads";
@@ -85,13 +86,12 @@ await runExperiment<Observed>({
     },
     E6: (o) => {
       const r = readRuns(o.script);
-      const outputs = responsesOf(o.script, "exec");
-      // Every number of 4 to 7 digits the script printed. Lookarounds, not `\b`: the output
-      // is JSON with escaped newlines ("16033\\n16019"), where `n1` has no word boundary.
-      const lengths = outputs.flatMap((t) => [...t.matchAll(/(?<!\d)\d{4,7}(?!\d)/g)].map((m) => Number(m[0])));
-      const whole = lengths.filter((n) => n >= WHOLE).length;
-      const ok = !r.tools.includes("read_file") && whole >= 3;
-      return verdict(ok, { tools: r.tools, lengths, outputs: outputs.map((t) => t.slice(0, 1_500)) });
+      const outputs = responsesOf(o.script, "exec").map(execOutput);
+      // Only an output that is the script's three lines counts, so a discovery
+      // exec that echoes `max_chars: 18000` can't stand in for the lengths.
+      const printed = outputs.map(threeLengths).find((l) => l !== undefined);
+      const ok = !r.tools.includes("read_file") && printed !== undefined && printed.every((n) => n >= WHOLE);
+      return verdict(ok, { tools: r.tools, lengths: printed ?? null, outputs: outputs.map((t) => t.slice(0, 1_500)) });
     },
     E7: (o) => {
       const blockedExec = responsesOf(o.script, "exec").some((t) => BLOCKED.test(t));

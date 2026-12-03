@@ -86,7 +86,8 @@ await runExperiment<Observed>({
       both(
         o,
         (s) =>
-          s.output.includes("exec") &&
+          // A whole word: `\b` on both sides rejects "execution" and "exec_command".
+          /\bexec\b/.test(s.output) &&
           !s.output.includes("create_sub_agent") &&
           !s.output.includes("ask_user_question") &&
           !(s.subs[0]?.tools ?? []).some((t) => t === "create_sub_agent" || t === "ask_user_question"),

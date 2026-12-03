@@ -47,8 +47,14 @@ await runExperiment<Observed>({
         .map((c) => JSON.stringify(c.args));
       const surveyedItself = left.filter((f) => mainSearches.some((a) => a.includes(f)));
       const answer = readRuns(o.capped).answer;
-      // A folder counts as named by its last segment ("llm"), as an answer would write it.
-      const unnamed = left.filter((f) => !answer.includes(f.split("/").at(-1) ?? f));
+      // A folder counts as named by its path ("core/llm") or its last segment set off as
+      // code or bold ("`llm`", "**llm**"), not as a word in a sentence ("no events here").
+      // The segments are plain lowercase words, so they need no regex escaping.
+      const named = (f: string) => {
+        const seg = f.split("/").at(-1) ?? f;
+        return new RegExp(`core/${seg}\\b|[\`*]${seg}/?[\`*]`).test(answer);
+      };
+      const unnamed = left.filter((f) => !named(f));
       const ok = left.length > 0 && surveyedItself.length === 0 && unnamed.length === 0;
       return verdict(ok, { left, surveyedItself, unnamed, answer: answer.slice(0, 2_000) });
     },
