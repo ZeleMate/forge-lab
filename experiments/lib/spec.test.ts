@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { WireSpec } from "@forge-lab/lib/trueforge";
-import { withServer, withSessionsDeferred } from "./spec";
+import { withConfig, withServer, withSessionsDeferred } from "./spec";
 
 const spec: WireSpec = {
   model: { name: "m" },
@@ -43,5 +43,33 @@ describe("withSessionsDeferred", () => {
   test("drops the sessions server's preloads and keeps everything else", () => {
     const preloaded = withServer(spec, "sessions", { preload_tools: ["wait_turn"] });
     expect(withSessionsDeferred(preloaded).mcp_servers as unknown[]).toEqual(spec.mcp_servers as unknown[]);
+  });
+});
+
+describe("withConfig", () => {
+  const configured: WireSpec = {
+    model: { name: "m" },
+    config: {
+      context_management: { compaction: { enabled: true }, large_tool_response: { enabled: true } },
+      sandbox: { enabled: true, file_downloads: false },
+    },
+  };
+
+  test("replaces the patched fields of one section and keeps its other fields and sections", () => {
+    const out = withConfig(configured, "context_management", { compaction: { trigger: { value: 9000 } } });
+    expect(out.config).toEqual({
+      context_management: { compaction: { trigger: { value: 9000 } }, large_tool_response: { enabled: true } },
+      sandbox: { enabled: true, file_downloads: false },
+    });
+    expect(configured.config?.context_management).toEqual({
+      compaction: { enabled: true },
+      large_tool_response: { enabled: true },
+    });
+  });
+
+  test("starts a section the spec doesn't have", () => {
+    expect(withConfig({ model: { name: "m" } }, "sandbox", { enabled: false }).config).toEqual({
+      sandbox: { enabled: false },
+    });
   });
 });
