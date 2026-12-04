@@ -73,8 +73,10 @@ const EventsPageSchema = z.looseObject({
   pagination: z.looseObject({ next_page_token: z.string().nullish() }).optional(),
 });
 
-// The longest one streamed Turn may take, past TrueForge's own 600 s execution timeout.
-const STREAM_TIMEOUT_MS = 660_000;
+// The longest one streamed Turn may take: a minute past TrueForge's own
+// execution timeout, 3600 s by default on 0.184.2 (`trueforge/src/config.ts:1125`;
+// its doc comment's "600" is stale, Experiment 14 `limits`).
+const STREAM_TIMEOUT_MS = 3_660_000;
 // How long waitForUser waits for the person at the TrueForge UI, and how often it looks.
 // It points at TrueForge's own UI: our chat app's SingleAgent view doesn't open
 // inline Experiment Sessions (Experiment 4's first attempt, 2026-12-02).

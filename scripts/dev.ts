@@ -24,6 +24,12 @@ const STOP_GRACE_MS = 5_000;
 // only the MCP child reads mcp/.env, and dev.ts itself never loads it.
 const baseEnv = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: process.env.HOME ?? "" };
 
+// `bun run dev -- --execution-timeout 90` lowers TrueForge's wall-clock cap on
+// one Turn (SERVER_EXECUTION_TIMEOUT_SECONDS; 3600 s by default on 0.184.2,
+// `trueforge/src/config.ts:1125`) so Experiment 14b `limits-cut` can watch a
+// Turn get cut. Without the flag TrueForge keeps its own default.
+const executionTimeout = parseExecutionTimeout(process.argv.slice(2));
+
 // Repeats harness/package.json's `start` (a package.json script can't import
 // TypeScript); keep the two in sync. The port comes from PORTS.
 const trueforgeEnv = {
@@ -32,7 +38,22 @@ const trueforgeEnv = {
   DO_NOT_TRACK: "1",
   SENTRY_ENABLED: "false",
   OUTBOUND_URL_ALLOWED_HOSTS: JSON.stringify([HOST]), // lets TrueForge reach our MCP server on loopback
+  // A conditional spread: `...{}` adds nothing when the flag wasn't given.
+  ...(executionTimeout ? { SERVER_EXECUTION_TIMEOUT_SECONDS: String(executionTimeout) } : {}),
 };
+
+// The flag's value in whole seconds, or undefined without the flag. Function
+// declarations are hoisted, so the line above can call this before it appears.
+function parseExecutionTimeout(argv: string[]): number | undefined {
+  const i = argv.indexOf("--execution-timeout");
+  if (i === -1) return undefined;
+  const seconds = Number(argv[i + 1]);
+  if (!Number.isInteger(seconds) || seconds < 10) {
+    console.error("dev: --execution-timeout needs a whole number of seconds, 10 or more");
+    process.exit(1);
+  }
+  return seconds;
+}
 
 // ---------- children ----------
 
@@ -187,6 +208,7 @@ if (!(await waitFor(async () => (await serverVersion()) !== "unreachable", 30_00
 const version = await checkServerVersion();
 if (!version.ok) await fail(`TrueForge reports ${version.server}, but snapshot.json pins ${version.pinned}`);
 console.log(`dev: TrueForge ${version.server} is up and matches the pin`);
+if (executionTimeout) console.log(`dev: Turns are cut after ${executionTimeout} s (--execution-timeout)`);
 
 // The MCP server reads the snapshot, so it has to be complete first.
 const snapshotCode = await snapshot.exited;
