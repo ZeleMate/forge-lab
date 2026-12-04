@@ -1,0 +1,309 @@
+{
+  "experiment": "cache-hits",
+  "model": "openrouter/glm-5-3-flash",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-12-04T20:25:12.654Z",
+  "durationMs": 11902,
+  "sessions": [
+    "01m91bpyphtpy40t9c4q0tje7m",
+    "01m91bq44kteggmzem091kfy8v",
+    "01m91bq78e9tzt1w0pk4qx4ywf"
+  ],
+  "approvals": [],
+  "verdicts": {
+    "E1": {
+      "verdict": "met",
+      "observed": {
+        "calls": [
+          {
+            "turnId": "01m91bpypp1bam1vkn36rtmtph",
+            "calls": [
+              {
+                "input": 5577,
+                "cacheRead": 0
+              },
+              {
+                "input": 5758,
+                "cacheRead": 0
+              },
+              {
+                "input": 5953,
+                "cacheRead": 5696
+              }
+            ]
+          },
+          {
+            "turnId": "01m91bq2m96v19w89njpbjs6q2",
+            "calls": [
+              {
+                "input": 6078,
+                "cacheRead": 5952
+              }
+            ]
+          },
+          {
+            "turnId": "01m91bq44q1b5c72yvh237syb5",
+            "calls": [
+              {
+                "input": 5578,
+                "cacheRead": 0
+              },
+              {
+                "input": 5870,
+                "cacheRead": 0
+              },
+              {
+                "input": 6023,
+                "cacheRead": 5824
+              }
+            ]
+          },
+          {
+            "turnId": "01m91bq78hr7c9hg86phvd15qf",
+            "calls": [
+              {
+                "input": 5606,
+                "cacheRead": 0
+              },
+              {
+                "input": 5893,
+                "cacheRead": 0
+              },
+              {
+                "input": 6038,
+                "cacheRead": 5888
+              }
+            ]
+          }
+        ],
+        "sums": [
+          {
+            "turnId": "01m91bpypp1bam1vkn36rtmtph",
+            "sum": 5696,
+            "total": 5696,
+            "writeTotal": null
+          },
+          {
+            "turnId": "01m91bq2m96v19w89njpbjs6q2",
+            "sum": 5952,
+            "total": 5952,
+            "writeTotal": null
+          },
+          {
+            "turnId": "01m91bq44q1b5c72yvh237syb5",
+            "sum": 5824,
+            "total": 5824,
+            "writeTotal": null
+          },
+          {
+            "turnId": "01m91bq78hr7c9hg86phvd15qf",
+            "sum": 5888,
+            "total": 5888,
+            "writeTotal": null
+          }
+        ]
+      }
+    },
+    "E2": {
+      "verdict": "not met",
+      "observed": [
+        {
+          "input": 5577,
+          "cacheRead": 0
+        },
+        {
+          "input": 5758,
+          "cacheRead": 0
+        },
+        {
+          "input": 5953,
+          "cacheRead": 5696
+        }
+      ]
+    },
+    "E3": {
+      "verdict": "met",
+      "observed": {
+        "input": 6078,
+        "cacheRead": 5952
+      }
+    },
+    "E4": {
+      "verdict": "not met",
+      "observed": {
+        "input": 5578,
+        "cacheRead": 0
+      }
+    },
+    "E5": {
+      "verdict": "not met",
+      "observed": {
+        "b": {
+          "input": 5578,
+          "cacheRead": 0
+        },
+        "c": {
+          "input": 5606,
+          "cacheRead": 0
+        },
+        "nonce": "95fab0ed-f882-4b5b-97ee-cd350f6b9080"
+      }
+    },
+    "E6": {
+      "verdict": "met",
+      "observed": {
+        "withinInput": true,
+        "a1Inputs": [
+          5577,
+          5758,
+          5953
+        ]
+      }
+    },
+    "E7": {
+      "verdict": "met",
+      "observed": {
+        "callsWithCost": [],
+        "turnsWithCost": []
+      }
+    },
+    "E8": {
+      "verdict": "n/a",
+      "observed": "not checked on glm-5-3-flash"
+    }
+  },
+  "observed": {
+    "a1": [
+      {
+        "turnId": "01m91bpypp1bam1vkn36rtmtph",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 17288,
+          "total_output_tokens": 199,
+          "total_tokens": 17487,
+          "total_cache_read_tokens": 5696,
+          "total_reasoning_tokens": 91
+        },
+        "calls": [
+          {
+            "id": "01m91bpyrwrvejn46y0q7m98b2",
+            "input": 5577,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          },
+          {
+            "id": "01m91bq07mxngcret0yvk7zh4f",
+            "input": 5758,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          },
+          {
+            "id": "01m91bq1kygm7jryw9y3bkxsm4",
+            "input": 5953,
+            "cacheRead": 5696,
+            "cacheWrite": null,
+            "cost": null
+          }
+        ]
+      }
+    ],
+    "a2": [
+      {
+        "turnId": "01m91bq2m96v19w89njpbjs6q2",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 6078,
+          "total_output_tokens": 90,
+          "total_tokens": 6168,
+          "total_cache_read_tokens": 5952,
+          "total_reasoning_tokens": 87
+        },
+        "calls": [
+          {
+            "id": "01m91bq2mt31r62908cwty5b37",
+            "input": 6078,
+            "cacheRead": 5952,
+            "cacheWrite": null,
+            "cost": null
+          }
+        ]
+      }
+    ],
+    "b1": [
+      {
+        "turnId": "01m91bq44q1b5c72yvh237syb5",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 17471,
+          "total_output_tokens": 249,
+          "total_tokens": 17720,
+          "total_cache_read_tokens": 5824,
+          "total_reasoning_tokens": 196
+        },
+        "calls": [
+          {
+            "id": "01m91bq465632yfr5nrsbakkmj",
+            "input": 5578,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          },
+          {
+            "id": "01m91bq5c6m02ranr63gm0gsxp",
+            "input": 5870,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          },
+          {
+            "id": "01m91bq68h4m0ryr6vz1gt3ggd",
+            "input": 6023,
+            "cacheRead": 5824,
+            "cacheWrite": null,
+            "cost": null
+          }
+        ]
+      }
+    ],
+    "c1": [
+      {
+        "turnId": "01m91bq78hr7c9hg86phvd15qf",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 17537,
+          "total_output_tokens": 272,
+          "total_tokens": 17809,
+          "total_cache_read_tokens": 5888,
+          "total_reasoning_tokens": 192
+        },
+        "calls": [
+          {
+            "id": "01m91bq79ggav2kne23k395mgy",
+            "input": 5606,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          },
+          {
+            "id": "01m91bq89q1aww7gy9fnrkkmtk",
+            "input": 5893,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          },
+          {
+            "id": "01m91bq93n9vdg2b7vwebvqbtg",
+            "input": 6038,
+            "cacheRead": 5888,
+            "cacheWrite": null,
+            "cost": null
+          }
+        ]
+      }
+    ],
+    "nonce": "95fab0ed-f882-4b5b-97ee-cd350f6b9080"
+  }
+}
