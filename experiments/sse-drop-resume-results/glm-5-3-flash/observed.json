@@ -1,0 +1,3457 @@
+{
+  "experiment": "sse-drop-resume",
+  "model": "openrouter/glm-5-3-flash",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-12-04T19:11:08.303Z",
+  "durationMs": 252918,
+  "sessions": [
+    "01m917fagf0ybff1xytgbt5q2r"
+  ],
+  "approvals": [],
+  "verdicts": {
+    "E1": {
+      "verdict": "met",
+      "observed": {
+        "atDrop": "running",
+        "final": "done",
+        "modelMessagesSeen": 1,
+        "modelMessagesPersisted": 4
+      }
+    },
+    "E2": {
+      "verdict": "met",
+      "observed": {
+        "k": 3,
+        "first": 4,
+        "last": 85,
+        "count": 82,
+        "end": "closed",
+        "dense": true
+      }
+    },
+    "E3": {
+      "verdict": "met",
+      "observed": {
+        "joined": 85,
+        "replay": 85,
+        "differing": []
+      }
+    },
+    "E4": {
+      "verdict": "met",
+      "observed": {
+        "first": [
+          1,
+          "turn.created"
+        ],
+        "n": 85,
+        "r1Last": 85
+      }
+    },
+    "E5": {
+      "verdict": "met",
+      "observed": {
+        "k": 3,
+        "first": 4,
+        "status": 200
+      }
+    },
+    "E6": {
+      "verdict": "met",
+      "observed": {
+        "r4": {
+          "status": 400,
+          "body": "{\"error\":{\"message\":\"Invalid Last-Event-Id header\"}}"
+        },
+        "r5": {
+          "status": 404,
+          "body": "{\"error\":{\"message\":\"Turn not found: turn_missing_sse_drop_resume\"}}"
+        }
+      }
+    },
+    "E7": {
+      "verdict": "met",
+      "observed": {
+        "streamed": 85,
+        "streamedDeltas": 75,
+        "persisted": 10,
+        "persistedDeltas": 0
+      }
+    },
+    "E8": {
+      "verdict": "met",
+      "observed": {
+        "status": 200,
+        "events": [],
+        "end": "timeout"
+      }
+    },
+    "E9": {
+      "verdict": "met",
+      "observed": {
+        "status": 412,
+        "body": "{\"error\":{\"message\":\"Cannot read from stream, stream does not exist anymore: tfg:agent:turn:default:01m917fagf0ybff1xytgbt5q2r:01m917faghyc16zrjt6xc6axg3:stream\"}}",
+        "msAfterDone": 245011
+      }
+    }
+  },
+  "observed": {
+    "turnId": "01m917faghyc16zrjt6xc6axg3",
+    "dropped": {
+      "status": 200,
+      "events": [
+        {
+          "seq": 1,
+          "atMs": 4,
+          "data": {
+            "type": "turn.created",
+            "id": "01m917fagkdbry5vnjdh2tchet",
+            "turn_id": "01m917faghyc16zrjt6xc6axg3",
+            "previous_turn_id": null,
+            "input": [
+              {
+                "type": "user.message",
+                "content": "Make exactly three search_text calls, one after another, waiting for each result before the next: `class TurnHandle`, `class SessionHandle`, `class AgentThread`. Then answer with three lines, one per class, naming the file it's declared in."
+              }
+            ],
+            "state": {
+              "status": "running"
+            },
+            "created_at": "2026-12-04T19:11:08.306Z",
+            "thread_id": null
+          }
+        },
+        {
+          "seq": 2,
+          "atMs": 95,
+          "data": {
+            "type": "mcp.initialize",
+            "id": "01m917fakdyc87skq5j2g0zc20",
+            "created_at": "2026-12-04T19:11:08.397Z",
+            "thread_id": "main",
+            "mcp_servers": [
+              {
+                "name": "sessions",
+                "id": "sessions",
+                "session_id": "1efc1396-b757-42d5-a0e7-89ae07bcb93b",
+                "transport_type": "streamable-http"
+              },
+              {
+                "name": "source",
+                "id": "source",
+                "session_id": "1908f017-6a3a-408c-8092-5f151d20d918",
+                "transport_type": "streamable-http"
+              }
+            ]
+          }
+        },
+        {
+          "seq": 3,
+          "atMs": 95,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:08.397Z",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        }
+      ],
+      "end": "stopped"
+    },
+    "k": 3,
+    "atDrop": "running",
+    "r1": {
+      "status": 200,
+      "events": [
+        {
+          "seq": 4,
+          "atMs": 1392,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "chatcmpl-tool-800320c8031683cf",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:09.792Z"
+          }
+        },
+        {
+          "seq": 5,
+          "atMs": 1392,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class TurnHandle"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 6,
+          "atMs": 1392,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "\"}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 7,
+          "atMs": 1406,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5591,
+              "output_tokens": 14,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            }
+          }
+        },
+        {
+          "seq": 8,
+          "atMs": 1660,
+          "data": {
+            "tool_call_id": "chatcmpl-tool-800320c8031683cf",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/agent-session/TurnHandle.ts\",\"line\":107,\"sha\":\"235518c\"},\"text\":\"export class TurnHandle<TTurnCustom extends object = Record<string, never>> {\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917fc7ah6674wdnp6qwjvnk",
+            "created_at": "2026-12-04T19:11:10.058Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 9,
+          "atMs": 1660,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:10.059Z",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 10,
+          "atMs": 2641,
+          "data": {
+            "reasoning_content": "First",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:11.041Z"
+          }
+        },
+        {
+          "seq": 11,
+          "atMs": 2859,
+          "data": {
+            "reasoning_content": " call",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 12,
+          "atMs": 3414,
+          "data": {
+            "reasoning_content": " done. Now the second call",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 13,
+          "atMs": 3414,
+          "data": {
+            "reasoning_content": ".",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 14,
+          "atMs": 3948,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "call_afe95f63cfcc4b698705a940",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 15,
+          "atMs": 3960,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": ""
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 16,
+          "atMs": 3960,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class SessionHandle"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 17,
+          "atMs": 3964,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "\""
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 18,
+          "atMs": 3964,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 19,
+          "atMs": 3967,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5684,
+              "output_tokens": 23,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            }
+          }
+        },
+        {
+          "seq": 20,
+          "atMs": 4048,
+          "data": {
+            "tool_call_id": "call_afe95f63cfcc4b698705a940",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/agent-session/SessionHandle.ts\",\"line\":127,\"sha\":\"235518c\"},\"text\":\"export class SessionHandle<\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917fehyw8mpanc9fn6c5hkv",
+            "created_at": "2026-12-04T19:11:12.446Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 21,
+          "atMs": 4048,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:12.448Z",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 22,
+          "atMs": 4842,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "chatcmpl-tool-9fa44567598319fd",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.242Z"
+          }
+        },
+        {
+          "seq": 23,
+          "atMs": 4856,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 24,
+          "atMs": 4858,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": " AgentThread\"}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 25,
+          "atMs": 4863,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5774,
+              "output_tokens": 14,
+              "cache_read_tokens": 5376,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 33
+              }
+            }
+          }
+        },
+        {
+          "seq": 26,
+          "atMs": 4940,
+          "data": {
+            "tool_call_id": "chatcmpl-tool-9fa44567598319fd",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/core/runtime/AgentThread.ts\",\"line\":512,\"sha\":\"235518c\"},\"text\":\"export class AgentThread {\"},{\"citation\":{\"path\":\"packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts\",\"line\":251,\"sha\":\"235518c\"},\"text\":\"export class AgentThreadOrchestrator {\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917ffdqbxxj9a3a89aamgwr",
+            "created_at": "2026-12-04T19:11:13.334Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 27,
+          "atMs": 4940,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.339Z",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 28,
+          "atMs": 5517,
+          "data": {
+            "reasoning_content": "Three",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.917Z"
+          }
+        },
+        {
+          "seq": 29,
+          "atMs": 5763,
+          "data": {
+            "reasoning_content": " calls made, one after another as requested",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 30,
+          "atMs": 5763,
+          "data": {
+            "reasoning_content": ". Results:\n\n1",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 31,
+          "atMs": 5763,
+          "data": {
+            "reasoning_content": ". `class Turn",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 32,
+          "atMs": 6107,
+          "data": {
+            "reasoning_content": "Handle` —",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 33,
+          "atMs": 6107,
+          "data": {
+            "reasoning_content": " packages/trueforge",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 34,
+          "atMs": 6108,
+          "data": {
+            "reasoning_content": "-core/src/agent",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 35,
+          "atMs": 6113,
+          "data": {
+            "reasoning_content": "-session/TurnHandle",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 36,
+          "atMs": 6281,
+          "data": {
+            "reasoning_content": ".ts:107",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 37,
+          "atMs": 6281,
+          "data": {
+            "reasoning_content": "\n2. `class SessionHandle` —",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 38,
+          "atMs": 6281,
+          "data": {
+            "reasoning_content": " packages/trueforge",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 39,
+          "atMs": 6335,
+          "data": {
+            "reasoning_content": "-core/src/agent-session/SessionHandle.ts:127",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 40,
+          "atMs": 6335,
+          "data": {
+            "reasoning_content": "\n3. `class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 41,
+          "atMs": 6335,
+          "data": {
+            "reasoning_content": " AgentThread` — packages/trueforge-core/src/core/runtime",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 42,
+          "atMs": 6335,
+          "data": {
+            "reasoning_content": "/AgentThread.ts",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 43,
+          "atMs": 6445,
+          "data": {
+            "reasoning_content": ":512 (note: also matched AgentThreadOrchestr",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 44,
+          "atMs": 6445,
+          "data": {
+            "reasoning_content": "ator.ts",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 45,
+          "atMs": 6445,
+          "data": {
+            "reasoning_content": ":251, but that's `class AgentThreadOr",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 46,
+          "atMs": 6565,
+          "data": {
+            "reasoning_content": "chestrator`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 47,
+          "atMs": 6565,
+          "data": {
+            "reasoning_content": " — the pattern `class AgentThread` matched the prefix",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 48,
+          "atMs": 6565,
+          "data": {
+            "reasoning_content": ".",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 49,
+          "atMs": 6658,
+          "data": {
+            "reasoning_content": " The user asked for `class AgentThread`, so the exact class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 50,
+          "atMs": 6658,
+          "data": {
+            "reasoning_content": " is",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 51,
+          "atMs": 6658,
+          "data": {
+            "reasoning_content": " in AgentThread.ts. I should mention the second match briefly since it's a prefix match.)\n\nAnswer with three lines, one",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 52,
+          "atMs": 6727,
+          "data": {
+            "reasoning_content": " per class, naming",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 53,
+          "atMs": 6727,
+          "data": {
+            "reasoning_content": " the file. Keep it short. Cite with path:line@sha7",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 54,
+          "atMs": 6727,
+          "data": {
+            "reasoning_content": ". The",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 55,
+          "atMs": 6926,
+          "data": {
+            "reasoning_content": " sha is 235518c.",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 56,
+          "atMs": 6927,
+          "data": {
+            "content": "Done",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 57,
+          "atMs": 6927,
+          "data": {
+            "content": " — three `search_text` calls, each",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 58,
+          "atMs": 6927,
+          "data": {
+            "content": " waiting for the",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 59,
+          "atMs": 6927,
+          "data": {
+            "content": " previous result. All hits from",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 60,
+          "atMs": 6927,
+          "data": {
+            "content": " the Source",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 61,
+          "atMs": 7066,
+          "data": {
+            "content": " Snapshot at sha `",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 62,
+          "atMs": 7066,
+          "data": {
+            "content": "235518c`:\n\n- `class TurnHandle` — `packages/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 63,
+          "atMs": 7066,
+          "data": {
+            "content": "trueforge-core/src",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 64,
+          "atMs": 7066,
+          "data": {
+            "content": "/agent-session/TurnHandle.ts:107@235518c",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 65,
+          "atMs": 7066,
+          "data": {
+            "content": "` (`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 66,
+          "atMs": 7340,
+          "data": {
+            "content": "source`)\n- `class SessionHandle` — `packages/trueforge-core/src",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 67,
+          "atMs": 7341,
+          "data": {
+            "content": "/agent-session/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 68,
+          "atMs": 7341,
+          "data": {
+            "content": "SessionHandle.ts:127@235518c` (`source`)\n- `",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 69,
+          "atMs": 7341,
+          "data": {
+            "content": "class AgentThread`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 70,
+          "atMs": 7401,
+          "data": {
+            "content": " — `packages/trueforge-core/src/core/runtime/AgentThread.ts:512",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 71,
+          "atMs": 7401,
+          "data": {
+            "content": "@235518",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 72,
+          "atMs": 7402,
+          "data": {
+            "content": "c` (`source",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 73,
+          "atMs": 7402,
+          "data": {
+            "content": "`)\n\nOne note on the third: the pattern also",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 74,
+          "atMs": 7444,
+          "data": {
+            "content": " prefix",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 75,
+          "atMs": 7445,
+          "data": {
+            "content": "-matched `class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 76,
+          "atMs": 7445,
+          "data": {
+            "content": " AgentThreadOrchestrator` in `packages",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 77,
+          "atMs": 7445,
+          "data": {
+            "content": "/trueforge-core",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 78,
+          "atMs": 7495,
+          "data": {
+            "content": "/src/core/runtime/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 79,
+          "atMs": 7495,
+          "data": {
+            "content": "AgentThreadOrchestrator.ts:",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 80,
+          "atMs": 7495,
+          "data": {
+            "content": "251@235",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 81,
+          "atMs": 7496,
+          "data": {
+            "content": "518c` (`source`) — different class, listed only",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 82,
+          "atMs": 7536,
+          "data": {
+            "content": " so",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 83,
+          "atMs": 7536,
+          "data": {
+            "content": " the file assignment above stays unambiguous.",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 84,
+          "atMs": 7803,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 5899,
+              "output_tokens": 386,
+              "cache_read_tokens": 5632,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 158
+              }
+            }
+          }
+        },
+        {
+          "seq": 85,
+          "atMs": 7805,
+          "data": {
+            "type": "turn.done",
+            "id": "01m917fj7dsw1wn2dkhxk0bz2q",
+            "created_at": "2026-12-04T19:11:16.205Z",
+            "state": {
+              "status": "done",
+              "output": {
+                "reasoning_content": "Three calls made, one after another as requested. Results:\n\n1. `class TurnHandle` — packages/trueforge-core/src/agent-session/TurnHandle.ts:107\n2. `class SessionHandle` — packages/trueforge-core/src/agent-session/SessionHandle.ts:127\n3. `class AgentThread` — packages/trueforge-core/src/core/runtime/AgentThread.ts:512 (note: also matched AgentThreadOrchestrator.ts:251, but that's `class AgentThreadOrchestrator` — the pattern `class AgentThread` matched the prefix. The user asked for `class AgentThread`, so the exact class is in AgentThread.ts. I should mention the second match briefly since it's a prefix match.)\n\nAnswer with three lines, one per class, naming the file. Keep it short. Cite with path:line@sha7. The sha is 235518c.",
+                "content": "Done — three `search_text` calls, each waiting for the previous result. All hits from the Source Snapshot at sha `235518c`:\n\n- `class TurnHandle` — `packages/trueforge-core/src/agent-session/TurnHandle.ts:107@235518c` (`source`)\n- `class SessionHandle` — `packages/trueforge-core/src/agent-session/SessionHandle.ts:127@235518c` (`source`)\n- `class AgentThread` — `packages/trueforge-core/src/core/runtime/AgentThread.ts:512@235518c` (`source`)\n\nOne note on the third: the pattern also prefix-matched `class AgentThreadOrchestrator` in `packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts:251@235518c` (`source`) — different class, listed only so the file assignment above stays unambiguous.",
+                "type": "model.message",
+                "id": "01m917ffdvxaqtk5242ytbfaa9",
+                "created_at": "2026-12-04T19:11:16.204Z",
+                "thread_id": "main",
+                "finish_reason": "stop",
+                "usage": {
+                  "input_tokens": 5899,
+                  "output_tokens": 386,
+                  "cache_read_tokens": 5632,
+                  "input_tokens_breakdown": {
+                    "harness": 3483,
+                    "skills": 0,
+                    "instructions": 1597,
+                    "tool_definitions": 661,
+                    "messages": 158
+                  }
+                },
+                "model": {
+                  "name": "openrouter/glm-5-3-flash",
+                  "params": {
+                    "max_tokens": 16384,
+                    "parallel_tool_calls": true
+                  }
+                }
+              },
+              "required_actions": [],
+              "completed_at": "2026-12-04T19:11:16.205Z",
+              "metrics": {
+                "total_input_tokens": 22948,
+                "total_output_tokens": 437,
+                "total_tokens": 23385,
+                "total_cache_read_tokens": 11008,
+                "total_reasoning_tokens": 201
+              }
+            },
+            "thread_id": null
+          }
+        }
+      ],
+      "end": "closed"
+    },
+    "r2": {
+      "status": 200,
+      "events": [
+        {
+          "seq": 1,
+          "atMs": 2,
+          "data": {
+            "type": "turn.created",
+            "id": "01m917fagkdbry5vnjdh2tchet",
+            "turn_id": "01m917faghyc16zrjt6xc6axg3",
+            "previous_turn_id": null,
+            "input": [
+              {
+                "type": "user.message",
+                "content": "Make exactly three search_text calls, one after another, waiting for each result before the next: `class TurnHandle`, `class SessionHandle`, `class AgentThread`. Then answer with three lines, one per class, naming the file it's declared in."
+              }
+            ],
+            "state": {
+              "status": "running"
+            },
+            "created_at": "2026-12-04T19:11:08.306Z",
+            "thread_id": null
+          }
+        },
+        {
+          "seq": 2,
+          "atMs": 2,
+          "data": {
+            "type": "mcp.initialize",
+            "id": "01m917fakdyc87skq5j2g0zc20",
+            "created_at": "2026-12-04T19:11:08.397Z",
+            "thread_id": "main",
+            "mcp_servers": [
+              {
+                "name": "sessions",
+                "id": "sessions",
+                "session_id": "1efc1396-b757-42d5-a0e7-89ae07bcb93b",
+                "transport_type": "streamable-http"
+              },
+              {
+                "name": "source",
+                "id": "source",
+                "session_id": "1908f017-6a3a-408c-8092-5f151d20d918",
+                "transport_type": "streamable-http"
+              }
+            ]
+          }
+        },
+        {
+          "seq": 3,
+          "atMs": 2,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:08.397Z",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 4,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "chatcmpl-tool-800320c8031683cf",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:09.792Z"
+          }
+        },
+        {
+          "seq": 5,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class TurnHandle"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 6,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "\"}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 7,
+          "atMs": 2,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5591,
+              "output_tokens": 14,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            }
+          }
+        },
+        {
+          "seq": 8,
+          "atMs": 2,
+          "data": {
+            "tool_call_id": "chatcmpl-tool-800320c8031683cf",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/agent-session/TurnHandle.ts\",\"line\":107,\"sha\":\"235518c\"},\"text\":\"export class TurnHandle<TTurnCustom extends object = Record<string, never>> {\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917fc7ah6674wdnp6qwjvnk",
+            "created_at": "2026-12-04T19:11:10.058Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 9,
+          "atMs": 2,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:10.059Z",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 10,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "First",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:11.041Z"
+          }
+        },
+        {
+          "seq": 11,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " call",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 12,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " done. Now the second call",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 13,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ".",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 14,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "call_afe95f63cfcc4b698705a940",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 15,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": ""
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 16,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class SessionHandle"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 17,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "\""
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 18,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 19,
+          "atMs": 2,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5684,
+              "output_tokens": 23,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            }
+          }
+        },
+        {
+          "seq": 20,
+          "atMs": 2,
+          "data": {
+            "tool_call_id": "call_afe95f63cfcc4b698705a940",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/agent-session/SessionHandle.ts\",\"line\":127,\"sha\":\"235518c\"},\"text\":\"export class SessionHandle<\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917fehyw8mpanc9fn6c5hkv",
+            "created_at": "2026-12-04T19:11:12.446Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 21,
+          "atMs": 2,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:12.448Z",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 22,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "chatcmpl-tool-9fa44567598319fd",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.242Z"
+          }
+        },
+        {
+          "seq": 23,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 24,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": " AgentThread\"}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 25,
+          "atMs": 2,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5774,
+              "output_tokens": 14,
+              "cache_read_tokens": 5376,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 33
+              }
+            }
+          }
+        },
+        {
+          "seq": 26,
+          "atMs": 2,
+          "data": {
+            "tool_call_id": "chatcmpl-tool-9fa44567598319fd",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/core/runtime/AgentThread.ts\",\"line\":512,\"sha\":\"235518c\"},\"text\":\"export class AgentThread {\"},{\"citation\":{\"path\":\"packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts\",\"line\":251,\"sha\":\"235518c\"},\"text\":\"export class AgentThreadOrchestrator {\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917ffdqbxxj9a3a89aamgwr",
+            "created_at": "2026-12-04T19:11:13.334Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 27,
+          "atMs": 2,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.339Z",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 28,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "Three",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.917Z"
+          }
+        },
+        {
+          "seq": 29,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " calls made, one after another as requested",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 30,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ". Results:\n\n1",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 31,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ". `class Turn",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 32,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "Handle` —",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 33,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " packages/trueforge",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 34,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "-core/src/agent",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 35,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "-session/TurnHandle",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 36,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ".ts:107",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 37,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "\n2. `class SessionHandle` —",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 38,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " packages/trueforge",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 39,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "-core/src/agent-session/SessionHandle.ts:127",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 40,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "\n3. `class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 41,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " AgentThread` — packages/trueforge-core/src/core/runtime",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 42,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "/AgentThread.ts",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 43,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ":512 (note: also matched AgentThreadOrchestr",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 44,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "ator.ts",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 45,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ":251, but that's `class AgentThreadOr",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 46,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "chestrator`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 47,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " — the pattern `class AgentThread` matched the prefix",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 48,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ".",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 49,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " The user asked for `class AgentThread`, so the exact class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 50,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " is",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 51,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " in AgentThread.ts. I should mention the second match briefly since it's a prefix match.)\n\nAnswer with three lines, one",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 52,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " per class, naming",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 53,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " the file. Keep it short. Cite with path:line@sha7",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 54,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ". The",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 55,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " sha is 235518c.",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 56,
+          "atMs": 2,
+          "data": {
+            "content": "Done",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 57,
+          "atMs": 2,
+          "data": {
+            "content": " — three `search_text` calls, each",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 58,
+          "atMs": 2,
+          "data": {
+            "content": " waiting for the",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 59,
+          "atMs": 2,
+          "data": {
+            "content": " previous result. All hits from",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 60,
+          "atMs": 2,
+          "data": {
+            "content": " the Source",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 61,
+          "atMs": 2,
+          "data": {
+            "content": " Snapshot at sha `",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 62,
+          "atMs": 2,
+          "data": {
+            "content": "235518c`:\n\n- `class TurnHandle` — `packages/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 63,
+          "atMs": 2,
+          "data": {
+            "content": "trueforge-core/src",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 64,
+          "atMs": 2,
+          "data": {
+            "content": "/agent-session/TurnHandle.ts:107@235518c",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 65,
+          "atMs": 2,
+          "data": {
+            "content": "` (`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 66,
+          "atMs": 2,
+          "data": {
+            "content": "source`)\n- `class SessionHandle` — `packages/trueforge-core/src",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 67,
+          "atMs": 2,
+          "data": {
+            "content": "/agent-session/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 68,
+          "atMs": 2,
+          "data": {
+            "content": "SessionHandle.ts:127@235518c` (`source`)\n- `",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 69,
+          "atMs": 2,
+          "data": {
+            "content": "class AgentThread`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 70,
+          "atMs": 2,
+          "data": {
+            "content": " — `packages/trueforge-core/src/core/runtime/AgentThread.ts:512",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 71,
+          "atMs": 2,
+          "data": {
+            "content": "@235518",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 72,
+          "atMs": 2,
+          "data": {
+            "content": "c` (`source",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 73,
+          "atMs": 2,
+          "data": {
+            "content": "`)\n\nOne note on the third: the pattern also",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 74,
+          "atMs": 2,
+          "data": {
+            "content": " prefix",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 75,
+          "atMs": 2,
+          "data": {
+            "content": "-matched `class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 76,
+          "atMs": 2,
+          "data": {
+            "content": " AgentThreadOrchestrator` in `packages",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 77,
+          "atMs": 2,
+          "data": {
+            "content": "/trueforge-core",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 78,
+          "atMs": 2,
+          "data": {
+            "content": "/src/core/runtime/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 79,
+          "atMs": 2,
+          "data": {
+            "content": "AgentThreadOrchestrator.ts:",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 80,
+          "atMs": 2,
+          "data": {
+            "content": "251@235",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 81,
+          "atMs": 2,
+          "data": {
+            "content": "518c` (`source`) — different class, listed only",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 82,
+          "atMs": 2,
+          "data": {
+            "content": " so",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 83,
+          "atMs": 2,
+          "data": {
+            "content": " the file assignment above stays unambiguous.",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 84,
+          "atMs": 2,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 5899,
+              "output_tokens": 386,
+              "cache_read_tokens": 5632,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 158
+              }
+            }
+          }
+        },
+        {
+          "seq": 85,
+          "atMs": 2,
+          "data": {
+            "type": "turn.done",
+            "id": "01m917fj7dsw1wn2dkhxk0bz2q",
+            "created_at": "2026-12-04T19:11:16.205Z",
+            "state": {
+              "status": "done",
+              "output": {
+                "reasoning_content": "Three calls made, one after another as requested. Results:\n\n1. `class TurnHandle` — packages/trueforge-core/src/agent-session/TurnHandle.ts:107\n2. `class SessionHandle` — packages/trueforge-core/src/agent-session/SessionHandle.ts:127\n3. `class AgentThread` — packages/trueforge-core/src/core/runtime/AgentThread.ts:512 (note: also matched AgentThreadOrchestrator.ts:251, but that's `class AgentThreadOrchestrator` — the pattern `class AgentThread` matched the prefix. The user asked for `class AgentThread`, so the exact class is in AgentThread.ts. I should mention the second match briefly since it's a prefix match.)\n\nAnswer with three lines, one per class, naming the file. Keep it short. Cite with path:line@sha7. The sha is 235518c.",
+                "content": "Done — three `search_text` calls, each waiting for the previous result. All hits from the Source Snapshot at sha `235518c`:\n\n- `class TurnHandle` — `packages/trueforge-core/src/agent-session/TurnHandle.ts:107@235518c` (`source`)\n- `class SessionHandle` — `packages/trueforge-core/src/agent-session/SessionHandle.ts:127@235518c` (`source`)\n- `class AgentThread` — `packages/trueforge-core/src/core/runtime/AgentThread.ts:512@235518c` (`source`)\n\nOne note on the third: the pattern also prefix-matched `class AgentThreadOrchestrator` in `packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts:251@235518c` (`source`) — different class, listed only so the file assignment above stays unambiguous.",
+                "type": "model.message",
+                "id": "01m917ffdvxaqtk5242ytbfaa9",
+                "created_at": "2026-12-04T19:11:16.204Z",
+                "thread_id": "main",
+                "finish_reason": "stop",
+                "usage": {
+                  "input_tokens": 5899,
+                  "output_tokens": 386,
+                  "cache_read_tokens": 5632,
+                  "input_tokens_breakdown": {
+                    "harness": 3483,
+                    "skills": 0,
+                    "instructions": 1597,
+                    "tool_definitions": 661,
+                    "messages": 158
+                  }
+                },
+                "model": {
+                  "name": "openrouter/glm-5-3-flash",
+                  "params": {
+                    "max_tokens": 16384,
+                    "parallel_tool_calls": true
+                  }
+                }
+              },
+              "required_actions": [],
+              "completed_at": "2026-12-04T19:11:16.205Z",
+              "metrics": {
+                "total_input_tokens": 22948,
+                "total_output_tokens": 437,
+                "total_tokens": 23385,
+                "total_cache_read_tokens": 11008,
+                "total_reasoning_tokens": 201
+              }
+            },
+            "thread_id": null
+          }
+        }
+      ],
+      "end": "closed"
+    },
+    "r3": {
+      "status": 200,
+      "events": [
+        {
+          "seq": 4,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "chatcmpl-tool-800320c8031683cf",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:09.792Z"
+          }
+        },
+        {
+          "seq": 5,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class TurnHandle"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 6,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "\"}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 7,
+          "atMs": 2,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fakdyc87skq5j2g0zc21",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5591,
+              "output_tokens": 14,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            }
+          }
+        },
+        {
+          "seq": 8,
+          "atMs": 2,
+          "data": {
+            "tool_call_id": "chatcmpl-tool-800320c8031683cf",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/agent-session/TurnHandle.ts\",\"line\":107,\"sha\":\"235518c\"},\"text\":\"export class TurnHandle<TTurnCustom extends object = Record<string, never>> {\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917fc7ah6674wdnp6qwjvnk",
+            "created_at": "2026-12-04T19:11:10.058Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 9,
+          "atMs": 2,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:10.059Z",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 10,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "First",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:11.041Z"
+          }
+        },
+        {
+          "seq": 11,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " call",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 12,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " done. Now the second call",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 13,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ".",
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 14,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "call_afe95f63cfcc4b698705a940",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 15,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": ""
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 16,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class SessionHandle"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 17,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "\""
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 18,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 19,
+          "atMs": 2,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fc7bhtqcf9yey73hb7w4",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5684,
+              "output_tokens": 23,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 0
+              }
+            }
+          }
+        },
+        {
+          "seq": 20,
+          "atMs": 2,
+          "data": {
+            "tool_call_id": "call_afe95f63cfcc4b698705a940",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/agent-session/SessionHandle.ts\",\"line\":127,\"sha\":\"235518c\"},\"text\":\"export class SessionHandle<\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917fehyw8mpanc9fn6c5hkv",
+            "created_at": "2026-12-04T19:11:12.446Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 21,
+          "atMs": 2,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:12.448Z",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 22,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "chatcmpl-tool-9fa44567598319fd",
+                "type": "function",
+                "function": {
+                  "name": "search_text",
+                  "arguments": ""
+                },
+                "tool_info": {
+                  "type": "mcp",
+                  "name": "search_text",
+                  "server_id": "source",
+                  "server_name": "source"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.242Z"
+          }
+        },
+        {
+          "seq": 23,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": "{\"pattern\": \"class"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 24,
+          "atMs": 2,
+          "data": {
+            "tool_calls": [
+              {
+                "index": 0,
+                "function": {
+                  "arguments": " AgentThread\"}"
+                }
+              }
+            ],
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 25,
+          "atMs": 2,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917fej0ss4rpdpc4xvyy36k",
+            "thread_id": "main",
+            "finish_reason": "tool_calls",
+            "usage": {
+              "input_tokens": 5774,
+              "output_tokens": 14,
+              "cache_read_tokens": 5376,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 33
+              }
+            }
+          }
+        },
+        {
+          "seq": 26,
+          "atMs": 2,
+          "data": {
+            "tool_call_id": "chatcmpl-tool-9fa44567598319fd",
+            "content": "{\"provenance\":\"source\",\"limit_reached\":false,\"matches\":[{\"citation\":{\"path\":\"packages/trueforge-core/src/core/runtime/AgentThread.ts\",\"line\":512,\"sha\":\"235518c\"},\"text\":\"export class AgentThread {\"},{\"citation\":{\"path\":\"packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts\",\"line\":251,\"sha\":\"235518c\"},\"text\":\"export class AgentThreadOrchestrator {\"}],\"truncated\":false,\"omitted\":0}",
+            "type": "tool.response",
+            "id": "01m917ffdqbxxj9a3a89aamgwr",
+            "created_at": "2026-12-04T19:11:13.334Z",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 27,
+          "atMs": 2,
+          "data": {
+            "type": "model.message",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.339Z",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          }
+        },
+        {
+          "seq": 28,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "Three",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main",
+            "created_at": "2026-12-04T19:11:13.917Z"
+          }
+        },
+        {
+          "seq": 29,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " calls made, one after another as requested",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 30,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ". Results:\n\n1",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 31,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ". `class Turn",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 32,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "Handle` —",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 33,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " packages/trueforge",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 34,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "-core/src/agent",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 35,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "-session/TurnHandle",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 36,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ".ts:107",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 37,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "\n2. `class SessionHandle` —",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 38,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " packages/trueforge",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 39,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "-core/src/agent-session/SessionHandle.ts:127",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 40,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "\n3. `class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 41,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " AgentThread` — packages/trueforge-core/src/core/runtime",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 42,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "/AgentThread.ts",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 43,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ":512 (note: also matched AgentThreadOrchestr",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 44,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "ator.ts",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 45,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ":251, but that's `class AgentThreadOr",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 46,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": "chestrator`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 47,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " — the pattern `class AgentThread` matched the prefix",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 48,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ".",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 49,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " The user asked for `class AgentThread`, so the exact class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 50,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " is",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 51,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " in AgentThread.ts. I should mention the second match briefly since it's a prefix match.)\n\nAnswer with three lines, one",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 52,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " per class, naming",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 53,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " the file. Keep it short. Cite with path:line@sha7",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 54,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": ". The",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 55,
+          "atMs": 2,
+          "data": {
+            "reasoning_content": " sha is 235518c.",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 56,
+          "atMs": 2,
+          "data": {
+            "content": "Done",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 57,
+          "atMs": 2,
+          "data": {
+            "content": " — three `search_text` calls, each",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 58,
+          "atMs": 2,
+          "data": {
+            "content": " waiting for the",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 59,
+          "atMs": 2,
+          "data": {
+            "content": " previous result. All hits from",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 60,
+          "atMs": 2,
+          "data": {
+            "content": " the Source",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 61,
+          "atMs": 2,
+          "data": {
+            "content": " Snapshot at sha `",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 62,
+          "atMs": 2,
+          "data": {
+            "content": "235518c`:\n\n- `class TurnHandle` — `packages/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 63,
+          "atMs": 2,
+          "data": {
+            "content": "trueforge-core/src",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 64,
+          "atMs": 2,
+          "data": {
+            "content": "/agent-session/TurnHandle.ts:107@235518c",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 65,
+          "atMs": 2,
+          "data": {
+            "content": "` (`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 66,
+          "atMs": 2,
+          "data": {
+            "content": "source`)\n- `class SessionHandle` — `packages/trueforge-core/src",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 67,
+          "atMs": 2,
+          "data": {
+            "content": "/agent-session/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 68,
+          "atMs": 2,
+          "data": {
+            "content": "SessionHandle.ts:127@235518c` (`source`)\n- `",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 69,
+          "atMs": 2,
+          "data": {
+            "content": "class AgentThread`",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 70,
+          "atMs": 2,
+          "data": {
+            "content": " — `packages/trueforge-core/src/core/runtime/AgentThread.ts:512",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 71,
+          "atMs": 2,
+          "data": {
+            "content": "@235518",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 72,
+          "atMs": 2,
+          "data": {
+            "content": "c` (`source",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 73,
+          "atMs": 2,
+          "data": {
+            "content": "`)\n\nOne note on the third: the pattern also",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 74,
+          "atMs": 2,
+          "data": {
+            "content": " prefix",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 75,
+          "atMs": 2,
+          "data": {
+            "content": "-matched `class",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 76,
+          "atMs": 2,
+          "data": {
+            "content": " AgentThreadOrchestrator` in `packages",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 77,
+          "atMs": 2,
+          "data": {
+            "content": "/trueforge-core",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 78,
+          "atMs": 2,
+          "data": {
+            "content": "/src/core/runtime/",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 79,
+          "atMs": 2,
+          "data": {
+            "content": "AgentThreadOrchestrator.ts:",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 80,
+          "atMs": 2,
+          "data": {
+            "content": "251@235",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 81,
+          "atMs": 2,
+          "data": {
+            "content": "518c` (`source`) — different class, listed only",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 82,
+          "atMs": 2,
+          "data": {
+            "content": " so",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 83,
+          "atMs": 2,
+          "data": {
+            "content": " the file assignment above stays unambiguous.",
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main"
+          }
+        },
+        {
+          "seq": 84,
+          "atMs": 2,
+          "data": {
+            "type": "model.message.delta",
+            "id": "01m917ffdvxaqtk5242ytbfaa9",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 5899,
+              "output_tokens": 386,
+              "cache_read_tokens": 5632,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 158
+              }
+            }
+          }
+        },
+        {
+          "seq": 85,
+          "atMs": 2,
+          "data": {
+            "type": "turn.done",
+            "id": "01m917fj7dsw1wn2dkhxk0bz2q",
+            "created_at": "2026-12-04T19:11:16.205Z",
+            "state": {
+              "status": "done",
+              "output": {
+                "reasoning_content": "Three calls made, one after another as requested. Results:\n\n1. `class TurnHandle` — packages/trueforge-core/src/agent-session/TurnHandle.ts:107\n2. `class SessionHandle` — packages/trueforge-core/src/agent-session/SessionHandle.ts:127\n3. `class AgentThread` — packages/trueforge-core/src/core/runtime/AgentThread.ts:512 (note: also matched AgentThreadOrchestrator.ts:251, but that's `class AgentThreadOrchestrator` — the pattern `class AgentThread` matched the prefix. The user asked for `class AgentThread`, so the exact class is in AgentThread.ts. I should mention the second match briefly since it's a prefix match.)\n\nAnswer with three lines, one per class, naming the file. Keep it short. Cite with path:line@sha7. The sha is 235518c.",
+                "content": "Done — three `search_text` calls, each waiting for the previous result. All hits from the Source Snapshot at sha `235518c`:\n\n- `class TurnHandle` — `packages/trueforge-core/src/agent-session/TurnHandle.ts:107@235518c` (`source`)\n- `class SessionHandle` — `packages/trueforge-core/src/agent-session/SessionHandle.ts:127@235518c` (`source`)\n- `class AgentThread` — `packages/trueforge-core/src/core/runtime/AgentThread.ts:512@235518c` (`source`)\n\nOne note on the third: the pattern also prefix-matched `class AgentThreadOrchestrator` in `packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts:251@235518c` (`source`) — different class, listed only so the file assignment above stays unambiguous.",
+                "type": "model.message",
+                "id": "01m917ffdvxaqtk5242ytbfaa9",
+                "created_at": "2026-12-04T19:11:16.204Z",
+                "thread_id": "main",
+                "finish_reason": "stop",
+                "usage": {
+                  "input_tokens": 5899,
+                  "output_tokens": 386,
+                  "cache_read_tokens": 5632,
+                  "input_tokens_breakdown": {
+                    "harness": 3483,
+                    "skills": 0,
+                    "instructions": 1597,
+                    "tool_definitions": 661,
+                    "messages": 158
+                  }
+                },
+                "model": {
+                  "name": "openrouter/glm-5-3-flash",
+                  "params": {
+                    "max_tokens": 16384,
+                    "parallel_tool_calls": true
+                  }
+                }
+              },
+              "required_actions": [],
+              "completed_at": "2026-12-04T19:11:16.205Z",
+              "metrics": {
+                "total_input_tokens": 22948,
+                "total_output_tokens": 437,
+                "total_tokens": 23385,
+                "total_cache_read_tokens": 11008,
+                "total_reasoning_tokens": 201
+              }
+            },
+            "thread_id": null
+          }
+        }
+      ],
+      "end": "closed"
+    },
+    "r4": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"Invalid Last-Event-Id header\"}}",
+      "events": [],
+      "end": "closed"
+    },
+    "r5": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"Turn not found: turn_missing_sse_drop_resume\"}}",
+      "events": [],
+      "end": "closed"
+    },
+    "r6": {
+      "status": 200,
+      "events": [],
+      "end": "timeout"
+    },
+    "r7": {
+      "status": 412,
+      "body": "{\"error\":{\"message\":\"Cannot read from stream, stream does not exist anymore: tfg:agent:turn:default:01m917fagf0ybff1xytgbt5q2r:01m917faghyc16zrjt6xc6axg3:stream\"}}",
+      "events": [],
+      "end": "closed",
+      "msAfterDone": 245011
+    },
+    "final": {
+      "status": "done",
+      "output": {
+        "reasoning_content": "Three calls made, one after another as requested. Results:\n\n1. `class TurnHandle` — packages/trueforge-core/src/agent-session/TurnHandle.ts:107\n2. `class SessionHandle` — packages/trueforge-core/src/agent-session/SessionHandle.ts:127\n3. `class AgentThread` — packages/trueforge-core/src/core/runtime/AgentThread.ts:512 (note: also matched AgentThreadOrchestrator.ts:251, but that's `class AgentThreadOrchestrator` — the pattern `class AgentThread` matched the prefix. The user asked for `class AgentThread`, so the exact class is in AgentThread.ts. I should mention the second match briefly since it's a prefix match.)\n\nAnswer with three lines, one per class, naming the file. Keep it short. Cite with path:line@sha7. The sha is 235518c.",
+        "content": "Done — three `search_text` calls, each waiting for the previous result. All hits from the Source Snapshot at sha `235518c`:\n\n- `class TurnHandle` — `packages/trueforge-core/src/agent-session/TurnHandle.ts:107@235518c` (`source`)\n- `class SessionHandle` — `packages/trueforge-core/src/agent-session/SessionHandle.ts:127@235518c` (`source`)\n- `class AgentThread` — `packages/trueforge-core/src/core/runtime/AgentThread.ts:512@235518c` (`source`)\n\nOne note on the third: the pattern also prefix-matched `class AgentThreadOrchestrator` in `packages/trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts:251@235518c` (`source`) — different class, listed only so the file assignment above stays unambiguous.",
+        "type": "model.message",
+        "id": "01m917ffdvxaqtk5242ytbfaa9",
+        "created_at": "2026-12-04T19:11:16.204Z",
+        "thread_id": "main",
+        "finish_reason": "stop",
+        "usage": {
+          "input_tokens": 5899,
+          "output_tokens": 386,
+          "cache_read_tokens": 5632,
+          "input_tokens_breakdown": {
+            "harness": 3483,
+            "skills": 0,
+            "instructions": 1597,
+            "tool_definitions": 661,
+            "messages": 158
+          }
+        },
+        "model": {
+          "name": "openrouter/glm-5-3-flash",
+          "params": {
+            "max_tokens": 16384,
+            "parallel_tool_calls": true
+          }
+        }
+      },
+      "required_actions": [],
+      "completed_at": "2026-12-04T19:11:16.205Z",
+      "metrics": {
+        "total_input_tokens": 22948,
+        "total_output_tokens": 437,
+        "total_tokens": 23385,
+        "total_cache_read_tokens": 11008,
+        "total_reasoning_tokens": 201
+      }
+    },
+    "persistedTypes": [
+      "turn.created",
+      "mcp.initialize",
+      "model.message",
+      "tool.response",
+      "model.message",
+      "tool.response",
+      "model.message",
+      "tool.response",
+      "model.message",
+      "turn.done"
+    ]
+  }
+}
