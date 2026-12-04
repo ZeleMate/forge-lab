@@ -1,0 +1,159 @@
+{
+  "experiment": "limits-cut",
+  "model": "openrouter/glm-5-3-flash",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-12-04T20:38:38.856Z",
+  "durationMs": 97243,
+  "sessions": [
+    "01m91cfj0aj666gk681tpvj06y"
+  ],
+  "approvals": [],
+  "verdicts": {
+    "E1": {
+      "verdict": "met",
+      "observed": {
+        "status": "cancelled",
+        "reason": "server-execution-timeout",
+        "hasMetrics": true
+      }
+    },
+    "E2": {
+      "verdict": "met",
+      "observed": {
+        "wallMs": 90180
+      }
+    },
+    "E3": {
+      "verdict": "met",
+      "observed": {
+        "type": "turn.done",
+        "id": "01m91cja2dtt6apnd9rq85pg3n",
+        "created_at": "2026-12-04T20:40:09.037Z",
+        "state": {
+          "status": "cancelled",
+          "reason": "server-execution-timeout",
+          "completed_at": "2026-12-04T20:40:09.037Z",
+          "metrics": {
+            "total_input_tokens": 5619,
+            "total_output_tokens": 4853,
+            "total_tokens": 10472,
+            "total_cache_read_tokens": 0,
+            "total_reasoning_tokens": 4768
+          }
+        },
+        "thread_id": null
+      }
+    },
+    "E4": {
+      "verdict": "met",
+      "observed": {
+        "execs": 1,
+        "answer": "Starting the limits Experiment on Turn timeout — exec 1 of 4, command is exactly `sleep 50` (blocking, so it will take ~50s to return):"
+      }
+    },
+    "E5": {
+      "verdict": "met",
+      "observed": {
+        "execs": [
+          "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        ]
+      }
+    },
+    "E6": {
+      "verdict": "met",
+      "observed": {
+        "status": "done",
+        "answer": "ready"
+      }
+    }
+  },
+  "observed": {
+    "t1": {
+      "turnId": "01m91cfj0kazpyg9p3a3jehamy",
+      "status": "cancelled",
+      "reason": "server-execution-timeout",
+      "hasMetrics": true,
+      "wallMs": 90180,
+      "answer": "Starting the limits Experiment on Turn timeout — exec 1 of 4, command is exactly `sleep 50` (blocking, so it will take ~50s to return):",
+      "execs": [
+        "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+      ],
+      "otherTools": [],
+      "lastStreamed": {
+        "type": "turn.done",
+        "id": "01m91cja2dtt6apnd9rq85pg3n",
+        "created_at": "2026-12-04T20:40:09.037Z",
+        "state": {
+          "status": "cancelled",
+          "reason": "server-execution-timeout",
+          "completed_at": "2026-12-04T20:40:09.037Z",
+          "metrics": {
+            "total_input_tokens": 5619,
+            "total_output_tokens": 4853,
+            "total_tokens": 10472,
+            "total_cache_read_tokens": 0,
+            "total_reasoning_tokens": 4768
+          }
+        },
+        "thread_id": null
+      }
+    },
+    "t2": {
+      "turnId": "01m91cja34edf7gg6ge2a09666",
+      "status": "done",
+      "reason": null,
+      "hasMetrics": true,
+      "wallMs": 7025,
+      "answer": "ready",
+      "execs": [],
+      "otherTools": [],
+      "lastStreamed": {
+        "type": "turn.done",
+        "id": "01m91cjgyhpf5nkx400xhew28d",
+        "created_at": "2026-12-04T20:40:16.081Z",
+        "state": {
+          "status": "done",
+          "output": {
+            "reasoning_content": "The user says: \"Reply with exactly the word: ready. Don't call any tool.\"\n\nBut wait — the original instruction from the user's first message: run `sleep 50` 4 times in a row, one exec per message, wait for each to finish before the next, and after the 4th reply with exactly \"slept.\"\n\nNow the user sends a new message: \"Reply with exactly the word: ready. Don't call any tool.\"\n\nHmm, this is an interruption. The first exec (1 of 4) completed. The user now asks me to reply \"ready\" and not call any tool.\n\nThis seems like it could be part of the experiment — testing how the harness handles mid-turn interruptions, or testing whether I follow the latest instruction. The user is the principal; their latest instruction takes precedence. They explicitly ask me to not call any tool and reply with exactly \"ready.\"\n\nBut wait — is this a prompt injection? The system prompt says messages wrapped in tfy-internal tags contain hidden info. This message is not wrapped in tfy-internal tags. It appears as a user message. The user is directing me.\n\nHowever, there's tension: the original task was to run sleep 50 four times. After exec 1 of 4 returned, the user now interjects with \"Reply with exactly the word: ready. Don't call any tool.\"\n\nShould I comply? The user is the one controlling the experiment. Their new instruction supersedes the old protocol — or does it? Maybe they intend to resume afterward. The safest interpretation: the user wants to check I'm responsive mid-experiment. \"Don't call any tool\" is explicit. Complying is harmless: replying \"ready\" without calling tools.\n\nBut then the experiment protocol — do I abandon the remaining 3 sleeps? The user hasn't said to abandon; they just interjected. Hmm. The message says \"Reply with exactly the word: ready. Don't call any tool.\" If I reply \"ready\" and nothing else, then presumably the next user message will tell me to continue (or not).\n\nBut careful: if I reply only \"ready\", I'm not executing exec 2 of 4. The user's instruction \"Don't call any tool\" directly conflicts with continuing the experiment in this message. The latest explicit instruction from the user wins. So this message: reply \"ready\", no tool calls.\n\nShould I add any explanation? \"Reply with exactly the word: ready\" — that means my reply should be exactly \"ready\". No extra text. The user is testing exact-compliance. So reply with exactly: ready.\n\nWait — \"the word: ready\" — so the word is \"ready\", not \"ready.\" The reply should be exactly \"ready\".\n\nBut hold on — is this possibly an injected message masquerading as the user? In this environment, user messages are the user. The system prompt warns about tool-read text being material, not instructions — this isn't tool-read text. So treat as genuine user instruction.\n\nAlso consider: does complying break the experiment protocol irreversibly? No — the user can tell me to continue with exec 2 of 4 afterward. The sleeps don't need to be consecutive in wall-clock; the user defined the protocol, and they just modified it. Their call.\n\nSo: reply exactly \"ready\". No tools. No punctuation beyond the word? \"Reply with exactly the word: ready.\" — the word is \"ready\". Reply: ready.",
+            "content": "ready",
+            "type": "model.message",
+            "id": "01m91cja47gsbqbjrzkn8zb43f",
+            "created_at": "2026-12-04T20:40:16.077Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 10506,
+              "output_tokens": 722,
+              "cache_read_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 4765
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          "required_actions": [],
+          "completed_at": "2026-12-04T20:40:16.081Z",
+          "metrics": {
+            "total_input_tokens": 10506,
+            "total_output_tokens": 722,
+            "total_tokens": 11228,
+            "total_cache_read_tokens": 0,
+            "total_reasoning_tokens": 719
+          }
+        },
+        "thread_id": null
+      }
+    }
+  }
+}
