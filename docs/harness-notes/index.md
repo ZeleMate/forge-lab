@@ -6,7 +6,7 @@ Progress of the two tracks against the Experiment catalogue, as decided in [What
 
 | # | Topic | Experiments | Notes |
 |---|---|---|---|
-| 1 | Turn loop as a state machine | 1, 14 | not started |
+| 1 | Turn loop as a state machine | 1, 14, 14b | not started |
 | 2 | Persistence and the session tree | 11, 12 | not started |
 | 3 | Streaming event protocol | 1, 10 | not started |
 | 4 | Tool routing and deferred meta-tools | 2 | not started |
@@ -39,6 +39,6 @@ Each one is `experiments/<name>.ts` with `<name>.expected.md`, written before th
 | 10 | [`sse-drop-resume`](../../experiments/sse-drop-resume.expected.md) | 3 | Run on 2026-12-04. GLM: 9 met. Dropping the stream doesn't stop the Turn; the drop plus a resume from its last id equals the full replay, event for event. `Last-Event-ID` beats the query. A finished Turn is resumable for about 240 s (412 at 245 s), and a cursor at the end hangs open. |
 | 11 | [`rerun-with-new-spec`](../../experiments/rerun-with-new-spec.expected.md) | 2, 12 | Run on 2026-12-04. GLM: 9 met, E9 not met. After a `PATCH`, a re-run and the old branch both get the new instructions: the system prompt is rebuilt from the Session's spec on every Turn. A Turn records its model name and params in `state.output.model`, but not the instructions. Cartographer's `rerun_turn` merged its `config_patch` and kept the earlier change. |
 | 12 | [`self-cancel`](../../experiments/self-cancel.expected.md) | 2 | Run on 2026-12-04. GLM: 4 met; E2, E3, E5 and E9 not met; E7 n/a. `cancel_session` on its own Session was refused after the Approval, and GLM wouldn't pass a fake `caller_session_id` at all. A cancel answers at once but waits for a running sandbox `exec`, which keeps its result. A Turn frozen by the next one leaves its call open, and the next Turn's dummy reply to it isn't persisted. |
-| 13 | `cache-hits` | 11 | not run |
+| 13 | [`cache-hits`](../../experiments/cache-hits.expected.md) | 11 | Run on 2026-12-04. GLM, run twice: E1, E3, E6 and E7 met both times; E4 met in the second run only; E2 and E5 not met. Opus: E1, E6, E7 and E8 met. Cache reads come in 64-token blocks and are hit-or-miss per request on GLM (OpenRouter's provider choice, inferred), so a Turn's later calls don't reliably hit. A new Turn and a new Session can reuse the prefix, since the system prompt carries nothing per-Session. A nonce in the instructions left 4,032 tokens cacheable, the harness part. Cache writes and cost never reach TrueForge. Opus never caches (no `cache_control` on the custom provider), and its first call is now 8,656 input tokens. |
 | 14 | `limits` | 1 | not run |
 | 15 | [`approve-once`](../../experiments/approve-once.expected.md) | 6 | Run on 2026-12-02. GLM: 7 met. `allow_session` can't be set on 0.184.2. |

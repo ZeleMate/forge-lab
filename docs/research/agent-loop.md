@@ -49,7 +49,7 @@ Allowed transitions are asserted (`VALID_TRANSITIONS`). Because the state is a p
 
 Per iteration, in order:
 
-1. **Cancel check**, then **iteration check**. If `iterations >= iterationLimit`, the loop emits an error event ("You have reached iteration limit of N, please request again") and stops. The counter increments on LLM calls only.
+1. **Cancel check**, then **iteration check**. If `iterations >= iterationLimit`, the loop emits an error event ("You have reached iteration limit of N, please request again") and stops. The counter increments on LLM calls only. *(Observed by Experiment 14 `limits`, 2026-12-04: at a limit of 3 the Turn made 3 model calls, each with its tool result, then ended `error` with that message and with metrics, with no closing answer. The count is per Turn: the next Turn got 3 more calls. The Turn's metrics don't include `iterations`.)*
 2. **preLLM processors** (capabilities). Compaction runs here. They may emit `agent.context.overwrite`, which replaces the persisted context.
 3. **LLM call**, streamed through the Vercel AI SDK adapter (`core/llm/VercelAILLM.ts`). The loop first emits an empty `model.message` shell, then `model.message.delta` events, then the assembled `model.message`. *(Corrected by Experiment 1 `turn-anatomy`, 2026-11-28, on 0.184.2: the stream carries only the shell and the deltas. The assembled message goes into the context, and the events list rebuilds a `model.message` from it. See `experiments/turn-anatomy-results/`.)*
 4. **No tool calls** means the thread is done. `finish_reason: length` is treated as an error.
@@ -61,7 +61,7 @@ Other loop facts:
 - The system prompt is built as an XML tree (`core/InstructionBuilder.ts`): `<system-prompt>`, `<agent-identity>`, capability sections, and the user's `instructions` inside `<user-instructions>` as CDATA. The user's text is **appended after the harness text**, and only on the root thread.
 - Anthropic **prompt caching defaults on**: `cache_control: {type: "ephemeral"}` unless the request body overrides it (`VercelAILLM.ts` ~L391). This is the main reason the docs' cost claims are plausible.
 - Reasoning content is display-only. It is dropped from the stored context, and replay uses the provider `thinking_blocks` (`toContextAssistantMessage`).
-- Wall-clock limits: a turn is aborted after `SERVER_EXECUTION_TIMEOUT_SECONDS` (default **600 s**, `server/config.ts`). MCP requests time out at 2 min, MCP connects at 30 s.
+- Wall-clock limits: a turn is aborted after `SERVER_EXECUTION_TIMEOUT_SECONDS` (default **600 s**, `server/config.ts`). MCP requests time out at 2 min, MCP connects at 30 s. *(Corrected by Experiment 14 `limits`, 2026-12-04, on 0.184.2: the default is **3600 s** (`trueforge/src/config.ts:1125-1129@235518c`); only the doc comment above the setting still says 600. A GLM Turn of 13 sandbox `sleep 50` calls ran 672 s and ended `done`. A local-sandbox `exec` is capped at 60 s on its own and takes no timeout argument.)*
 - Iteration limit: see the doc discrepancy in section 11.
 
 ## 4. Tool routing
@@ -198,6 +198,7 @@ Quirks for client authors (the Paper Scout React app):
 | Approve-once | Roadmap | `allow_session` policy in the API | Verify empirically *(checked by Experiment 15, 2026-12-02: schema only, it can't be set on 0.184.2)* |
 | Subagent count | "run concurrently" | Batches of 5 | Keep fan-out at 5 or fewer |
 | Large-response thresholds | Described as configurable | Only `enabled` is in the spec | Fixed per agent |
+| Execution timeout default | "Default 600 (10 minutes)", in the setting's own doc comment (`trueforge/src/config.ts:780-784@235518c`) | `defaultValue: 3600` (`config.ts:1125-1129@235518c`) | **3600 s**, observed by Experiment 14 (2026-12-04) |
 
 ## 12. Knobs Paper Scout can set (`AgentSpec`)
 
@@ -242,7 +243,7 @@ Not settable from an agent spec: the subagent model override, the cap of 5 concu
 | Code execution | Sandbox as tool. Credentials stay in the harness through a bridge (NATS/UDS) | Agent-inside-sandbox, or exec tool? Where do secrets live? |
 | Streaming | SSE with per-turn sequence numbers, a persisted event log, a replay buffer, and runs continue after disconnect | Websocket/SSE? Resume semantics? |
 | Persistence | Persist-before-yield to SQLite/Postgres. Branching by `previous_turn_id` | Checkpointer granularity? |
-| Cancel/limits | AbortSignal, 600 s wall clock, iteration cap, "new turn cancels running" | Equivalent budgets? |
+| Cancel/limits | AbortSignal, 3600 s wall clock (600 s before Experiment 14), iteration cap, "new turn cancels running" | Equivalent budgets? |
 | Cost levers | Prompt caching default, deferred tools, offload, compaction (benchmark: ~30% cheaper than Claude Managed Agents on the same model, vendor-run, n=3, 14 tasks, `docs:benchmarking`) | What do you measure? |
 
 ## 14. Open questions

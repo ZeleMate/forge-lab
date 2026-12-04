@@ -1,0 +1,454 @@
+{
+  "experiment": "limits",
+  "model": "openrouter/glm-5-3-flash",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-12-04T20:26:18.343Z",
+  "durationMs": 680025,
+  "sessions": [
+    "01m91bryv74ks8gvcmr0h2awqj",
+    "01m91bs6h7vcnw4yea1xkhdk4h"
+  ],
+  "approvals": [],
+  "verdicts": {
+    "E1": {
+      "verdict": "met",
+      "observed": {
+        "modelCalls": [
+          {
+            "tools": [
+              "source_status"
+            ],
+            "finishReason": "tool_calls",
+            "content": ""
+          },
+          {
+            "tools": [
+              "source_status"
+            ],
+            "finishReason": "tool_calls",
+            "content": ""
+          },
+          {
+            "tools": [
+              "source_status"
+            ],
+            "finishReason": "tool_calls",
+            "content": ""
+          }
+        ],
+        "responses": [
+          {
+            "tool": "source_status",
+            "response": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packag"
+          },
+          {
+            "tool": "source_status",
+            "response": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packag"
+          },
+          {
+            "tool": "source_status",
+            "response": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packag"
+          }
+        ]
+      }
+    },
+    "E2": {
+      "verdict": "met",
+      "observed": {
+        "status": "error",
+        "message": "You have reached iteration limit of 3, please request again",
+        "hasMetrics": true,
+        "last": {
+          "type": "turn.done",
+          "id": "01m91bs3fxz0dbf09tdx17sjfb",
+          "created_at": "2026-12-04T20:26:23.101Z",
+          "state": {
+            "status": "error",
+            "message": "You have reached iteration limit of 3, please request again",
+            "completed_at": "2026-12-04T20:26:23.101Z",
+            "metrics": {
+              "total_input_tokens": 18103,
+              "total_output_tokens": 425,
+              "total_tokens": 18528,
+              "total_cache_read_tokens": 6016,
+              "total_reasoning_tokens": 407
+            }
+          },
+          "thread_id": null
+        }
+      }
+    },
+    "E3": {
+      "verdict": "met",
+      "observed": {
+        "modelCalls": 2,
+        "status": "done",
+        "message": null
+      }
+    },
+    "E4": {
+      "verdict": "met",
+      "observed": {
+        "status": "done",
+        "wallMs": 672106,
+        "answer": "slept"
+      }
+    },
+    "E5": {
+      "verdict": "met",
+      "observed": {
+        "execs": 13,
+        "others": [],
+        "failed": []
+      }
+    }
+  },
+  "observed": {
+    "l1": {
+      "turnIds": [
+        "01m91bryv91fz8j0ea40fbqg6g"
+      ],
+      "status": "error",
+      "message": "You have reached iteration limit of 3, please request again",
+      "hasMetrics": true,
+      "wallMs": 4761,
+      "modelCalls": [
+        {
+          "tools": [
+            "source_status"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "source_status"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "source_status"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        }
+      ],
+      "responses": [
+        {
+          "tool": "source_status",
+          "response": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packag"
+        },
+        {
+          "tool": "source_status",
+          "response": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packag"
+        },
+        {
+          "tool": "source_status",
+          "response": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packag"
+        }
+      ],
+      "lastPersisted": {
+        "type": "turn.done",
+        "id": "01m91bs3fxz0dbf09tdx17sjfb",
+        "created_at": "2026-12-04T20:26:23.101Z",
+        "state": {
+          "status": "error",
+          "message": "You have reached iteration limit of 3, please request again",
+          "completed_at": "2026-12-04T20:26:23.101Z",
+          "metrics": {
+            "total_input_tokens": 18103,
+            "total_output_tokens": 425,
+            "total_tokens": 18528,
+            "total_cache_read_tokens": 6016,
+            "total_reasoning_tokens": 407
+          }
+        },
+        "thread_id": null
+      }
+    },
+    "l2": {
+      "turnIds": [
+        "01m91bs3gesjmx5d8257scxypx"
+      ],
+      "status": "done",
+      "message": null,
+      "hasMetrics": true,
+      "wallMs": 3098,
+      "modelCalls": [
+        {
+          "tools": [
+            "source_status"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [],
+          "finishReason": "stop",
+          "content": "finished"
+        }
+      ],
+      "responses": [
+        {
+          "tool": "source_status",
+          "response": "{\"provenance\":\"source\",\"version\":\"0.184.2\",\"sha\":\"235518c23fc10371a88ee28de6f34df007147730\",\"tag_sha\":\"0117d640c87d3cb94f3753a94d3ab7f8c1642163\",\"fetched_at\":\"2026-11-14T18:32:19.435Z\",\"indexed_packag"
+        }
+      ],
+      "lastPersisted": {
+        "type": "turn.done",
+        "id": "01m91bs6h25xytxrc5s7zgsvwa",
+        "created_at": "2026-12-04T20:26:26.210Z",
+        "state": {
+          "status": "done",
+          "output": {
+            "reasoning_content": "That was the fifth result. Now reply with exactly: finished.",
+            "content": "finished",
+            "type": "model.message",
+            "id": "01m91bs5t0d8pdqavagf88bk3p",
+            "created_at": "2026-12-04T20:26:26.209Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 6891,
+              "output_tokens": 16,
+              "cache_read_tokens": 6400,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 1150
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          "required_actions": [],
+          "completed_at": "2026-12-04T20:26:26.210Z",
+          "metrics": {
+            "total_input_tokens": 13429,
+            "total_output_tokens": 205,
+            "total_tokens": 13634,
+            "total_cache_read_tokens": 12608,
+            "total_reasoning_tokens": 203
+          }
+        },
+        "thread_id": null
+      }
+    },
+    "d1": {
+      "turnIds": [
+        "01m91bs6h84awaq1hawgf6kkkr"
+      ],
+      "status": "done",
+      "message": null,
+      "hasMetrics": true,
+      "wallMs": 672106,
+      "modelCalls": [
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [
+            "exec"
+          ],
+          "finishReason": "tool_calls",
+          "content": ""
+        },
+        {
+          "tools": [],
+          "finishReason": "stop",
+          "content": "slept"
+        }
+      ],
+      "responses": [
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        },
+        {
+          "tool": "exec",
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}"
+        }
+      ],
+      "lastPersisted": {
+        "type": "turn.done",
+        "id": "01m91cdpw6vrvb5zfethag7skr",
+        "created_at": "2026-12-04T20:37:38.310Z",
+        "state": {
+          "status": "done",
+          "output": {
+            "content": "slept",
+            "type": "model.message",
+            "id": "01m91cdp9h5hy813149chm7rvm",
+            "created_at": "2026-12-04T20:37:38.306Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 7147,
+              "output_tokens": 5,
+              "cache_read_tokens": 6912,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 1406
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          "required_actions": [],
+          "completed_at": "2026-12-04T20:37:38.310Z",
+          "metrics": {
+            "total_input_tokens": 94309,
+            "total_output_tokens": 1286,
+            "total_tokens": 95595,
+            "total_cache_read_tokens": 80128,
+            "total_reasoning_tokens": 826
+          }
+        },
+        "thread_id": null
+      }
+    }
+  }
+}

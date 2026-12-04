@@ -145,7 +145,7 @@ For live text (deltas) only the SSE routes work. A tool should not hold an SSE c
 - The server is one Node process, async (Hono), with `better-sqlite3` in WAL mode and `busy_timeout = 5000` (`server/db/sqlite/client.ts:111-119`). A tool call that arrives over HTTP while the same process is mid-Turn is an ordinary concurrent request; write transactions are short `BEGIN IMMEDIATE` blocks.
 - `stream: false` returns once the first event has been written (`startTurnInProcess`, `server/apis/turns.ts:520-537`: "resolve once the first event is dual-written so immediate subscribe cannot 412"), and execution continues in the background. The calling tool returns in milliseconds.
 - `stream: true` ties the response to the child Turn. The call would only end when the child ends or when the 2-minute MCP request timeout fires. It does not deadlock, but it ties up the parent. **Never use it from a tool.**
-- A run longer than the limits is cut: `SERVER_EXECUTION_TIMEOUT_SECONDS` (default 600) aborts any Turn with `server-execution-timeout` (`server/apis/turns.ts`, `beginTurnExecution`).
+- A run longer than the limits is cut: `SERVER_EXECUTION_TIMEOUT_SECONDS` (default 600) aborts any Turn with `server-execution-timeout` (`server/apis/turns.ts`, `beginTurnExecution`). *(Corrected by Experiment 14 `limits`, 2026-12-04, on 0.184.2: the default is 3600 s; a 672 s Turn ended `done`.)*
 
 ### 6.2 Self-cancellation paths
 
