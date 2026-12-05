@@ -17,8 +17,6 @@ export type TraceRow = {
 
 const MAIN_THREAD = "main";
 const CALL_TOOL = "call_tool";
-// A model call under half the previous call's input means the context was replaced.
-const SHRINK_RATIO = 0.5;
 
 export const shortId = (id: string) => id.slice(-8);
 const tokens = (n: number) => `${n.toLocaleString("en-US")} tokens`;
@@ -125,6 +123,31 @@ function rowsFor(event: SessionEvent, names: Map<string, string>): TraceRow[] {
     }
     case "mcp.auth_required":
       return [{ ...base, ...thread, kind: "approval", label: "MCP sign-in needed" }];
+    case "thread.context_compaction_started": {
+      const { contextTokens, thresholdTokens } = event.trigger;
+      return [
+        {
+          ...base,
+          ...thread,
+          kind: "context",
+          label: "Compaction started",
+          detail: `${tokens(contextTokens)} of context, threshold ${thresholdTokens.toLocaleString("en-US")}`,
+        },
+      ];
+    }
+    case "thread.context_compaction_finished": {
+      const { inputTokens, outputTokens } = event.usage;
+      const seconds = (event.durationMs / 1000).toFixed(1);
+      return [
+        {
+          ...base,
+          ...thread,
+          kind: "context",
+          label: "Context compacted",
+          detail: `summarizer ${tokens(inputTokens)} in, ${outputTokens.toLocaleString("en-US")} out, ${seconds} s`,
+        },
+      ];
+    }
     case "thread.created":
       return [{ ...base, kind: "subagent", label: `Subagent started: ${event.title}`, thread: event.threadId }];
     case "thread.done":
@@ -141,34 +164,40 @@ function rowsFor(event: SessionEvent, names: Map<string, string>): TraceRow[] {
   }
 }
 
-// Compaction leaves no persisted event (`agent.context.overwrite` only rewrites the
-// thread's context in the store), so the only trace is a model call's input falling.
-// `previous` carries the last input size per thread between events.
-function contextRow(event: SessionEvent, previous: Map<string, number>): TraceRow | undefined {
-  if (event.type !== "model.message" || !event.usage) return undefined;
-  const before = previous.get(event.threadId);
-  const after = event.usage.inputTokens;
-  previous.set(event.threadId, after);
-  if (before === undefined || after >= before * SHRINK_RATIO) return undefined;
-  return {
-    id: `${event.id}:context`,
-    createdAt: event.createdAt,
-    kind: "context",
-    label: "Context shrank (inferred)",
-    detail: `${tokens(before)} to ${tokens(after)}, probably compaction`,
-    ...(event.threadId === MAIN_THREAD ? {} : { thread: event.threadId }),
-  };
+type CompactionEvent =
+  | TrueForgeApi.ThreadContextCompactionStartedEvent
+  | TrueForgeApi.ThreadContextCompactionFinishedEvent;
+
+// `event is CompactionEvent` makes this a type predicate: where it returns true, the
+// compiler narrows `event`, so its `threadId` can be read without a check.
+const isCompaction = (event: SessionEvent): event is CompactionEvent =>
+  event.type === "thread.context_compaction_started" || event.type === "thread.context_compaction_finished";
+
+// The events list sorts by id, and a model call's id is taken before the `preLLM` context
+// processors run compaction (`AgentThread.ts:1150-1155`), so a compaction lists after the
+// call it came before. That call is persisted with the time it finished, though, so it's
+// the thread's last listed call if that finished after the compaction started. Move the
+// compaction in front of it. A call still running isn't listed yet, so nothing moves.
+function placeCompactions(events: readonly SessionEvent[]): SessionEvent[] {
+  const placed: SessionEvent[] = [];
+  for (const event of events) {
+    if (!isCompaction(event)) {
+      placed.push(event);
+      continue;
+    }
+    // `findLastIndex` scans from the end, so it finds the thread's latest call so far.
+    const call = placed.findLastIndex((other) => other.type === "model.message" && other.threadId === event.threadId);
+    const callEvent = placed[call];
+    // ISO 8601 timestamps, so `Date.parse` compares them as instants.
+    if (callEvent && Date.parse(callEvent.createdAt) > Date.parse(event.createdAt)) placed.splice(call, 0, event);
+    else placed.push(event);
+  }
+  return placed;
 }
 
 // `previousTurn` only supplies names: an Approval's answer and the tool's response land
 // in the new Turn, while the call that names them is in the Turn before it.
 export function traceRows(events: readonly SessionEvent[], previousTurn: readonly SessionEvent[] = []): TraceRow[] {
   const names = toolNames([...previousTurn, ...events]);
-  const inputSizes = new Map<string, number>();
-  // Seeded from the previous Turn, so compaction on a Turn's first call still shows.
-  for (const event of previousTurn) contextRow(event, inputSizes);
-  return events.flatMap((event) => {
-    const context = contextRow(event, inputSizes);
-    return [...(context ? [context] : []), ...rowsFor(event, names)];
-  });
+  return placeCompactions(events).flatMap((event) => rowsFor(event, names));
 }
