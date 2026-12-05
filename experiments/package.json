@@ -26,6 +26,9 @@
     "sse-drop-resume": "bun sse-drop-resume.ts",
     "rerun-with-new-spec": "bun rerun-with-new-spec.ts",
     "self-cancel": "bun self-cancel.ts",
+    "cache-hits": "bun cache-hits.ts",
+    "limits": "bun limits.ts",
+    "limits-cut": "bun limits-cut.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

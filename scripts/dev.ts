@@ -9,6 +9,8 @@
 // HOME and its own variables, never this process's env. Ctrl-C stops the
 // children in reverse order (SIGINT, then SIGKILL after 5 s); if any child exits
 // on its own, everything stops. Everything binds to 127.0.0.1.
+//
+//   bun run dev -- --execution-timeout 90   cuts each Turn after 90 s (Experiment 14b)
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +18,7 @@ import { HOST, PORTS, TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
 import { checkServerVersion, REPO_ROOT } from "@forge-lab/lib/snapshot";
 import { serverVersion } from "@forge-lab/lib/trueforge";
 import { apply } from "./apply";
+import { parseExecutionTimeout } from "./dev-args";
 
 const BUN = process.execPath; // the bun binary running this script
 const STOP_GRACE_MS = 5_000;
@@ -23,6 +26,14 @@ const STOP_GRACE_MS = 5_000;
 // The base of every child's env. TrueForge never sees the MCP server's key:
 // only the MCP child reads mcp/.env, and dev.ts itself never loads it.
 const baseEnv = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: process.env.HOME ?? "" };
+
+// `--execution-timeout` (dev-args.ts): without it TrueForge keeps its own 3600 s default.
+const timeoutArg = parseExecutionTimeout(process.argv.slice(2));
+if (!timeoutArg.ok) {
+  console.error(`dev: ${timeoutArg.error}`);
+  process.exit(1);
+}
+const executionTimeout = timeoutArg.seconds;
 
 // Repeats harness/package.json's `start` (a package.json script can't import
 // TypeScript); keep the two in sync. The port comes from PORTS.
@@ -32,6 +43,8 @@ const trueforgeEnv = {
   DO_NOT_TRACK: "1",
   SENTRY_ENABLED: "false",
   OUTBOUND_URL_ALLOWED_HOSTS: JSON.stringify([HOST]), // lets TrueForge reach our MCP server on loopback
+  // A conditional spread: `...{}` adds nothing when the flag wasn't given.
+  ...(executionTimeout ? { SERVER_EXECUTION_TIMEOUT_SECONDS: String(executionTimeout) } : {}),
 };
 
 // ---------- children ----------
@@ -187,6 +200,7 @@ if (!(await waitFor(async () => (await serverVersion()) !== "unreachable", 30_00
 const version = await checkServerVersion();
 if (!version.ok) await fail(`TrueForge reports ${version.server}, but snapshot.json pins ${version.pinned}`);
 console.log(`dev: TrueForge ${version.server} is up and matches the pin`);
+if (executionTimeout) console.log(`dev: Turns are cut after ${executionTimeout} s (--execution-timeout)`);
 
 // The MCP server reads the snapshot, so it has to be complete first.
 const snapshotCode = await snapshot.exited;
