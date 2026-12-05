@@ -9,6 +9,8 @@
 // HOME and its own variables, never this process's env. Ctrl-C stops the
 // children in reverse order (SIGINT, then SIGKILL after 5 s); if any child exits
 // on its own, everything stops. Everything binds to 127.0.0.1.
+//
+//   bun run dev -- --execution-timeout 90   cuts each Turn after 90 s (Experiment 14b)
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +18,7 @@ import { HOST, PORTS, TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
 import { checkServerVersion, REPO_ROOT } from "@forge-lab/lib/snapshot";
 import { serverVersion } from "@forge-lab/lib/trueforge";
 import { apply } from "./apply";
+import { parseExecutionTimeout } from "./dev-args";
 
 const BUN = process.execPath; // the bun binary running this script
 const STOP_GRACE_MS = 5_000;
@@ -24,11 +27,13 @@ const STOP_GRACE_MS = 5_000;
 // only the MCP child reads mcp/.env, and dev.ts itself never loads it.
 const baseEnv = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: process.env.HOME ?? "" };
 
-// `bun run dev -- --execution-timeout 90` lowers TrueForge's wall-clock cap on
-// one Turn (SERVER_EXECUTION_TIMEOUT_SECONDS; 3600 s by default on 0.184.2,
-// `trueforge/src/config.ts:1125`) so Experiment 14b `limits-cut` can watch a
-// Turn get cut. Without the flag TrueForge keeps its own default.
-const executionTimeout = parseExecutionTimeout(process.argv.slice(2));
+// `--execution-timeout` (dev-args.ts): without it TrueForge keeps its own 3600 s default.
+const timeoutArg = parseExecutionTimeout(process.argv.slice(2));
+if (!timeoutArg.ok) {
+  console.error(`dev: ${timeoutArg.error}`);
+  process.exit(1);
+}
+const executionTimeout = timeoutArg.seconds;
 
 // Repeats harness/package.json's `start` (a package.json script can't import
 // TypeScript); keep the two in sync. The port comes from PORTS.
@@ -41,19 +46,6 @@ const trueforgeEnv = {
   // A conditional spread: `...{}` adds nothing when the flag wasn't given.
   ...(executionTimeout ? { SERVER_EXECUTION_TIMEOUT_SECONDS: String(executionTimeout) } : {}),
 };
-
-// The flag's value in whole seconds, or undefined without the flag. Function
-// declarations are hoisted, so the line above can call this before it appears.
-function parseExecutionTimeout(argv: string[]): number | undefined {
-  const i = argv.indexOf("--execution-timeout");
-  if (i === -1) return undefined;
-  const seconds = Number(argv[i + 1]);
-  if (!Number.isInteger(seconds) || seconds < 10) {
-    console.error("dev: --execution-timeout needs a whole number of seconds, 10 or more");
-    process.exit(1);
-  }
-  return seconds;
-}
 
 // ---------- children ----------
 

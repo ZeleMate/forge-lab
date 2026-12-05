@@ -49,6 +49,8 @@ type Observed = { l1: TurnView; l2: TurnView; d1: TurnView };
 await runExperiment<Observed>({
   name: "limits",
   dir: import.meta.dir,
+  // D1 runs about 11 minutes, past the helper's default; this is still a minute past TrueForge's own 3600 s cap.
+  streamTimeoutMs: 3_660_000,
   async drive(ctx) {
     const l = await ctx.openSession(withIterationLimit(ctx.spec, CAP));
     const l1 = await ctx.turn(l, COUNT);

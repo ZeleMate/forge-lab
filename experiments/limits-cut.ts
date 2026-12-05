@@ -26,6 +26,14 @@ const StateSchema = z.looseObject({
   metrics: z.unknown().optional(),
 });
 const DoneEventSchema = z.looseObject({ type: z.literal("turn.done"), state: StateSchema });
+// What the timing of an exec needs from a persisted event: when it was written,
+// and which tool calls it makes (a model.message) or answers (a tool.response).
+const TimedEventSchema = z.looseObject({
+  type: z.string(),
+  created_at: z.string().catch(""),
+  tool_calls: z.array(z.looseObject({ id: z.string() })).catch([]),
+  tool_call_id: z.string().optional(),
+});
 
 type TurnView = {
   turnId: string;
@@ -34,11 +42,13 @@ type TurnView = {
   hasMetrics: boolean;
   wallMs: number;
   answer: string;
-  // Per exec call: the start of its tool.response, null when none was persisted.
-  execs: (string | null)[];
+  // Per exec call: the start of its tool.response (null when none was persisted),
+  // and when the call and its response were persisted, in ms from the Turn's start.
+  execs: Exec[];
   otherTools: string[];
   lastStreamed: unknown;
 };
+type Exec = { response: string | null; callAtMs: number | null; responseAtMs: number | null };
 type Observed = { t1: TurnView; t2: TurnView };
 
 await runExperiment<Observed>({
@@ -70,11 +80,15 @@ await runExperiment<Observed>({
         answer: t1.answer,
       }),
     E5: ({ t1 }) => {
-      // The call running at the cut is the last one; a finished exec answers with exitCode 0.
-      const running = t1.execs.at(-1);
-      // `?.` short-circuits to undefined on null or undefined; `=== true` turns that into false.
-      const ok = running?.includes('"exitCode":0') === true;
-      return verdict(ok, { execs: t1.execs });
+      // The exec running at the cut: called before it, answered at or after it.
+      const running = t1.execs.find(
+        (e) =>
+          e.callAtMs !== null && e.responseAtMs !== null && e.callAtMs < TIMEOUT_MS && e.responseAtMs >= TIMEOUT_MS,
+      );
+      // No exec spanned the cut (it landed in a model call): the case E5 is about never came up.
+      if (!running) return { verdict: "n/a", observed: { reason: "no exec was running at the cut", execs: t1.execs } };
+      // A finished exec answers {"success":true,"response":{"exitCode":0,...}}; `=== true` turns a null's undefined into false.
+      return verdict(running.response?.includes('"exitCode":0') === true, { running, execs: t1.execs });
     },
     E6: ({ t2 }) => verdict(t2.status === "done", { status: t2.status, answer: t2.answer }),
   },
@@ -97,9 +111,27 @@ function view(runs: TurnRun[]): TurnView {
     hasMetrics: state.metrics !== undefined && state.metrics !== null,
     wallMs: runs.reduce((ms, run) => ms + run.wallMs, 0),
     answer: r.answer.slice(0, 200),
-    execs: r.calls.filter((c) => c.tool === "exec").map((c) => response(c.id)),
+    execs: r.calls.filter((c) => c.tool === "exec").map((c) => execTiming(runs, c.id, response(c.id))),
     otherTools: r.calls.filter((c) => c.tool !== "exec").map((c) => c.tool),
     lastStreamed: end.streamed.at(-1)?.event ?? null,
+  };
+}
+
+// When an exec call and its response were persisted, counted from the Turn's
+// `turn.created` (close to when the server's timeout timer started).
+function execTiming(runs: TurnRun[], callId: string, response: string | null): Exec {
+  const events = runs
+    .flatMap((run) => run.persisted)
+    .flatMap((e) => {
+      const parsed = TimedEventSchema.safeParse(e);
+      return parsed.success ? [parsed.data] : [];
+    });
+  const start = Date.parse(events.find((e) => e.type === "turn.created")?.created_at ?? "");
+  const at = (e: { created_at: string } | undefined) => (e && start ? Date.parse(e.created_at) - start : null);
+  return {
+    response,
+    callAtMs: at(events.find((e) => e.type === "model.message" && e.tool_calls.some((c) => c.id === callId))),
+    responseAtMs: at(events.find((e) => e.type === "tool.response" && e.tool_call_id === callId)),
   };
 }
 
