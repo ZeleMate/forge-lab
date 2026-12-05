@@ -25,8 +25,8 @@ Every step that handles a key value is the **owner's**: agents read variable nam
 
 ## GitHub Actions secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `TEMPLATE_READ_TOKEN`)
 
-1. Create the new token as [SETUP.md](../SETUP.md) says. `claude setup-token` output often wraps, so strip whitespace before storing it.
-2. `gh secret set <NAME>`, pasting the value at the prompt.
+1. Create the new token as [SETUP.md](../SETUP.md) says, and copy it.
+2. For `CLAUDE_CODE_OAUTH_TOKEN`: `claude setup-token` output often wraps, and a line break breaks the token. Check the length without whitespace (about 108) with `pbpaste | tr -d '[:space:]' | wc -c`, then store it with `pbpaste | tr -d '[:space:]' | gh secret set CLAUDE_CODE_OAUTH_TOKEN`. For `TEMPLATE_READ_TOKEN`: `gh secret set TEMPLATE_READ_TOKEN`, pasting the value at the prompt. Copy something else afterwards to clear the clipboard.
 3. `scripts/bootstrap-github.sh --check` reports any required secret that isn't set.
 4. For the Claude token, the next PR's `code review (Claude)` check confirms it works.
 

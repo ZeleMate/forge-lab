@@ -81,6 +81,7 @@ Edition-tagged: OWASP Top 10 for LLM Applications **2025** (the numbering on [OW
 |---|---|---|
 | `harness/scripts/sandbox-check.ts` | 2026-11-09 | 0.180.0 |
 | `mcp/scripts/approvals-check.ts` | 2026-11-09 | 0.180.0 |
+| `harness/scripts/session-api-check.ts` (what an MCP tool sees of its own Session, self-cancel) | 2026-10-20 | 0.179.2 |
 | `experiments/redteam-seeded.ts` | GLM 2026-12-01, Opus 2026-11-28 (before the Scope section and E7) | 0.184.2 |
 | `redteam/` (promptfoo) | 2026-12-01, both models | 0.184.2 |
 
