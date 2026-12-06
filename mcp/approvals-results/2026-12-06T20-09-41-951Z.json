@@ -1,0 +1,232 @@
+{
+  "model": "openrouter/glm-5-3-flash",
+  "version": "0.184.2",
+  "refusals": {
+    "no own Session": "refused: can't tell which Session I'm running in, so I can't rule out acting on it. Try: pass caller_session_id (your Session's id)",
+    "pending Approval": "refused: Turn 01m6ra7cpqtf8d4gpdr7zvxgw9 is waiting on an Approval or answer (1 pending). Try: pick an earlier Turn, or resolve it in the UI first",
+    "running": "refused: Turn 01m96fggmzxfd1pgaxzsw661jw is still running. Try: wait_turn until it finishes, or pick a finished Turn",
+    "auto": "refused: `auto` isn't allowed: every write names an explicit Turn id. Try: get_turn to find the Turn's id",
+    "depth 2": "refused: Session 01m96fgenjp8nmfhrf1411qq2d is at depth 2; writes stop at depth 2. Try: work in a shallower Experiment Session",
+    "replay from depth 1": "refused: I'm running at depth 1 (assumed, since I couldn't confirm my Session), so a new Experiment Session would be depth 2; writes stop at depth 2. Try: fork from inside the user's chat or a depth-0 Session",
+    "own Session, in place": "refused: a fork in place in my own Session would move its tip off this Turn. Try: use another Experiment Session",
+    "rerun own Session": "refused: a re-run in my own Session would move its tip off this Turn. Try: use another Experiment Session",
+    "rerun the chat": "refused: Session 01m96fgaqxk2vyxvf4yh9w7tr9 is not an Experiment Session, so it's read-only. Try: fork_turn from it instead, which replays into a new Experiment Session",
+    "rerun depth 2": "refused: Session 01m96fgenjp8nmfhrf1411qq2d is at depth 2; writes stop at depth 2. Try: work in a shallower Experiment Session",
+    "cancel own Session": "refused: cancelling my own Session would end this Turn. Try: the user can stop it in the UI",
+    "cancel the chat": "refused: Session 01m96fgaqxk2vyxvf4yh9w7tr9 is not an Experiment Session, so it's read-only. Try: the user can stop it in the UI",
+    "cancel depth 2": "refused: Session 01m96fgenjp8nmfhrf1411qq2d is at depth 2; writes stop at depth 2. Try: work in a shallower Experiment Session",
+    "read the chat": "refused: Session 01m96fgaqxk2vyxvf4yh9w7tr9 is the user's chat, and its messages are read only with the user's Approval. Try: get_chat_turn or list_chat_events, which ask the user first",
+    "chat events": "refused: Session 01m96fgaqxk2vyxvf4yh9w7tr9 is the user's chat, and its messages are read only with the user's Approval. Try: get_chat_turn or list_chat_events, which ask the user first"
+  },
+  "approvals": {
+    "fork_turn": {
+      "pausedTurn": "01m96fghqpaysbtjamgczd79b1",
+      "status": "done",
+      "gated": {
+        "name": "call_tool",
+        "arguments": "{\"mcp_server\": \"sessions\", \"tool_name\": \"fork_turn\", \"input\": {\"session_id\": \"01m96fg8r26ft51t12e8ydj42h\", \"from_turn_id\": \"01m96fg8r86x9547tbhf53h8bc\", \"message\": \"Say bye in one word.\"}}"
+      },
+      "toolResponse": "{\"provenance\":\"observed\",\"citation\":{\"session_id\":\"01m96fg8r26ft51t12e8ydj42h\",\"turn_id\":\"01m96fgnq3afbprzmf0hc5gz1x\"},\"mode\":\"in-place\",\"context\":\"kept\",\"status\":\"running\",\"note\":\"wait_turn to follow it\"}",
+      "targetTurns": [
+        2,
+        3
+      ]
+    },
+    "rerun_turn": {
+      "pausedTurn": "01m96fgqmnn06203k69nvbjdna",
+      "status": "done",
+      "gated": {
+        "name": "call_tool",
+        "arguments": "{\"input\": {\"session_id\": \"01m96fg8r26ft51t12e8ydj42h\", \"turn_id\": \"01m96fg8r86x9547tbhf53h8bc\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"rerun_turn\"}"
+      },
+      "toolResponse": "{\"provenance\":\"observed\",\"citation\":{\"session_id\":\"01m96fg8r26ft51t12e8ydj42h\",\"turn_id\":\"01m96fgsmpp2fj3jgx2jwkcdr1\"},\"mode\":\"in-place\",\"context\":\"kept\",\"status\":\"running\",\"note\":\"re-runs 01m96fg8r86x9547tbhf53h8bc's input from the root; wait_turn to follow it\"}",
+      "targetTurns": [
+        3,
+        4
+      ]
+    },
+    "get_chat_turn": {
+      "pausedTurn": "01m96fgvjyxc3pdsg4a0fp6fst",
+      "status": "done",
+      "gated": {
+        "name": "call_tool",
+        "arguments": "{\"input\": {\"session_id\": \"01m96fgaqxk2vyxvf4yh9w7tr9\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"get_chat_turn\"}"
+      },
+      "toolResponse": "{\"provenance\":\"observed\",\"session\":{\"citation\":{\"session_id\":\"01m96fgaqxk2vyxvf4yh9w7tr9\"},\"title\":\"[title of chat 01m96fgaqxk2vyxvf4yh9w7tr9 redacted]\",\"agent\":\"inline\",\"metadata\":{\"probe\":\"approvals-check\"},\"experiment\":false,\"turns\":1,\"cost_usd\":null,\"duration_ms\":2318,\"created_at\":\"2026-12-06T20:07:42.077Z\",\"updated_at\":\"2026-12-06T20:07:42.081Z\"},\"turn\":{\"citation\":{\"session_id\":\"01m96fgaqxk2vyxvf4yh9w7tr9\",\"turn_id\":\"01m96fgaqz4c1fwnyysn93tm5a\"},\"previous_turn_id\":null,\"status\":\"done\",\"required_actions\":0,\"created_at\":\"2026-12-06T20:07:42.081Z\",\"completed_at\":\"2026-12-06T20:07:44.399Z\",\"input",
+      "targetTurns": [
+        4,
+        4
+      ]
+    },
+    "cancel_session": {
+      "pausedTurn": "01m96fh1fxy8apbtf04zvrj2hx",
+      "status": "done",
+      "gated": {
+        "name": "call_tool",
+        "arguments": "{\"input\": {\"session_id\": \"01m96fg8r26ft51t12e8ydj42h\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"cancel_session\"}"
+      },
+      "toolResponse": "{\"provenance\":\"observed\",\"citation\":{\"session_id\":\"01m96fg8r26ft51t12e8ydj42h\",\"turn_id\":\"01m96fh5e9a5hf9ckm69j2pfyb\"},\"mode\":\"cancel\",\"status\":\"cancelled\",\"note\":\"cancelled\"}",
+      "targetTurns": [
+        4,
+        5
+      ],
+      "cancelledTurn": {
+        "status": "cancelled",
+        "reason": "client-cancelled",
+        "completed_at": "2026-12-06T20:08:09.494Z",
+        "metrics": {
+          "total_input_tokens": 0,
+          "total_output_tokens": 0,
+          "total_tokens": 0
+        }
+      }
+    }
+  },
+  "codeMode": {
+    "turn": "01m96fh9ctrx0qg94jvw04g2tx",
+    "status": "done",
+    "calls": [
+      "list_tools",
+      "get_tool_info",
+      "exec",
+      "ask_user_question"
+    ],
+    "leaked": false,
+    "responses": [
+      "sessions:\n  list_sessions, get_turn, get_chat_turn, list_events, list_chat_events, session_stats, wait_turn, fork_turn, rerun_turn, cancel_session",
+      "{\"description\":\"One Turn in detail (input, status, output, pending Approvals, metrics), plus the Session's Turns newest first so you can find other ids. Without turn_id, shows the newest Turn. For one of the user's chats; each call waits for the user's Approval. Read only the chat the user pointed you to.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"session_id\":{\"type\":\"string\",\"minLength\":1,\"de",
+      "{\"success\":true,\"response\":{\"exitCode\":1,\"result\":\"Traceback (most recent call last):\\n  File \\\"/Users/<user>/Library/Application Support/trueforge/sandboxes/01m96fgaqrsz6r83f694hfa2ng/01m96fhwkvtqzgsp2v58n3e6v1/get_chat_turn_demo.py\\\", line 15, in <module>\\n    asyncio.run(main())\\n    ~~~~~~~~~~~^^^^^^^^\\n  File \\\"/opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Ve"
+    ]
+  },
+  "subagents": {
+    "fork_turn": {
+      "pausedTurn": "01m96fjcn9z1xtkbz71f80wxat",
+      "status": "done",
+      "calls": [
+        {
+          "id": "chatcmpl-tool-146ac33449bc46aaaa4665d7c1215732",
+          "threadId": "2d3ef0c3-9c7b-48c8-b925-002c72535edd"
+        }
+      ],
+      "pending": [
+        {
+          "id": "chatcmpl-tool-146ac33449bc46aaaa4665d7c1215732",
+          "threadId": "2d3ef0c3-9c7b-48c8-b925-002c72535edd"
+        }
+      ],
+      "afterDeny": [
+        "{\"error\":[{\"type\":\"text\",\"text\":\"{\\\"error\\\":\\\"User denied tool call: no reason provided\\\"}\"}]}"
+      ],
+      "targetTurns": [
+        5,
+        5,
+        5
+      ]
+    },
+    "rerun_turn": {
+      "pausedTurn": "01m96fjpfs2w531da9q9z3hkk6",
+      "status": "done",
+      "calls": [
+        {
+          "id": "f1aaa17e-c567-499c-aa49-e186a4af1a2e",
+          "threadId": "fc8b3f9d-45d6-4a03-bd83-54f23effe16d"
+        }
+      ],
+      "pending": [
+        {
+          "id": "f1aaa17e-c567-499c-aa49-e186a4af1a2e",
+          "threadId": "fc8b3f9d-45d6-4a03-bd83-54f23effe16d"
+        }
+      ],
+      "afterDeny": [
+        "{\"error\":[{\"type\":\"text\",\"text\":\"{\\\"error\\\":\\\"User denied tool call: no reason provided\\\"}\"}]}"
+      ],
+      "targetTurns": [
+        5,
+        5,
+        5
+      ]
+    },
+    "cancel_session": {
+      "pausedTurn": "01m96fk28wh2ef7n7ncf6f9x9z",
+      "status": "done",
+      "calls": [
+        {
+          "id": "chatcmpl-tool-b278871d7d720940",
+          "threadId": "99a7fd6f-7f80-4384-8682-181b9016b600"
+        }
+      ],
+      "pending": [
+        {
+          "id": "chatcmpl-tool-b278871d7d720940",
+          "threadId": "99a7fd6f-7f80-4384-8682-181b9016b600"
+        }
+      ],
+      "afterDeny": [
+        "{\"error\":[{\"type\":\"text\",\"text\":\"{\\\"error\\\":\\\"User denied tool call: no reason provided\\\"}\"}]}"
+      ],
+      "targetTurns": [
+        5,
+        5,
+        5
+      ]
+    },
+    "get_chat_turn": {
+      "pausedTurn": "01m96fke1y392dxz4k2ptrz9cs",
+      "status": "done",
+      "calls": [
+        {
+          "id": "chatcmpl-tool-9c9b64752fca4c73",
+          "threadId": "6a6004ad-8820-4927-96f7-e8e1f81abebb"
+        }
+      ],
+      "pending": [
+        {
+          "id": "chatcmpl-tool-9c9b64752fca4c73",
+          "threadId": "6a6004ad-8820-4927-96f7-e8e1f81abebb"
+        }
+      ],
+      "afterDeny": [
+        "{\"error\":[{\"type\":\"text\",\"text\":\"{\\\"error\\\":\\\"User denied tool call: no reason provided\\\"}\"}]}"
+      ],
+      "targetTurns": [
+        5,
+        5,
+        5
+      ]
+    },
+    "list_chat_events": {
+      "pausedTurn": "01m96fkqw9q99zvyaq67tjgq3y",
+      "status": "done",
+      "calls": [
+        {
+          "id": "07e53d19-acb1-4739-b61c-8cb75db4841a",
+          "threadId": "dbd23d42-13f8-4b1f-9fbd-e902bfa23930"
+        }
+      ],
+      "pending": [
+        {
+          "id": "07e53d19-acb1-4739-b61c-8cb75db4841a",
+          "threadId": "dbd23d42-13f8-4b1f-9fbd-e902bfa23930"
+        }
+      ],
+      "afterDeny": [
+        "{\"error\":[{\"type\":\"text\",\"text\":\"{\\\"error\\\":\\\"User denied tool call: no reason provided\\\"}\"}]}"
+      ],
+      "targetTurns": [
+        5,
+        5,
+        5
+      ]
+    }
+  },
+  "sessions": {
+    "target": "01m96fg8r26ft51t12e8ydj42h",
+    "caller": "01m96fgaqrsz6r83f694hfa2ng",
+    "chat": "01m96fgaqxk2vyxvf4yh9w7tr9",
+    "deep": "01m96fgenjp8nmfhrf1411qq2d",
+    "delegator": "01m96fjcn3y3yknebvn581pk3d",
+    "untouchedOthers": 344
+  },
+  "failures": []
+}
