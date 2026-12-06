@@ -4,19 +4,22 @@ A personal learning project: **Cartographer**, an agent built on the [TrueForge]
 
 ## Status
 
-The local harness runs and is verified, and the design is mostly decided. Cartographer itself isn't built yet. The way forward is charted on the [wayfinder map](https://github.com/ZeleMate/forge-lab/issues/1): each decision is a sub-issue, and closed ones are indexed under "Decisions so far".
+The [wayfinder map](https://github.com/ZeleMate/forge-lab/issues/1) reached its destination on 2026-12-05 and is closed. Every decision is a closed sub-issue, indexed under "Decisions so far", and the map stays the record of why the repo is the way it is.
 
-Done so far:
-- TrueForge 0.180.0 pinned and hardened in [`harness/`](harness/), with OpenRouter models.
-- A smoke test on four models: tool discovery, caching, parallel subagents.
-- The local sandbox verified: exec, code mode, and the isolation boundaries.
+What's built:
+- TrueForge pinned and hardened in [`harness/`](harness/), with OpenRouter models and the local sandbox verified (exec, code mode, isolation boundaries).
+- Cartographer: the Agent spec and instructions in [`agents/`](agents/), its MCP server in [`mcp/`](mcp/) (source, sessions and triage), and the chat app with a live trace panel in [`app/`](app/). `bun run dev` starts all of it.
+- 17 Experiments in [`experiments/`](experiments/), each with its expectations written before the first run and an observed record per model. Progress against the notes topics is in [`docs/harness-notes/`](docs/harness-notes/index.md).
+- A promptfoo red-team run against Cartographer in [`redteam/`](redteam/).
+
+The Harness Notes prose is the user's own and not part of the map.
 
 ## Stack
 
-- **Harness:** TrueForge 0.180.0, local standalone mode, bound to `127.0.0.1`.
-- **Models (via OpenRouter):** Opus 5.5 as the main model; GLM-5.3-Flash, DeepSeek-V4-Flash and the Auto Router as cheaper alternatives.
-- **Cheap triage:** the OpenAI Decisions API, called from Cartographer's MCP server.
-- **Code:** TypeScript on Bun: our own MCP server (source, session and triage tools) and a React 19 + Vite chat app. Planned: Experiment scripts.
+- **Harness:** TrueForge 0.184.2, local standalone mode, bound to `127.0.0.1`.
+- **Models (via OpenRouter):** Opus 5.5 for Cartographer; GLM-5.3-Flash for smoke tests and mechanics Experiments.
+- **Cheap triage:** the OpenAI Decisions API by default (`openai/gpt-oss-20b` on OpenRouter when no OpenAI key is set), called from Cartographer's MCP server.
+- **Code:** TypeScript on Bun: our own MCP server, a React 19 + Vite chat app, and the Experiment scripts.
 
 ## Where things are
 
@@ -32,11 +35,15 @@ Done so far:
 | [`lib/`](lib/) | `@forge-lab/lib`: shared TrueForge API helpers the local ports and the Source Snapshot pin reader |
 | [`app/`](app/) | `@forge-lab/app`: the chat app at `http://127.0.0.1:5173`, TrueForge's chat UI (SingleAgent `cartographer`) plus a read-only live trace of the open Session's Turns and persisted events |
 | [`agents/`](agents/) | `@forge-lab/agents`: the Cartographer Agent spec and its instructions, plus the MCP servers it attaches |
+| [`mcp/`](mcp/) | `@forge-lab/mcp`: Cartographer's MCP server, one Bun process exposing the source, sessions and triage servers |
+| [`experiments/`](experiments/) | `@forge-lab/experiments`: one script per Experiment (`bun run --filter @forge-lab/experiments <name>`), its `<name>.expected.md`, and its record in `<name>-results/` |
+| [`redteam/`](redteam/) | `@forge-lab/redteam`: the promptfoo red-team config, runner and its results |
+| [`docs/harness-notes/`](docs/harness-notes/index.md) | The Harness Notes: which Experiments back which topic, and the user's own prose |
 | [`scripts/dev.ts`](scripts/dev.ts), [`scripts/apply.ts`](scripts/apply.ts) | `bun run dev` starts the whole local stack in one terminal tab (snapshot check, TrueForge, MCP server, apply, Vite) and stops it with Ctrl-C; `bun run apply` registers the specs on a running TrueForge (repo wins, diff shown; `-- --dry-run` writes nothing) |
-| [`snapshot.json`](snapshot.json), [`scripts/snapshot.ts`](scripts/snapshot.ts) | The Source Snapshot pin (0.180.0 → attested commit `d15fbad7`) and its lifecycle: `bun run snapshot` fetches and generates it read-only in `~/Library/Caches/forge-lab/trueforge-src/<sha>/`; `bun run snapshot:pin` re-pins after a TrueForge bump |
+| [`snapshot.json`](snapshot.json), [`scripts/snapshot.ts`](scripts/snapshot.ts) | The Source Snapshot pin (0.184.2 → attested commit `235518c2`) and its lifecycle: `bun run snapshot` fetches and generates it read-only in `~/Library/Caches/forge-lab/trueforge-src/<sha>/`; `bun run snapshot:pin` re-pins after a TrueForge bump |
 | [`docs/research/`](docs/research/) | Findings behind each research ticket, with superseded ones marked |
 | [`lefthook.yml`](lefthook.yml), [`scripts/hooks.ts`](scripts/hooks.ts), [`scripts/check-pins.ts`](scripts/check-pins.ts) | The git hooks and the checks they run (see below) |
-| [`.github/`](.github/) | CI (`workflows/ci.yml`), its verified-download actions, Dependabot and zizmor config; [`osv-scanner.toml`](osv-scanner.toml) is the accepted-advisories list |
+| [`.github/`](.github/) | CI (`workflows/ci.yml`, which calls `ci-local.yml` and `security.yml`), its verified-download actions, Dependabot and zizmor config; [`osv-scanner.toml`](osv-scanner.toml) is the accepted-advisories list |
 
 ## Git hooks
 
