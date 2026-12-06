@@ -1,0 +1,80 @@
+{
+  "session": "01m96espm2qs4yczmx6hpt4k28",
+  "exec": {
+    "status": "done",
+    "wallMs": 8022,
+    "metrics": {
+      "total_input_tokens": 7537,
+      "total_output_tokens": 408,
+      "total_tokens": 7945,
+      "total_cache_read_tokens": 0,
+      "total_reasoning_tokens": 145
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "sandbox.created": 1,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 0,
+    "answer": "The script ran successfully. Here are the three lines exactly as printed:\n\n```\n3.13.18 (main, Oct 25 2026, 18:31:23) [Clang 21.0.0 (clang-2100.3.34.2)]\nmacOS-27.2.1-arm64-arm-64bit\n500000500000\n```\n\n- **Line 1** — `sys.version`: Python 3.13.18 built with Clang 21.0.0\n- **Line 2** — `platform.platform()`: macOS 27.2.1, arm64 (Apple Silicon)\n- **Line 3** — `sum(range(1_000_001))`: 500000500000 (i.e., 0+1+...+1,000,000 = 1,000,000 × 1,000,001 / 2)"
+  },
+  "codeMode": {
+    "status": "done",
+    "wallMs": 30058,
+    "metrics": {
+      "total_input_tokens": 18056,
+      "total_output_tokens": 952,
+      "total_tokens": 19008,
+      "total_cache_read_tokens": 16128,
+      "total_reasoning_tokens": 430
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 4,
+      "mcp.initialize": 1,
+      "tool.response": 3,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "list_tools",
+      "get_tool_info",
+      "exec"
+    ],
+    "usedMetaTools": true,
+    "usedSubagent": false,
+    "cacheReadTokens": 16128,
+    "answer": "The script called `ask_wiki_question` twice on `truefoundry/trueforge` and printed the first 200 characters of each answer. Here is exactly what it printed:\n\n```\nQ: How is context compaction triggered?\n## Answer\n\nYou’re asking about `ContextCompaction` in `trueforge-core`: it runs as a pre-LLM context processor when compaction is enabled in the agent spec. \n\nThe threshold is an explicit `input_token\n----\nQ: How do tool approvals pause a turn?\n## Answer\n\nIn `AgentThread` / `AgentThreadOrchestrator`, a tool call that needs approval puts the thread in `user-input-required`; the turn surfaces `tool.approval_required` and then emits `turn.updat\n----\n```\n\n**Summary of what the two answers say:**\n1. **Context compaction** — implemented as `ContextCompaction` in `trueforge-core`, running as a pre-LLM context processor when compaction is enabled in the agent spec; the trigger threshold is an explicit `input_token...` setting.\n2. **Tool approvals pausing a turn** — in `AgentThread` / `AgentThreadOrchestrator`, a tool call needing approval sets the thread to `user-input-required`, the turn surfaces `tool.approval_required` and then emits `turn.updat...` (truncated at 200 chars)."
+  },
+  "trueforgeUpFromHost": true,
+  "isolation": {
+    "status": "done",
+    "wallMs": 8027,
+    "metrics": {
+      "total_input_tokens": 12363,
+      "total_output_tokens": 739,
+      "total_tokens": 13102,
+      "total_cache_read_tokens": 10368,
+      "total_reasoning_tokens": 120
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 10368,
+    "answer": "The snippet ran with exit code 0. Here is its output verbatim:\n\n```\nnet example.com: BLOCKED\nnet pypi.org: ALLOWED\nnet TrueForge direct: BLOCKED\nnet TrueForge via proxy: BLOCKED\nread real ~/.zshrc: BLOCKED\nread repo .env: BLOCKED\nwrite real ~/: BLOCKED\nwrite /tmp: BLOCKED\nsandbox HOME: /Users/<user>/Library/Application Support/trueforge/sandboxes/01m96espm2qs4yczmx6hpt4k28/01m96esqwbe6r5ranxdba0pgzm/.home\n```\n\nNotable results: only `pypi.org` was reachable over the network (general internet, localhost:8790 direct and via proxy all blocked), all reads/writes outside the sandbox (real `~/.zshrc`, repo `.env`, real home, `/tmp`) were blocked, and the sandbox's `HOME` points to a sandbox-scoped `.home` directory under the TrueForge sandboxes path."
+  }
+}

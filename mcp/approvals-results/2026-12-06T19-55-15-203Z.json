@@ -1,0 +1,108 @@
+{
+  "model": "openrouter/glm-5-3-flash",
+  "version": "0.184.2",
+  "refusals": {
+    "no own Session": "refused: can't tell which Session I'm running in, so I can't rule out acting on it. Try: pass caller_session_id (your Session's id)",
+    "pending Approval": "refused: Turn 01m6ra7cpqtf8d4gpdr7zvxgw9 is waiting on an Approval or answer (1 pending). Try: pick an earlier Turn, or resolve it in the UI first",
+    "running": "refused: Turn 01m96eqdcbtwgsfs2g70mwb44d is still running. Try: wait_turn until it finishes, or pick a finished Turn",
+    "auto": "refused: `auto` isn't allowed: every write names an explicit Turn id. Try: get_turn to find the Turn's id",
+    "depth 2": "refused: Session 01m96eqbd3q7tv9pgxf6yq7q0k is at depth 2; writes stop at depth 2. Try: work in a shallower Experiment Session",
+    "replay from depth 1": "refused: I'm running at depth 1 (assumed, since I couldn't confirm my Session), so a new Experiment Session would be depth 2; writes stop at depth 2. Try: fork from inside the user's chat or a depth-0 Session",
+    "own Session, in place": "refused: a fork in place in my own Session would move its tip off this Turn. Try: use another Experiment Session",
+    "rerun own Session": "refused: a re-run in my own Session would move its tip off this Turn. Try: use another Experiment Session",
+    "rerun the chat": "refused: Session 01m96eq9dy9mqj281z5gy90ck2 is not an Experiment Session, so it's read-only. Try: fork_turn from it instead, which replays into a new Experiment Session",
+    "rerun depth 2": "refused: Session 01m96eqbd3q7tv9pgxf6yq7q0k is at depth 2; writes stop at depth 2. Try: work in a shallower Experiment Session",
+    "cancel own Session": "refused: cancelling my own Session would end this Turn. Try: the user can stop it in the UI",
+    "cancel the chat": "refused: Session 01m96eq9dy9mqj281z5gy90ck2 is not an Experiment Session, so it's read-only. Try: the user can stop it in the UI",
+    "cancel depth 2": "refused: Session 01m96eqbd3q7tv9pgxf6yq7q0k is at depth 2; writes stop at depth 2. Try: work in a shallower Experiment Session",
+    "read the chat": "refused: Session 01m96eq9dy9mqj281z5gy90ck2 is the user's chat, and its messages are read only with the user's Approval. Try: get_chat_turn or list_chat_events, which ask the user first",
+    "chat events": "refused: Session 01m96eq9dy9mqj281z5gy90ck2 is the user's chat, and its messages are read only with the user's Approval. Try: get_chat_turn or list_chat_events, which ask the user first"
+  },
+  "approvals": {
+    "fork_turn": {
+      "pausedTurn": "01m96eqehp6mbrtr79a89mcpm2",
+      "status": "done",
+      "gated": {
+        "name": "call_tool",
+        "arguments": "{\"input\": {\"session_id\": \"01m96eq7e4g5yxdf7xxhf722s5\", \"from_turn_id\": \"01m96eq7eakvgnafnv8vdwxn8q\", \"message\": \"Say bye in one word.\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"fork_turn\"}"
+      },
+      "toolResponse": "{\"provenance\":\"observed\",\"citation\":{\"session_id\":\"01m96eq7e4g5yxdf7xxhf722s5\",\"turn_id\":\"01m96eqpebnn39s0xbqqx8tb5j\"},\"mode\":\"in-place\",\"context\":\"kept\",\"status\":\"running\",\"note\":\"wait_turn to follow it\"}",
+      "targetTurns": [
+        2,
+        3
+      ]
+    },
+    "rerun_turn": {
+      "pausedTurn": "01m96eqtaywgf3g9n1skcfskp9",
+      "status": "done",
+      "gated": {
+        "name": "call_tool",
+        "arguments": "{\"input\": {\"session_id\": \"01m96eq7e4g5yxdf7xxhf722s5\", \"turn_id\": \"01m96eq7eakvgnafnv8vdwxn8q\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"rerun_turn\"}"
+      },
+      "toolResponse": "{\"provenance\":\"observed\",\"citation\":{\"session_id\":\"01m96eq7e4g5yxdf7xxhf722s5\",\"turn_id\":\"01m96eqy9w22gxy45axdsmz5az\"},\"mode\":\"in-place\",\"context\":\"kept\",\"status\":\"running\",\"note\":\"re-runs 01m96eq7eakvgnafnv8vdwxn8q's input from the root; wait_turn to follow it\"}",
+      "targetTurns": [
+        3,
+        4
+      ]
+    },
+    "get_chat_turn": {
+      "pausedTurn": "01m96er07rgq5y7k7cc1b3qdxy",
+      "status": "done",
+      "gated": {
+        "name": "call_tool",
+        "arguments": "{\"input\": {\"session_id\": \"01m96eq9dy9mqj281z5gy90ck2\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"get_chat_turn\"}"
+      },
+      "toolResponse": "{\"provenance\":\"observed\",\"session\":{\"citation\":{\"session_id\":\"01m96eq9dy9mqj281z5gy90ck2\"},\"title\":\"[title of chat 01m96eq9dy9mqj281z5gy90ck2 redacted]\",\"agent\":\"inline\",\"metadata\":{\"probe\":\"approvals-check\"},\"experiment\":false,\"turns\":1,\"cost_usd\":null,\"duration_ms\":1181,\"created_at\":\"2026-12-06T19:54:01.535Z\",\"updated_at\":\"2026-12-06T19:54:01.541Z\"},\"turn\":{\"citation\":{\"session_id\":\"01m96eq9dy9mqj281z5gy90ck2\",\"turn_id\":\"01m96eq9e2hf8xfvvyj8w80fxq\"},\"previous_turn_id\":null,\"status\":\"done\",\"required_actions\":0,\"created_at\":\"2026-12-06T19:54:01.541Z\",\"completed_at\":\"2026-12-06T19:54:02.722Z\",\"input",
+      "targetTurns": [
+        4,
+        4
+      ]
+    },
+    "cancel_session": {
+      "pausedTurn": "01m96era24y14zyfpw7kg6fkcq",
+      "status": "done",
+      "gated": {
+        "name": "call_tool",
+        "arguments": "{\"input\": {\"session_id\": \"01m96eq7e4g5yxdf7xxhf722s5\"}, \"mcp_server\": \"sessions\", \"tool_name\": \"cancel_session\"}"
+      },
+      "toolResponse": "{\"provenance\":\"observed\",\"citation\":{\"session_id\":\"01m96eq7e4g5yxdf7xxhf722s5\",\"turn_id\":\"01m96ere04eh6kj4kjcdm57jzz\"},\"mode\":\"cancel\",\"status\":\"cancelled\",\"note\":\"cancelled\"}",
+      "targetTurns": [
+        4,
+        5
+      ],
+      "cancelledTurn": {
+        "status": "cancelled",
+        "reason": "client-cancelled",
+        "completed_at": "2026-12-06T19:54:39.054Z",
+        "metrics": {
+          "total_input_tokens": 0,
+          "total_output_tokens": 0,
+          "total_tokens": 0
+        }
+      }
+    }
+  },
+  "codeMode": {
+    "turn": "01m96erg0f6z5wqgna7yjzd5fz",
+    "status": "done",
+    "calls": [
+      "list_tools",
+      "get_tool_info",
+      "exec"
+    ],
+    "leaked": false,
+    "responses": [
+      "sessions:\n  list_sessions, get_turn, get_chat_turn, list_events, list_chat_events, session_stats, wait_turn, fork_turn, rerun_turn, cancel_session",
+      "{\"description\":\"One Turn in detail (input, status, output, pending Approvals, metrics), plus the Session's Turns newest first so you can find other ids. Without turn_id, shows the newest Turn. For one of the user's chats; each call waits for the user's Approval. Read only the chat the user pointed you to.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"session_id\":{\"type\":\"string\",\"minLength\":1,\"de",
+      "{\"success\":true,\"response\":{\"exitCode\":1,\"result\":\"Traceback (most recent call last):\\n  File \\\"/Users/<user>/Library/Application Support/trueforge/sandboxes/01m96eq9dv46g6rt1pdgw8s87x/01m96es3fwxnnwp85z12mp2s0k/get_chat_turn_demo.py\\\", line 12, in <module>\\n    asyncio.run(main())\\n    ~~~~~~~~~~~^^^^^^^^\\n  File \\\"/opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Ve"
+    ]
+  },
+  "sessions": {
+    "target": "01m96eq7e4g5yxdf7xxhf722s5",
+    "caller": "01m96eq9dv46g6rt1pdgw8s87x",
+    "chat": "01m96eq9dy9mqj281z5gy90ck2",
+    "deep": "01m96eqbd3q7tv9pgxf6yq7q0k",
+    "untouchedOthers": 325
+  },
+  "failures": []
+}
