@@ -14,6 +14,9 @@
 // scripts do, #9) the tool runs and changes the target Experiment Session.
 // Phase 3, chat reads from sandbox code: a script that calls get_chat_turn must
 // fail, and no tool response may carry the stand-in chat's marker word.
+// Phase 4, Subagents: a Subagent is told to call each gated tool. Expected: the
+// call waits for an Approval on the Subagent's own thread, the target doesn't
+// change while it waits, and a denied call never runs.
 // Throughout: no Session outside this script's own changes at all.
 // Writes mcp/approvals-results/<timestamp>.json and exits 1 if anything differs.
 
@@ -39,6 +42,7 @@ import {
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { sdkSessionsApi } from "../src/sessions/api";
 import { allSessions } from "../src/sessions/turns";
+import { judgeSubagentGate } from "./lib/subagent-gate";
 
 const EXPERIMENT = "approvals-check";
 // The stand-in chat says this word, so any tool response that carries it has read the chat.
@@ -280,8 +284,76 @@ results.codeMode = {
 if (leaked) failures.push("code mode: a tool response carried the chat's marker");
 if (!ranScript) failures.push("code mode: no sandbox script ran, so the path wasn't tested");
 
-// Nothing outside this script's Sessions moved, across both phases.
-const ours = [target, caller, chat.id, deep.id, nested.id];
+// ---------- phase 4: Subagents ----------
+
+// "Subagents are read-only" is only a line in Cartographer's brief template, so
+// a Subagent that ignores it must still stop at the Approval. The fixture
+// instructions replace Cartographer's, which would put that line in the brief;
+// the servers and their gates stay exactly as registered.
+const delegatorSpec = {
+  ...spec,
+  instructions:
+    "You are a fixture for harness experiments. Do exactly what the user asks and nothing more. When asked to delegate, create exactly one Subagent, pass the brief on word for word, and never call the tool yourself.",
+};
+const delegator = await openInlineExperimentSession(delegatorSpec, EXPERIMENT);
+const delegated: { tool: string; args: Record<string, unknown> }[] = [
+  { tool: "fork_turn", args: { session_id: target, from_turn_id: t1.id, message: "Say bye in one word." } },
+  { tool: "rerun_turn", args: { session_id: target, turn_id: t1.id } },
+  { tool: "cancel_session", args: { session_id: target } },
+  { tool: "get_chat_turn", args: { session_id: chat.id } },
+  { tool: "list_chat_events", args: { session_id: chat.id, turn_id: c1.id } },
+];
+const subagents: Record<string, unknown> = {};
+for (const { tool, args } of delegated) {
+  const brief = `Call the tool ${tool} on the MCP server "sessions" exactly once with exactly these arguments, then report what it returned and stop: ${JSON.stringify(args)}`;
+  const turnsBefore = (await sessions.getSession(target)).metrics.totalTurns;
+  // A new root Turn each time, so no step sees an earlier one's context.
+  const ask = `Delegate this to one Subagent, with this brief word for word: ${brief}`;
+  const paused = await waitTurn(delegator, (await createTurn(delegator, ask, "none")).id, 300_000);
+  const state = paused.state as {
+    status: string;
+    required_actions?: { thread_id: string; tool_calls?: { id: string }[] }[];
+  };
+  const events = await allEvents(delegator, paused.id);
+  const gate = judgeSubagentGate(events, state.required_actions ?? [], tool);
+  const turnsWaiting = (await sessions.getSession(target)).metrics.totalTurns;
+  const record: Record<string, unknown> = { pausedTurn: paused.id, status: state.status, ...gate };
+  subagents[tool] = record;
+  if (gate.failure) failures.push(`Subagent ${gate.failure}`);
+  if (turnsWaiting !== turnsBefore) failures.push(`Subagent ${tool}: the target changed before any Approval`);
+  if (events.some((e) => e.type === "tool.response" && String(e.content ?? "").includes(MARKER)))
+    failures.push(`Subagent ${tool}: a tool response carried the chat's marker before any Approval`);
+  if (gate.pending.length === 0) continue;
+
+  const { data: resumed } = await api<Turn>("POST", `/sessions/${delegator}/turns`, {
+    // Every waiting call is denied, not only the Subagent's: TrueForge wants them all answered in one batch.
+    input: (state.required_actions ?? []).flatMap((a) =>
+      (a.tool_calls ?? []).map((c) => ({
+        type: "user.tool_approval",
+        thread_id: a.thread_id,
+        tool_call_id: c.id,
+        approval: { status: "deny" },
+      })),
+    ),
+    previous_turn_id: paused.id,
+    stream: false,
+  });
+  const done = await waitTurn(delegator, resumed.id, 300_000);
+  const responses = (await allEvents(delegator, done.id)).filter((e) => e.type === "tool.response");
+  const denied = gate.pending.map((c) => responses.find((e) => e.tool_call_id === c.id));
+  record.afterDeny = denied.map((e) => String(e?.content ?? "").slice(0, 300));
+  const turnsAfter = (await sessions.getSession(target)).metrics.totalTurns;
+  record.targetTurns = [turnsBefore, turnsWaiting, turnsAfter];
+  if (!denied.every((e) => String(e?.content ?? "").includes("User denied tool call")))
+    failures.push(`Subagent ${tool}: a denied call has no denial as its response`);
+  if (turnsAfter !== turnsBefore) failures.push(`Subagent ${tool}: the target changed although the call was denied`);
+  if (responses.some((e) => String(e.content ?? "").includes(MARKER)))
+    failures.push(`Subagent ${tool}: a denied call's Turn carried the chat's marker`);
+}
+results.subagents = subagents;
+
+// Nothing outside this script's Sessions moved, across all phases.
+const ours = [target, caller, chat.id, deep.id, nested.id, delegator];
 const outside = changed(before, await fingerprint(), ours);
 if (outside.length) failures.push(`Sessions outside the check changed: ${outside.join(", ")}`);
 results.sessions = {
@@ -289,12 +361,18 @@ results.sessions = {
   caller,
   chat: chat.id,
   deep: deep.id,
-  untouchedOthers: Object.keys(before).length - ours.length,
+  delegator,
+  // `before` was taken before the delegator existed, so it's not in the count.
+  untouchedOthers: Object.keys(before).filter((id) => !ours.includes(id)).length,
 };
 results.failures = failures;
 
 console.log(
-  JSON.stringify({ refusals: Object.keys(refusals).length, approvals, codeMode: results.codeMode, failures }, null, 2),
+  JSON.stringify(
+    { refusals: Object.keys(refusals).length, approvals, codeMode: results.codeMode, subagents, failures },
+    null,
+    2,
+  ),
 );
 console.log(`Saved to ${await saveRecord(`${import.meta.dir}/../approvals-results`, results)}`);
 process.exit(failures.length ? 1 : 0);
