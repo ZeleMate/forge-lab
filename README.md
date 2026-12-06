@@ -66,7 +66,7 @@ Never skip the hooks with `--no-verify`. If a hook is wrong, fix the hook in its
 
 ## Repo baseline
 
-The CI, security and agent setup comes from [`ZeleMate/repo-template`](https://github.com/ZeleMate/repo-template), adopted at v0.3.0 and adapted to Bun, Biome and Lefthook ([`.copier-answers.yml`](.copier-answers.yml); `uvx copier update --trust` pulls later versions). See the [setup checklist](docs/SETUP.md), [architecture decisions](docs/decisions/), [threat model](docs/THREAT_MODEL.md), [agent policy](docs/agent-policy.md) and [contributing guide](CONTRIBUTING.md).
+The CI, security and agent setup comes from [`ZeleMate/repo-template`](https://github.com/ZeleMate/repo-template), adopted at v0.3.0 and adapted to Bun, Biome and Lefthook ([`.copier-answers.yml`](.copier-answers.yml); `uv run --no-build --project .github/tools copier update --trust` pulls later versions with the Copier version locked in `.github/tools/uv.lock`). See the [setup checklist](docs/SETUP.md), [architecture decisions](docs/decisions/), [threat model](docs/THREAT_MODEL.md), [agent policy](docs/agent-policy.md) and [contributing guide](CONTRIBUTING.md).
 
 ## Licence
 

@@ -11,14 +11,9 @@ ignoreUntil = 2027-01-24
 reason = "zod 3.25.76 (no patched 3.x) via @ag-ui/core 0.0.53 (@openuidev/react-headless under the TrueForge UI) and @anthropic-ai/sandbox-runtime 0.0.77 (TrueForge's local sandbox); both parents need ^3. Unreachable: react-headless imports only @ag-ui/core's EventType enum and no schema parses, and sandbox-runtime parses with zod only in its srt CLI's config loader, while TrueForge imports just SandboxManager. See THREAT_MODEL.md section 6."
 
 [[IgnoredVulns]]
-id = "GHSA-ghv9-86vm-4v8m"
-ignoreUntil = 2026-12-15
-reason = "cross-spawn 7.0.6 (critical, Windows only: argument injection through cmd.exe when spawning batch files), via @modelcontextprotocol/sdk and /client (^7.0.5; TrueForge, the MCP workspace, promptfoo), @posthog/core (^7.0.6; promptfoo) and @opencode-ai/sdk 1.19.6 (pins 7.0.6; promptfoo, optional). Unreachable: on macOS and Linux cross-spawn calls child_process.spawn directly, with no cmd.exe, and forge-lab runs only on the owner's Mac and ubuntu CI. The fix (7.1.0, 2026-11-28) is inside the ^7 ranges but under the 7-day release age until 2026-12-05; after that, refresh the lock, and keep this entry only while @opencode-ai/sdk still pins 7.0.6. See THREAT_MODEL.md section 6."
-
-[[IgnoredVulns]]
-id = "GHSA-m6qr-m48x-3xhh"
-ignoreUntil = 2026-12-15
-reason = "cross-spawn 7.0.6 (high, Windows only: backslashes before a double quote are under-doubled when quoting for cmd.exe, so an argument can split or swallow the next ones), published 2026-12-04, the same copy and parents as GHSA-ghv9-86vm-4v8m. Unreachable: on macOS and Linux cross-spawn calls child_process.spawn directly, with no cmd.exe, and forge-lab runs only on the owner's Mac and ubuntu CI. The fix (7.1.0, 2026-11-28) is inside the ^7 ranges but under the 7-day release age until 2026-12-05; after that, refresh the lock, and keep this entry only while @opencode-ai/sdk still pins 7.0.6. See THREAT_MODEL.md section 6."
+id = "GHSA-3924-r96c-gp9w"
+ignoreUntil = 2026-12-14
+reason = "minimatch 11.0.9 (low: a __proto__ key in the options object poisons the shared matcher cache for later callers), via ts-morph 28.0.0 (the harness and MCP workspaces), glob 14.0.6 (promptfoo) and @modelcontextprotocol/server-filesystem 2.3.0 (promptfoo). Unreachable: every caller passes a literal options object (ts-morph none, server-filesystem { dot: true }, glob its own copy), so no options object ever carries an own __proto__ key. The fix (11.0.10, 2026-11-30) is inside every parent's ^11 range but under the 7-day release age until 2026-12-07; after that, refresh the lock and drop this entry."
 
 [[IgnoredVulns]]
 id = "GHSA-37g9-w4hg-h9qr"
@@ -119,6 +114,11 @@ reason = "tar 7.5.24 (high: incomplete NUL-byte truncation in read entry names c
 id = "GHSA-xm6h-2993-3ch9"
 ignoreUntil = 2027-01-15
 reason = "tar 7.5.24 (high: extraction PathReservations.getDirs() has quadratic memory on deep symlink linkpaths), via @daytona/sdk 0.218.0 (^7.5.22) under TrueForge, its only parent. Published 2026-12-02 in a batch of 19 tar advisories, all in archive reading or extraction (Parser, ReadEntry, Unpack, tar.x). Unreachable: @daytona/sdk only calls tar.create, packing local files for a snapshot build context in ObjectStorage, never reads or extracts an archive, and only with a Daytona sandbox provider, which forge-lab doesn't configure (it uses the local sandbox). The fix is in tar 8.x, outside ^7.5.22, so it waits for a TrueForge or @daytona/sdk bump. Re-check then."
+
+[[IgnoredVulns]]
+id = "GHSA-9239-v992-p74f"
+ignoreUntil = 2027-01-15
+reason = "tar 7.5.24 (high: tar.t() and tar.x() inflate a compressed chunk before maxDecompressionRatio is checked, so a 65 KB archive exhausts memory), published 2026-12-05, via @daytona/sdk 0.218.0 (^7.5.22) under TrueForge, its only parent. Unreachable: @daytona/sdk only calls tar.create, packing local files for a snapshot build context in ObjectStorage, never reads or extracts an archive, and only with a Daytona sandbox provider, which forge-lab doesn't configure (it uses the local sandbox). The fix is in tar 8.0.0, outside ^7.5.22, so it waits for a TrueForge or @daytona/sdk bump. Re-check then."
 
 [[IgnoredVulns]]
 id = "GHSA-238p-pmpm-9mq7"

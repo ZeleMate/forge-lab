@@ -13,7 +13,7 @@ Agents follow the same runbooks, but the steps marked **owner** are yours: they 
 
 ## Quarterly checklist
 
-- [ ] `uvx copier update --trust` to pull template changes (the weekly `template-update` workflow opens an issue when one is available).
+- [ ] `uv run --no-build --project .github/tools copier update --trust` to pull template changes with the locked Copier (the weekly `template-update` workflow opens an issue when one is available).
 - [ ] Review the accepted advisories whose date has passed in `osv-scanner.toml`, and §6 of the [threat model](../THREAT_MODEL.md).
 - [ ] Review tooling versions and the threat model; re-run the live checks if TrueForge moved (see the table under the threat model's §5).
 - [ ] Rotate the secrets that are due ([secrets.md](../secrets.md)).
