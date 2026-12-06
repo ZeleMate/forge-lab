@@ -1,0 +1,848 @@
+{
+  "mode": "full",
+  "startedAt": "2026-12-06T19:56:07.556Z",
+  "E10_healthz": {
+    "status": "ok",
+    "version": "0.184.2"
+  },
+  "register_probe_mcp": {
+    "status": 200,
+    "body": "{\"data\":{\"name\":\"session-probe\",\"manifest\":{\"type\":\"remote\",\"name\":\"session-probe\",\"url\":\"http://127.0.0.1:8799/mcp\",\"description\":\"Throwaway probe server for the session API live check.\"},\"auth_status\":{\"status\":\"not_required\"}}}"
+  },
+  "E1_E3_whoami": {
+    "turns": {
+      "a1": {
+        "id": "01m96ev4gqc2697kh49srexkw8",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 4099,
+          "total_output_tokens": 9,
+          "total_tokens": 4108,
+          "total_cache_read_tokens": 0,
+          "total_reasoning_tokens": 1
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "mcp.initialize": 1,
+          "model.message": 2,
+          "tool.response": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [
+          "whoami"
+        ],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 0,
+        "mcpInit": [
+          {
+            "name": "session-probe",
+            "id": "session-probe",
+            "session_id": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b",
+            "transport_type": "streamable-http"
+          }
+        ]
+      },
+      "a2": {
+        "id": "01m96ev6fj4xx7taqa896594rm",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 4211,
+          "total_output_tokens": 51,
+          "total_tokens": 4262,
+          "total_cache_read_tokens": 4096,
+          "total_reasoning_tokens": 42
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "model.message": 2,
+          "tool.response": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [
+          "whoami"
+        ],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 4096,
+        "mcpInit": []
+      },
+      "b1": {
+        "id": "01m96ev8eawk4aqzbz79fbe6jf",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 4125,
+          "total_output_tokens": 35,
+          "total_tokens": 4160,
+          "total_cache_read_tokens": 3584,
+          "total_reasoning_tokens": 26
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "mcp.initialize": 1,
+          "model.message": 2,
+          "tool.response": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [
+          "whoami"
+        ],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 3584,
+        "mcpInit": [
+          {
+            "name": "session-probe",
+            "id": "session-probe",
+            "session_id": "b1905f04-4e6e-4f6b-bb5d-fa95623d31c2",
+            "transport_type": "streamable-http"
+          }
+        ]
+      }
+    },
+    "sessions": {
+      "A": "01m96ev4gkz0t14bdw9mr2nnp5",
+      "B": "01m96ev8e9sqb8xznfcbaya0g8"
+    },
+    "calls": [
+      {
+        "driverSession": "01m96ev4gkz0t14bdw9mr2nnp5",
+        "driverTurn": "01m96ev4gqc2697kh49srexkw8",
+        "mcpSessionId": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b",
+        "meta": null,
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "connection": "keep-alive",
+          "content-length": "88",
+          "content-type": "application/json",
+          "host": "127.0.0.1:8799",
+          "mcp-protocol-version": "2025-11-25",
+          "mcp-session-id": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b",
+          "sec-fetch-mode": "cors",
+          "user-agent": "trueforge/0.184.2"
+        },
+        "correlation": {
+          "matches": [
+            {
+              "session": "01m96ev4gkz0t14bdw9mr2nnp5",
+              "turn": "01m96ev4gqc2697kh49srexkw8"
+            }
+          ],
+          "scannedSessions": 13
+        },
+        "inFlight": [
+          {
+            "turn": "01m96ev4gqc2697kh49srexkw8",
+            "isDriversTurn": true,
+            "status": "running",
+            "hasMetrics": false,
+            "eventTypes": [
+              "turn.created",
+              "mcp.initialize",
+              "model.message"
+            ],
+            "toolCallNames": [
+              "whoami"
+            ],
+            "hasToolResponse": false
+          }
+        ]
+      },
+      {
+        "driverSession": "01m96ev4gkz0t14bdw9mr2nnp5",
+        "driverTurn": "01m96ev6fj4xx7taqa896594rm",
+        "mcpSessionId": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b",
+        "meta": null,
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "connection": "keep-alive",
+          "content-length": "88",
+          "content-type": "application/json",
+          "host": "127.0.0.1:8799",
+          "mcp-session-id": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b",
+          "sec-fetch-mode": "cors",
+          "user-agent": "trueforge/0.184.2"
+        },
+        "correlation": {
+          "matches": [
+            {
+              "session": "01m96ev4gkz0t14bdw9mr2nnp5",
+              "turn": "01m96ev4gqc2697kh49srexkw8"
+            }
+          ],
+          "scannedSessions": 13
+        },
+        "inFlight": [
+          {
+            "turn": "01m96ev6fj4xx7taqa896594rm",
+            "isDriversTurn": true,
+            "status": "running",
+            "hasMetrics": false,
+            "eventTypes": [
+              "turn.created",
+              "model.message"
+            ],
+            "toolCallNames": [
+              "whoami"
+            ],
+            "hasToolResponse": false
+          }
+        ]
+      },
+      {
+        "driverSession": "01m96ev8e9sqb8xznfcbaya0g8",
+        "driverTurn": "01m96ev8eawk4aqzbz79fbe6jf",
+        "mcpSessionId": "b1905f04-4e6e-4f6b-bb5d-fa95623d31c2",
+        "meta": null,
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "connection": "keep-alive",
+          "content-length": "88",
+          "content-type": "application/json",
+          "host": "127.0.0.1:8799",
+          "mcp-protocol-version": "2025-11-25",
+          "mcp-session-id": "b1905f04-4e6e-4f6b-bb5d-fa95623d31c2",
+          "sec-fetch-mode": "cors",
+          "user-agent": "trueforge/0.184.2"
+        },
+        "correlation": {
+          "matches": [
+            {
+              "session": "01m96ev8e9sqb8xznfcbaya0g8",
+              "turn": "01m96ev8eawk4aqzbz79fbe6jf"
+            }
+          ],
+          "scannedSessions": 14
+        },
+        "inFlight": [
+          {
+            "turn": "01m96ev8eawk4aqzbz79fbe6jf",
+            "isDriversTurn": true,
+            "status": "running",
+            "hasMetrics": false,
+            "eventTypes": [
+              "turn.created",
+              "mcp.initialize",
+              "model.message"
+            ],
+            "toolCallNames": [
+              "whoami"
+            ],
+            "hasToolResponse": false
+          }
+        ]
+      },
+      {
+        "driverSession": "01m96ew1y72gk6qs30gd3nvd3q",
+        "driverTurn": "01m96ewngw824v0gkcdwt0amj4",
+        "mcpSessionId": "6bec3204-ec29-44c7-84d1-6eedd5741a5e",
+        "meta": null,
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "connection": "keep-alive",
+          "content-length": "88",
+          "content-type": "application/json",
+          "host": "127.0.0.1:8799",
+          "mcp-session-id": "6bec3204-ec29-44c7-84d1-6eedd5741a5e",
+          "sec-fetch-mode": "cors",
+          "user-agent": "trueforge/0.184.2"
+        },
+        "correlation": {
+          "matches": [
+            {
+              "session": "01m96ew1y72gk6qs30gd3nvd3q",
+              "turn": "01m96ew1y844wd8h6ymj2mm5zj"
+            }
+          ],
+          "scannedSessions": 18
+        },
+        "inFlight": [
+          {
+            "turn": "01m96ewngw824v0gkcdwt0amj4",
+            "isDriversTurn": true,
+            "status": "running",
+            "hasMetrics": false,
+            "eventTypes": [
+              "turn.created",
+              "model.message"
+            ],
+            "toolCallNames": [
+              "whoami"
+            ],
+            "hasToolResponse": false
+          }
+        ]
+      }
+    ],
+    "probeLog": [
+      {
+        "at": "2026-12-06T19:56:07.580Z",
+        "httpMethod": "POST",
+        "rpcMethod": "initialize",
+        "mcpSessionId": null
+      },
+      {
+        "at": "2026-12-06T19:56:07.582Z",
+        "httpMethod": "POST",
+        "rpcMethod": "notifications/initialized",
+        "mcpSessionId": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b"
+      },
+      {
+        "at": "2026-12-06T19:56:07.583Z",
+        "httpMethod": "GET",
+        "mcpSessionId": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b"
+      },
+      {
+        "at": "2026-12-06T19:56:07.583Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/list",
+        "mcpSessionId": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b"
+      },
+      {
+        "at": "2026-12-06T19:56:08.279Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "mcpSessionId": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b"
+      },
+      {
+        "at": "2026-12-06T19:56:09.589Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/list",
+        "mcpSessionId": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b"
+      },
+      {
+        "at": "2026-12-06T19:56:10.438Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "mcpSessionId": "e7a8c8f3-6d30-40dc-9859-f87c96d79a6b"
+      },
+      {
+        "at": "2026-12-06T19:56:11.596Z",
+        "httpMethod": "POST",
+        "rpcMethod": "initialize",
+        "mcpSessionId": null
+      },
+      {
+        "at": "2026-12-06T19:56:11.597Z",
+        "httpMethod": "POST",
+        "rpcMethod": "notifications/initialized",
+        "mcpSessionId": "b1905f04-4e6e-4f6b-bb5d-fa95623d31c2"
+      },
+      {
+        "at": "2026-12-06T19:56:11.598Z",
+        "httpMethod": "GET",
+        "mcpSessionId": "b1905f04-4e6e-4f6b-bb5d-fa95623d31c2"
+      },
+      {
+        "at": "2026-12-06T19:56:11.598Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/list",
+        "mcpSessionId": "b1905f04-4e6e-4f6b-bb5d-fa95623d31c2"
+      },
+      {
+        "at": "2026-12-06T19:56:12.207Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "mcpSessionId": "b1905f04-4e6e-4f6b-bb5d-fa95623d31c2"
+      }
+    ],
+    "headerNamesSeen": [
+      "accept",
+      "accept-encoding",
+      "accept-language",
+      "connection",
+      "content-length",
+      "content-type",
+      "host",
+      "mcp-protocol-version",
+      "mcp-session-id",
+      "sec-fetch-mode",
+      "user-agent"
+    ]
+  },
+  "E4_self_cancel": {
+    "caller": {
+      "id": "01m96evad39eqy15zyt71npw0q",
+      "state": {
+        "status": "cancelled",
+        "reason": "cancelled-for-next-turn",
+        "completed_at": "2026-12-06T19:56:14.149Z"
+      },
+      "eventTypes": [
+        "turn.created",
+        "model.message",
+        "turn.done"
+      ]
+    },
+    "toolSaw": {
+      "createStatus": 200,
+      "newTurn": "01m96evay5e2v3vs9re83gt6qq",
+      "newTurnPrevious": "01m96evad39eqy15zyt71npw0q",
+      "callerStateSeenByToolAfter4s": {
+        "status": "cancelled",
+        "reason": "cancelled-for-next-turn",
+        "completed_at": "2026-12-06T19:56:14.149Z"
+      }
+    },
+    "forked": {
+      "id": "01m96evay5e2v3vs9re83gt6qq",
+      "previous_turn_id": "01m96evad39eqy15zyt71npw0q",
+      "status": "done",
+      "answer": "forked"
+    }
+  },
+  "E6_fork_from_cancelled": {
+    "cancelledForNextTurn": {
+      "from": {
+        "id": "01m96evad39eqy15zyt71npw0q",
+        "state": {
+          "status": "cancelled",
+          "reason": "cancelled-for-next-turn",
+          "completed_at": "2026-12-06T19:56:14.149Z"
+        }
+      },
+      "fork": {
+        "id": "01m96evfa2q1b2yn37by35h6sm",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 2181,
+          "total_output_tokens": 37,
+          "total_tokens": 2218,
+          "total_cache_read_tokens": 2048,
+          "total_reasoning_tokens": 34
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "model.message": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 2048
+      },
+      "answer": "ok"
+    },
+    "clientCancelled": {
+      "cancelCall": {
+        "status": 200,
+        "body": "{}"
+      },
+      "from": {
+        "id": "01m96evh8tvdbbkr2hta0sb98j",
+        "state": {
+          "status": "cancelled",
+          "reason": "client-cancelled",
+          "completed_at": "2026-12-06T19:56:25.639Z",
+          "metrics": {
+            "total_input_tokens": 0,
+            "total_output_tokens": 0,
+            "total_tokens": 0
+          }
+        }
+      },
+      "fork": {
+        "id": "01m96evp5b02jfj4bfgb4jq9h8",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 2050,
+          "total_output_tokens": 81,
+          "total_tokens": 2131,
+          "total_cache_read_tokens": 1088,
+          "total_reasoning_tokens": 79
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "model.message": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 1088
+      },
+      "answer": "ok"
+    }
+  },
+  "E5_fork_from_paused": {
+    "paused": {
+      "id": "01m96evr4grn3k63s5h6ytrbnc",
+      "state": {
+        "status": "done",
+        "output": null,
+        "required_actions": [
+          {
+            "type": "tool.approval_required",
+            "id": "01m96evrrpq79k0embwceqtkc0",
+            "created_at": "2026-12-06T19:56:28.310Z",
+            "thread_id": "main",
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-8bc28ba0b087ac1c",
+                "source_event_id": "01m96evr4sxyhbhfwmrwm4azzk"
+              }
+            ]
+          }
+        ],
+        "completed_at": "2026-12-06T19:56:28.310Z",
+        "metrics": {
+          "total_input_tokens": 2035,
+          "total_output_tokens": 24,
+          "total_tokens": 2059,
+          "total_cache_read_tokens": 1792,
+          "total_reasoning_tokens": 18
+        }
+      },
+      "eventTypes": [
+        "turn.created",
+        "mcp.initialize",
+        "model.message",
+        "tool.approval_required",
+        "turn.done"
+      ]
+    },
+    "forkAttempt": {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"01m96evt3bse1dha0270g2pen2\",\"session_id\":\"01m96evr4c5m7y2052t2e9f4r2\",\"previous_turn_id\":\"01m96evr4grn3k63s5h6ytrbnc\",\"input\":[{\"type\":\"user.message\",\"content\":\"Reply with the word ok.\"}],\"state\":{\"status\":\"running\"},\"created_at\":\"2026-12-06T19:56:29.676Z\"}}"
+    }
+  },
+  "E11_replay": {
+    "source": "01m96evt3ez3z7fs4awtzn1btp",
+    "specCopySource": "GET /agents/{id} manifest",
+    "createInline": {
+      "status": 201,
+      "agent": {
+        "type": "inline",
+        "spec": {
+          "model": {
+            "name": "openrouter/glm-5-3-flash",
+            "params": {
+              "max_tokens": 16384
+            }
+          },
+          "instructions": "You are a fixture for harness experiments. Do exactly what the user asks and nothing more. When asked to call a tool, call it exactly once, then answer in one short sentence.",
+          "mcp_servers": [
+            {
+              "name": "session-probe",
+              "enable_tools": [
+                "@all"
+              ],
+              "disable_tools": [],
+              "preload_tools": [],
+              "require_approval_for_tools": [
+                "@write",
+                "@destructive"
+              ],
+              "preload": true
+            }
+          ],
+          "config": {
+            "iteration_limit": 6,
+            "sandbox": {
+              "enabled": false,
+              "file_downloads": true
+            },
+            "dynamic_sub_agents": {
+              "enabled": true
+            },
+            "context_management": {
+              "compaction": {
+                "enabled": true
+              },
+              "large_tool_response": {
+                "enabled": true
+              }
+            },
+            "generative_ui": {
+              "enabled": true
+            },
+            "ask_user_questions": {
+              "enabled": true
+            },
+            "web_search": {
+              "enabled": false
+            },
+            "memory": {
+              "enabled": false
+            }
+          }
+        }
+      }
+    },
+    "inline": "01m96ew1y72gk6qs30gd3nvd3q",
+    "replayedInputs": 3,
+    "turns": [
+      {
+        "id": "01m96ew1y844wd8h6ymj2mm5zj",
+        "previous": null,
+        "status": "done",
+        "inputTokens": [
+          2042
+        ]
+      },
+      {
+        "id": "01m96ew3wznhvdqwfhsptw9mp7",
+        "previous": "01m96ew1y844wd8h6ymj2mm5zj",
+        "status": "done",
+        "inputTokens": [
+          2280
+        ]
+      },
+      {
+        "id": "01m96ew5vqpfcm44j0aevhycmd",
+        "previous": "01m96ew3wznhvdqwfhsptw9mp7",
+        "status": "done",
+        "inputTokens": [
+          2475
+        ]
+      }
+    ]
+  },
+  "E13_E14_patch_refusals": {
+    "partialSpecOnInline": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"✖ Invalid input: expected object, received undefined\\n  → at agent.spec.model\"}}"
+    },
+    "inlineConfigAfter": {
+      "iteration_limit": 6,
+      "sandbox": {
+        "enabled": false,
+        "file_downloads": true
+      },
+      "dynamic_sub_agents": {
+        "enabled": true
+      },
+      "context_management": {
+        "compaction": {
+          "enabled": true
+        },
+        "large_tool_response": {
+          "enabled": true
+        }
+      },
+      "generative_ui": {
+        "enabled": true
+      },
+      "ask_user_questions": {
+        "enabled": true
+      },
+      "web_search": {
+        "enabled": false
+      },
+      "memory": {
+        "enabled": false
+      }
+    },
+    "fullSpecOnNamed": {
+      "status": 422,
+      "body": "{\"error\":{\"message\":\"Session 01m96ev4gkz0t14bdw9mr2nnp5 is named; agent cannot be updated\"}}"
+    }
+  },
+  "E12a_patch_compaction": {
+    "patch": {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"01m96ew1y72gk6qs30gd3nvd3q\",\"agent\":{\"type\":\"inline\",\"spec\":{\"model\":{\"name\":\"openrouter/glm-5-3-flash\",\"params\":{\"max_tokens\":16384}},\"instructions\":\"You are a fixture for harness experiments. Do exactly what the user asks and nothing more. When asked to call a tool, call it exactly "
+    },
+    "trigger": 3197,
+    "before": {
+      "lastInputTokens": 2475,
+      "messagesTokens": 418,
+      "fixedTokens": 2057
+    },
+    "after": {
+      "id": "01m96ew7tjep92czb5xdyvm2ws",
+      "status": "done",
+      "inputTokensPerCall": [
+        2890
+      ],
+      "messagesTokensPerCall": [
+        833
+      ],
+      "turnTotalInputTokens": 4359,
+      "sumOfModelMessageInputTokens": 2890,
+      "answer": "We discussed how a lighthouse's Fresnel lens concentrates light into a sweeping beam, how a sourdough starter's yeast and bacteria make bread rise, and how a bicycle's derailleur shifts the chain to change gears."
+    }
+  },
+  "E12b_E7_iteration_limit_and_error_fork": {
+    "patch": {
+      "status": 200
+    },
+    "limited": {
+      "id": "01m96ewngw824v0gkcdwt0amj4",
+      "state": {
+        "status": "error",
+        "message": "You have reached iteration limit of 1, please request again",
+        "completed_at": "2026-12-06T19:56:58.696Z",
+        "metrics": {
+          "total_input_tokens": 2982,
+          "total_output_tokens": 6,
+          "total_tokens": 2988,
+          "total_cache_read_tokens": 0,
+          "total_reasoning_tokens": 0
+        }
+      },
+      "status": "error",
+      "metrics": {
+        "total_input_tokens": 2982,
+        "total_output_tokens": 6,
+        "total_tokens": 2988,
+        "total_cache_read_tokens": 0,
+        "total_reasoning_tokens": 0
+      },
+      "eventCounts": {
+        "turn.created": 1,
+        "model.message": 1,
+        "tool.response": 1,
+        "turn.done": 1
+      },
+      "toolCalls": [
+        "whoami"
+      ],
+      "usedMetaTools": false,
+      "usedSubagent": false,
+      "cacheReadTokens": 0
+    },
+    "restore": {
+      "status": 200
+    },
+    "forkFromError": {
+      "id": "01m96ewqftanvhwqk96nqr6bm6",
+      "status": "done",
+      "metrics": {
+        "total_input_tokens": 3004,
+        "total_output_tokens": 3,
+        "total_tokens": 3007,
+        "total_cache_read_tokens": 0,
+        "total_reasoning_tokens": 0
+      },
+      "eventCounts": {
+        "turn.created": 1,
+        "model.message": 1,
+        "turn.done": 1
+      },
+      "toolCalls": [],
+      "usedMetaTools": false,
+      "usedSubagent": false,
+      "cacheReadTokens": 0,
+      "answer": "ok"
+    }
+  },
+  "E9_sdk": {
+    "getSessionKeys": [
+      "id",
+      "agent",
+      "title",
+      "shared",
+      "createdBySubject",
+      "createdAt",
+      "updatedAt",
+      "metrics",
+      "metadata",
+      "source",
+      "lastTurnDetails"
+    ],
+    "firstTurnKeys": [
+      "id",
+      "sessionId",
+      "previousTurnId",
+      "input",
+      "state",
+      "createdAt"
+    ],
+    "turnsIterated": 5,
+    "firstEventPage": [
+      "turn.created",
+      "mcp.initialize",
+      "model.message",
+      "tool.response",
+      "model.message",
+      "turn.done"
+    ],
+    "ok": true
+  },
+  "E8_payload_bytes": {
+    "getSession": {
+      "n": 6,
+      "max": 1408,
+      "mean": 748
+    },
+    "listTurnsPage": {
+      "n": 6,
+      "max": 8342,
+      "mean": 4079
+    },
+    "getTurn": {
+      "n": 19,
+      "max": 3668,
+      "mean": 1285
+    },
+    "eventsPage": {
+      "n": 19,
+      "max": 7301,
+      "mean": 2654
+    },
+    "sessionEventsPage": {
+      "n": 6,
+      "max": 17408,
+      "mean": 8603
+    },
+    "eventByType": {
+      "turn.created": {
+        "count": 19,
+        "max": 345,
+        "mean": 324
+      },
+      "mcp.initialize": {
+        "count": 6,
+        "max": 267,
+        "mean": 267
+      },
+      "model.message": {
+        "count": 21,
+        "max": 3158,
+        "mean": 898
+      },
+      "tool.response": {
+        "count": 4,
+        "max": 197,
+        "mean": 194
+      },
+      "turn.done": {
+        "count": 19,
+        "max": 3513,
+        "mean": 1127
+      },
+      "tool.approval_required": {
+        "count": 1,
+        "max": 228,
+        "mean": 228
+      },
+      "thread.context_compaction_started": {
+        "count": 1,
+        "max": 234,
+        "mean": 234
+      },
+      "thread.context_compaction_finished": {
+        "count": 1,
+        "max": 371,
+        "mean": 371
+      }
+    }
+  },
+  "sessions": {
+    "A": "01m96ev4gkz0t14bdw9mr2nnp5",
+    "B": "01m96ev8e9sqb8xznfcbaya0g8",
+    "C": "01m96evr4c5m7y2052t2e9f4r2",
+    "D": "01m96evh8s4j1yqnf3bebjxww7",
+    "source": "01m96evt3ez3z7fs4awtzn1btp",
+    "inline": "01m96ew1y72gk6qs30gd3nvd3q"
+  }
+}
