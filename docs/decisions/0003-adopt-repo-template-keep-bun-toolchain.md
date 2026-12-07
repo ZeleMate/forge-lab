@@ -4,7 +4,7 @@ status: accepted
 
 # Adopt the repo template, keep the Bun toolchain
 
-Partly superseded by [0004](0004-advisory-review-and-fewer-ci-gates.md): the CI SonarQube job, Claude's fix commit, `bun run audit` and Semgrep are gone.
+Partly superseded by [0004](0004-advisory-review-and-fewer-ci-gates.md): the CI SonarQube job, Claude's fix commit, `bun run audit` and Semgrep are gone. [0006](0006-version-the-repo-with-tagged-releases.md) adds tagged releases, still without release-please, `CHANGELOG.md` or an SBOM.
 
 ## Context and problem statement
 
