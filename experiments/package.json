@@ -8,7 +8,8 @@
     "./lib/expected": "./lib/expected.ts",
     "./lib/runs": "./lib/runs.ts",
     "./lib/envelope": "./lib/envelope.ts",
-    "./lib/spec": "./lib/spec.ts"
+    "./lib/spec": "./lib/spec.ts",
+    "./lib/stream": "./lib/stream.ts"
   },
   "scripts": {
     "turn-anatomy": "bun turn-anatomy.ts",
@@ -22,6 +23,12 @@
     "subagent-cap": "bun subagent-cap.ts",
     "subagent-blindness": "bun subagent-blindness.ts",
     "code-mode-chain": "bun code-mode-chain.ts",
+    "sse-drop-resume": "bun sse-drop-resume.ts",
+    "rerun-with-new-spec": "bun rerun-with-new-spec.ts",
+    "self-cancel": "bun self-cancel.ts",
+    "cache-hits": "bun cache-hits.ts",
+    "limits": "bun limits.ts",
+    "limits-cut": "bun limits-cut.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

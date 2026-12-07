@@ -31,7 +31,7 @@
     "@truefoundry/trueforge-sdk": "0.184.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.9",
     "@types/bun": "1.4.5",
     "typescript": "7.0.2"
   },
@@ -40,11 +40,13 @@
     "@assistant-ui/store": "0.2.21",
     "@assistant-ui/tap": "0.9.5",
     "body-parser": "2.4.0",
-    "dompurify": "3.4.18",
+    "cross-spawn": "7.1.2",
+    "dompurify": "3.5.0",
     "fast-uri": "3.1.9",
     "follow-redirects": "1.16.2",
     "node-forge": "1.4.4",
     "qs": "6.16.2",
+    "tar": "7.5.24",
     "undici": "7.30.1"
   }
 }

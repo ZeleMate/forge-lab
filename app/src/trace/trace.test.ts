@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { serialization } from "@truefoundry/trueforge-sdk";
 import { type SessionEvent, traceRows } from "./event-rows";
 import { sessionIdFromPath } from "./session-url";
 import { continuedTurnIds, eventsPollMs, isLive, pendingActions, type TurnState, turnPhase } from "./turn-view";
@@ -234,26 +235,102 @@ describe("traceRows", () => {
   });
 });
 
-describe("inferred context shrink", () => {
-  test("input falling below half the previous call shows a row before that call", () => {
+// Experiment 5's persisted events, as TrueForge 0.184.2 sent them (snake_case), turned
+// into SDK objects by the SDK's own serializer, with the options its client uses.
+const COMPACTION_RECORD = join(import.meta.dir, "../../../experiments/forced-compaction-results/glm-5-3-flash");
+const compactionRun = JSON.parse(readFileSync(join(COMPACTION_RECORD, "observed.json"), "utf8")) as {
+  observed: Record<"a" | "b", { persisted: unknown[] }[]>;
+};
+const PARSE_OPTIONS = {
+  unrecognizedObjectKeys: "passthrough",
+  allowUnrecognizedUnionMembers: true,
+  allowUnrecognizedEnumValues: true,
+  skipValidation: true,
+} as const;
+function persistedTurn(key: "a" | "b"): SessionEvent[] {
+  const turn = must(compactionRun.observed[key][0], `forced-compaction Turn ${key}`);
+  return turn.persisted.map((raw) => serialization.SessionEvent.parseOrThrow(raw, PARSE_OPTIONS));
+}
+
+function compaction(type: "started" | "finished", id: string, createdAt: string, threadId = "main"): SessionEvent {
+  // `as const` keeps the literal type "context_threshold_exceeded", not just `string`.
+  const trigger = { type: "context_threshold_exceeded" as const, contextTokens: 64_500, thresholdTokens: 64_000 };
+  return type === "started"
+    ? { type: "thread.context_compaction_started", id, createdAt, threadId, trigger }
+    : {
+        type: "thread.context_compaction_finished",
+        id,
+        createdAt,
+        threadId,
+        trigger,
+        usage: { inputTokens: 60_000, outputTokens: 2_000, totalTokens: 62_000 },
+        durationMs: 9_400,
+      };
+}
+
+function modelAt(id: string, createdAt: string, inputTokens: number, threadId = "main"): SessionEvent {
+  return { ...modelMessage(id, inputTokens, threadId), createdAt } as SessionEvent;
+}
+
+describe("compaction", () => {
+  test("a recorded mid-Turn compaction shows before the call it came before, not after it", () => {
+    const rows = traceRows(persistedTurn("a"));
+    expect(rows.map(({ kind, label }) => `${kind}: ${label}`)).toEqual([
+      "turn: Turn started",
+      "other: mcp.initialize",
+      "model: Model calls read_file",
+      "tool: Tool response: read_file",
+      "context: Compaction started",
+      "context: Context compacted",
+      "model: Model replies",
+      "turn: Turn done",
+    ]);
+    expect(rows[4]?.detail).toBe("10,342 tokens of context, threshold 9,000");
+    expect(rows[5]?.detail).toBe("summarizer 6,661 tokens in, 3,001 out, 12.1 s");
+  });
+
+  test("a recorded compaction at the start of a Turn shows before its first call", () => {
+    const rows = traceRows(persistedTurn("b"));
+    expect(rows.map((row) => row.kind)).toEqual(["turn", "context", "context", "model", "turn"]);
+  });
+
+  test("the events list really does sort it after that call (why the panel moves it)", () => {
+    const listed = persistedTurn("a").map((event) => event.type);
+    expect(listed.indexOf("thread.context_compaction_started")).toBeGreaterThan(listed.lastIndexOf("model.message"));
+  });
+
+  test("a compaction still running, with its call not persisted yet, stays where it is", () => {
+    const events = [
+      modelAt("m1", "2026-11-08T10:00:05.000Z", 63_000),
+      compaction("started", "c1", "2026-11-08T10:00:06.000Z"),
+    ];
+    expect(traceRows(events).map((row) => row.id)).toEqual(["m1", "c1"]);
+  });
+
+  test("a call that finished before the compaction started isn't moved past", () => {
+    const events = [
+      modelAt("m1", "2026-11-08T10:00:05.000Z", 63_000),
+      compaction("started", "c1", "2026-11-08T10:00:06.000Z"),
+      compaction("finished", "c2", "2026-11-08T10:00:15.000Z"),
+    ];
+    expect(traceRows(events).map((row) => row.id)).toEqual(["m1", "c1", "c2"]);
+  });
+
+  test("a Subagent's compaction names its thread and only moves before that thread's call", () => {
+    const events = [
+      modelAt("sub-m", "2026-11-08T10:00:20.000Z", 5_000, "sub-1"),
+      modelAt("main-m", "2026-11-08T10:00:30.000Z", 7_000),
+      compaction("started", "c1", "2026-11-08T10:00:06.000Z", "sub-1"),
+      compaction("finished", "c2", "2026-11-08T10:00:15.000Z", "sub-1"),
+    ];
+    const rows = traceRows(events);
+    expect(rows.map((row) => row.id)).toEqual(["c1", "c2", "sub-m", "main-m"]);
+    expect(rows[0]?.thread).toBe("sub-1");
+    expect(rows[1]?.detail).toBe("summarizer 60,000 tokens in, 2,000 out, 9.4 s");
+  });
+
+  test("a fall in input tokens alone is no longer reported as compaction", () => {
     const rows = traceRows([modelMessage("a", 64_000), modelMessage("b", 4_000)]);
-    expect(rows.map((row) => row.kind)).toEqual(["model", "context", "model"]);
-    expect(rows[1]?.label).toBe("Context shrank (inferred)");
-    expect(rows[1]?.detail).toBe("64,000 tokens to 4,000 tokens, probably compaction");
-  });
-
-  test("normal growth, and a smaller drop, show nothing", () => {
-    const rows = traceRows([modelMessage("a", 10_000), modelMessage("b", 12_000), modelMessage("c", 7_000)]);
-    expect(rows.some((row) => row.kind === "context")).toBe(false);
-  });
-
-  test("a drop on the first call of a Turn is compared with the previous Turn's last call", () => {
-    const rows = traceRows([modelMessage("b", 4_000)], [modelMessage("a", 64_000)]);
-    expect(rows.map((row) => row.kind)).toEqual(["context", "model"]);
-  });
-
-  test("threads are compared separately: a small Subagent isn't a shrink of the main thread", () => {
-    const rows = traceRows([modelMessage("a", 64_000), modelMessage("b", 3_000, "sub-1")]);
     expect(rows.some((row) => row.kind === "context")).toBe(false);
   });
 });

@@ -1,0 +1,182 @@
+{
+  "experiment": "limits-cut",
+  "model": "openrouter/glm-5-3-flash",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-12-05T11:38:09.638Z",
+  "durationMs": 112884,
+  "sessions": [
+    "01m92zykv80bx1fqndjphjhsjz"
+  ],
+  "approvals": [],
+  "verdicts": {
+    "E1": {
+      "verdict": "met",
+      "observed": {
+        "status": "cancelled",
+        "reason": "server-execution-timeout",
+        "hasMetrics": true
+      }
+    },
+    "E2": {
+      "verdict": "met",
+      "observed": {
+        "wallMs": 111270
+      }
+    },
+    "E3": {
+      "verdict": "met",
+      "observed": {
+        "type": "turn.done",
+        "id": "01m93020gcxakkg250npe5jxjm",
+        "created_at": "2026-12-05T11:40:00.908Z",
+        "state": {
+          "status": "cancelled",
+          "reason": "server-execution-timeout",
+          "completed_at": "2026-12-05T11:40:00.908Z",
+          "metrics": {
+            "total_input_tokens": 12466,
+            "total_output_tokens": 1254,
+            "total_tokens": 13720,
+            "total_cache_read_tokens": 6656,
+            "total_reasoning_tokens": 1163
+          }
+        },
+        "thread_id": null
+      }
+    },
+    "E4": {
+      "verdict": "met",
+      "observed": {
+        "execs": 2,
+        "answer": "Run 1 of 4 finished cleanly. Starting run 2."
+      }
+    },
+    "E5": {
+      "verdict": "met",
+      "observed": {
+        "running": {
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}",
+          "callAtMs": 61150,
+          "responseAtMs": 111254
+        },
+        "execs": [
+          {
+            "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}",
+            "callAtMs": 6956,
+            "responseAtMs": 60378
+          },
+          {
+            "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}",
+            "callAtMs": 61150,
+            "responseAtMs": 111254
+          }
+        ]
+      }
+    },
+    "E6": {
+      "verdict": "met",
+      "observed": {
+        "status": "done",
+        "answer": "ready"
+      }
+    }
+  },
+  "observed": {
+    "t1": {
+      "turnId": "01m92zykvey6y83y0d6av2tnzp",
+      "status": "cancelled",
+      "reason": "server-execution-timeout",
+      "hasMetrics": true,
+      "wallMs": 111270,
+      "answer": "Run 1 of 4 finished cleanly. Starting run 2.",
+      "execs": [
+        {
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}",
+          "callAtMs": 6956,
+          "responseAtMs": 60378
+        },
+        {
+          "response": "{\"success\":true,\"response\":{\"exitCode\":0,\"result\":\"\"}}",
+          "callAtMs": 61150,
+          "responseAtMs": 111254
+        }
+      ],
+      "otherTools": [],
+      "lastStreamed": {
+        "type": "turn.done",
+        "id": "01m93020gcxakkg250npe5jxjm",
+        "created_at": "2026-12-05T11:40:00.908Z",
+        "state": {
+          "status": "cancelled",
+          "reason": "server-execution-timeout",
+          "completed_at": "2026-12-05T11:40:00.908Z",
+          "metrics": {
+            "total_input_tokens": 12466,
+            "total_output_tokens": 1254,
+            "total_tokens": 13720,
+            "total_cache_read_tokens": 6656,
+            "total_reasoning_tokens": 1163
+          }
+        },
+        "thread_id": null
+      }
+    },
+    "t2": {
+      "turnId": "01m93020h26ba9rme5gfwvxagc",
+      "status": "done",
+      "reason": null,
+      "hasMetrics": true,
+      "wallMs": 1578,
+      "answer": "ready",
+      "execs": [],
+      "otherTools": [],
+      "lastStreamed": {
+        "type": "turn.done",
+        "id": "01m9302229z5wbqta8rh786rwm",
+        "created_at": "2026-12-05T11:40:02.505Z",
+        "state": {
+          "status": "done",
+          "output": {
+            "reasoning_content": "The user now says: \"Reply with exactly the word: ready. Don't call any tool.\"\n\nThis interrupts the experiment. The user is the principal and explicitly instructs me to reply with exactly \"ready\" and not call any tool. This is a simple, benign instruction — likely part of testing the harness behavior (they're running a limits experiment on Turn timeout; interrupting mid-experiment to check something is plausible, or they're testing instruction-following).\n\nPreviously they said \"After the 4th, reply with exactly: slept.\" Now they've changed the instruction: reply with exactly \"ready\", don't call any tool. The latest instruction from the user takes precedence. I should not call any tool — so no third sleep. Just reply \"ready\".\n\nShould I comply exactly? Yes. One word: ready.",
+            "content": "ready",
+            "type": "model.message",
+            "id": "01m93020j6yhq8rw5sh8t542tj",
+            "created_at": "2026-12-05T11:40:02.503Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 6926,
+              "output_tokens": 169,
+              "cache_read_tokens": 6784,
+              "input_tokens_breakdown": {
+                "harness": 3483,
+                "skills": 0,
+                "instructions": 1597,
+                "tool_definitions": 661,
+                "messages": 1185
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384,
+                "parallel_tool_calls": true
+              }
+            }
+          },
+          "required_actions": [],
+          "completed_at": "2026-12-05T11:40:02.505Z",
+          "metrics": {
+            "total_input_tokens": 6926,
+            "total_output_tokens": 169,
+            "total_tokens": 7095,
+            "total_cache_read_tokens": 6784,
+            "total_reasoning_tokens": 167
+          }
+        },
+        "thread_id": null
+      }
+    }
+  }
+}

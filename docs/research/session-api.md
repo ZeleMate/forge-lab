@@ -53,7 +53,7 @@ All paths are under `http://localhost:8790`. Wire format is `snake_case` JSON; t
 | Read a Turn | `GET /api/v1/sessions/{session_id}/turns/{turn_id}` | - | `Turn`: `id`, `session_id`, `previous_turn_id`, `input[]`, `state`, `created_at` |
 | Events of one Turn | `GET /api/v1/sessions/{session_id}/turns/{turn_id}/events` | `limit` 1-100 (default 100), `page_token`, `order` `asc` (default) or `desc` | Persisted events only, deltas excluded; offset-based token |
 | Events across the branch | `GET /api/v1/sessions/{session_id}/events` | `limit` 1-100, `page_token`, `last_turn_id` | Newest first across the active branch, each item `{turn_id, event}` |
-| Live stream | `GET /api/v1/sessions/{session_id}/turns/{turn_id}/subscribe` | `after_sequence_number`, or `Last-Event-ID` header | SSE, 412 if the buffer is gone; includes deltas |
+| Live stream | `GET /api/v1/sessions/{session_id}/turns/{turn_id}/subscribe` | `after_sequence_number`, or `Last-Event-ID` header | SSE, 412 if the buffer is gone or expires within 60 s (about 240 s after `turn.done`, Experiment 10, 2026-12-04); includes deltas |
 | Create Turn (fork, re-run, normal) | `POST /api/v1/sessions/{session_id}/turns` | - | Body `{input[], previous_turn_id, stream}`; `stream: false` returns the running Turn immediately |
 | Cancel | `POST /api/v1/sessions/{session_id}/cancel` | - | Empty body, empty `{}` response, idempotent |
 | Create Session | `POST /api/v1/sessions` | - | `{agent: {name} \| {spec}, metadata?}`; 201 |
@@ -113,7 +113,7 @@ POST .../turns { input: src.input,
 ```
 
 - `Turn.input` is returned by get and list (`openapi:Turn`), so the original input is recoverable. For the first Turn of a Session, `previous_turn_id` is `null` on the wire, which maps to `"none"` on a new request.
-- A **named** Session stores the agent name and resolves the *live* agent spec on every Turn (`openapi` "Create a session"; `SessionHandle.createTurn`: `agent.type === 'inline' ? agent.spec : resolveAgentSpec`). So a re-run after editing the Agent (or its model) runs the **new configuration** against the **old context**. That is exactly the Experiment shape in CONTEXT.md (change one thing, replay). For an inline Session the spec can be swapped with `PATCH` (`openapi` "Update a session"); named Sessions reject agent updates.
+- A **named** Session stores the agent name and resolves the *live* agent spec on every Turn (`openapi` "Create a session"; `SessionHandle.createTurn`: `agent.type === 'inline' ? agent.spec : resolveAgentSpec`). So a re-run after editing the Agent (or its model) runs the **new configuration** against the **old context**. *(Observed for inline Sessions by Experiment 11 `rerun-with-new-spec`, 2026-12-04, on 0.184.2: after a `PATCH`, a re-run from the same parent and a new Turn on the old branch both saw the new instructions, so the spec belongs to the Session, not to a branch. A Turn's `state.output.model` records the model name and params it ran on, but not the instructions text, only their estimated token count.)* That is exactly the Experiment shape in CONTEXT.md (change one thing, replay). For an inline Session the spec can be swapped with `PATCH` (`openapi` "Update a session"); named Sessions reject agent updates.
 - A re-run cannot reproduce non-determinism: it is a fresh model call.
 
 ### 4.3 Cancel
@@ -121,7 +121,7 @@ POST .../turns { input: src.input,
 `POST /api/v1/sessions/{session_id}/cancel`, empty body.
 - Semantics (`server/apis/sessions.ts`, `cancelSessionHandler`): it reads `session.record.last_turn_id` and cancels **that** Turn if its state is `running`; no tip means 200 with nothing done. It always returns `200 {}`, also when nothing was running. There is **no per-Turn cancel**, and a running Turn on a non-tip branch (a fork was created after it) cannot be cancelled through the API. **(inferred from the handler)**
 - Mechanism: `cancelSessionTurn` -> `ActiveTurnRegistry.cancelIfRunning` calls `AbortController.abort(...)` and returns at once (`server/runtime/activeTurns.ts`), so the HTTP call does not wait for the Turn to wind down. If the Turn is owned by another replica or is not found in this process, the store freezes it instead.
-- Final state is `cancelled` with reason `client-cancelled` (`openapi:TurnStateCancelledReason`). The docs add: abort the in-flight model request, wait for running MCP calls to finish, force-stop the sandbox (`docs:api/use-agent`, "Cancel a turn").
+- Final state is `cancelled` with reason `client-cancelled` (`openapi:TurnStateCancelledReason`). The docs add: abort the in-flight model request, wait for running MCP calls to finish, force-stop the sandbox (`docs:api/use-agent`, "Cancel a turn"). *(Experiment 12 `self-cancel`, 2026-12-04: with the local sandbox, a running `exec` isn't force-stopped. The Turn waited for it, persisted its result and then ended `client-cancelled`, about 21 s after the cancel answered.)*
 - Status 412 means the session is unusable or the owning executor is unreachable (`openapi`).
 
 ## 5. Reading the in-flight Turn
@@ -145,7 +145,7 @@ For live text (deltas) only the SSE routes work. A tool should not hold an SSE c
 - The server is one Node process, async (Hono), with `better-sqlite3` in WAL mode and `busy_timeout = 5000` (`server/db/sqlite/client.ts:111-119`). A tool call that arrives over HTTP while the same process is mid-Turn is an ordinary concurrent request; write transactions are short `BEGIN IMMEDIATE` blocks.
 - `stream: false` returns once the first event has been written (`startTurnInProcess`, `server/apis/turns.ts:520-537`: "resolve once the first event is dual-written so immediate subscribe cannot 412"), and execution continues in the background. The calling tool returns in milliseconds.
 - `stream: true` ties the response to the child Turn. The call would only end when the child ends or when the 2-minute MCP request timeout fires. It does not deadlock, but it ties up the parent. **Never use it from a tool.**
-- A run longer than the limits is cut: `SERVER_EXECUTION_TIMEOUT_SECONDS` (default 600) aborts any Turn with `server-execution-timeout` (`server/apis/turns.ts`, `beginTurnExecution`).
+- A run longer than the limits is cut: `SERVER_EXECUTION_TIMEOUT_SECONDS` (default 600) aborts any Turn with `server-execution-timeout` (`server/apis/turns.ts`, `beginTurnExecution`). *(Corrected by Experiment 14 `limits`, 2026-12-04, on 0.184.2: the default is 3600 s; a 672 s Turn ended `done`.)*
 
 ### 6.2 Self-cancellation paths
 

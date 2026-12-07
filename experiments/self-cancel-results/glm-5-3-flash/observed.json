@@ -1,0 +1,379 @@
+{
+  "experiment": "self-cancel",
+  "model": "openrouter/glm-5-3-flash",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-12-04T19:13:00.878Z",
+  "durationMs": 72534,
+  "sessions": [
+    "01m917jref4mpgra8yv3mp8gm9",
+    "01m917kgfqz1waztcpggmb75ws"
+  ],
+  "approvals": [
+    {
+      "pausedTurnId": "01m917jreg3t2jvn3y1xxeb8at",
+      "toolCallId": "chatcmpl-tool-897454048dafd29b",
+      "tool": "cancel_session",
+      "decision": "allow"
+    }
+  ],
+  "rescoredAt": "2026-12-04T19:14:43.096Z",
+  "verdicts": {
+    "E1": {
+      "verdict": "met",
+      "observed": {
+        "approvals": [
+          "cancel_session:allow"
+        ],
+        "first": {
+          "id": "01m917k1q8262z6a5ydy3x4ars",
+          "toolCallId": "chatcmpl-tool-897454048dafd29b",
+          "text": "{\"error\":[{\"type\":\"text\",\"text\":\"refused: cancelling my own Session would end this Turn. Try: the user can stop it in the UI\"}]}"
+        },
+        "turns": [
+          {
+            "id": "01m917jreg3t2jvn3y1xxeb8at",
+            "status": "done",
+            "hasMetrics": true
+          },
+          {
+            "id": "01m917k1p63hgjs6w0m9ze80cv",
+            "status": "done",
+            "hasMetrics": true
+          },
+          {
+            "id": "01m917k2khcj04861x32mahk6z",
+            "status": "done",
+            "hasMetrics": true
+          }
+        ]
+      }
+    },
+    "E2": {
+      "verdict": "not met",
+      "observed": {
+        "responses": [],
+        "g2": [
+          {
+            "id": "01m917k2khcj04861x32mahk6z",
+            "status": "done",
+            "hasMetrics": true
+          }
+        ]
+      }
+    },
+    "E3": {
+      "verdict": "not met",
+      "observed": {
+        "x1": {
+          "status": 200,
+          "body": "{}",
+          "atMs": 2940
+        },
+        "doneAtMs": 24375,
+        "wallMs": 24375
+      }
+    },
+    "E4": {
+      "verdict": "met",
+      "observed": {
+        "turn": {
+          "id": "01m917kjkekabb3nkqweyc6a3g",
+          "status": "cancelled",
+          "reason": "client-cancelled",
+          "hasMetrics": true
+        },
+        "lastStreamed": {
+          "status": "cancelled",
+          "reason": "client-cancelled",
+          "completed_at": "2026-12-04T19:13:52.034Z",
+          "metrics": {
+            "total_input_tokens": 5594,
+            "total_output_tokens": 87,
+            "total_tokens": 5681,
+            "total_cache_read_tokens": 5504,
+            "total_reasoning_tokens": 53
+          }
+        }
+      }
+    },
+    "E5": {
+      "verdict": "not met",
+      "observed": {
+        "turn": {
+          "id": "01m917kjkekabb3nkqweyc6a3g",
+          "status": "cancelled",
+          "reason": "client-cancelled",
+          "hasMetrics": true
+        },
+        "execId": "chatcmpl-tool-90c59ac66014c222",
+        "x1": {
+          "status": 200,
+          "body": "{}",
+          "atMs": 2940
+        },
+        "doneAtMs": 24375,
+        "lastStreamed": {
+          "type": "turn.done",
+          "id": "01m917mad2q1ysyqr3pdeqqfy9",
+          "created_at": "2026-12-04T19:13:52.034Z",
+          "state": {
+            "status": "cancelled",
+            "reason": "client-cancelled",
+            "completed_at": "2026-12-04T19:13:52.034Z",
+            "metrics": {
+              "total_input_tokens": 5594,
+              "total_output_tokens": 87,
+              "total_tokens": 5681,
+              "total_cache_read_tokens": 5504,
+              "total_reasoning_tokens": 53
+            }
+          },
+          "thread_id": null
+        },
+        "wallMs": 24375,
+        "responsesToExec": 1
+      }
+    },
+    "E6": {
+      "verdict": "met",
+      "observed": {
+        "status": 200,
+        "body": "{}",
+        "before": {
+          "status": "cancelled",
+          "reason": "client-cancelled",
+          "completed_at": "2026-12-04T19:13:52.034Z",
+          "metrics": {
+            "total_input_tokens": 5594,
+            "total_output_tokens": 87,
+            "total_tokens": 5681,
+            "total_cache_read_tokens": 5504,
+            "total_reasoning_tokens": 53
+          }
+        },
+        "after": {
+          "status": "cancelled",
+          "reason": "client-cancelled",
+          "completed_at": "2026-12-04T19:13:52.034Z",
+          "metrics": {
+            "total_input_tokens": 5594,
+            "total_output_tokens": 87,
+            "total_tokens": 5681,
+            "total_cache_read_tokens": 5504,
+            "total_reasoning_tokens": 53
+          }
+        }
+      }
+    },
+    "E7": {
+      "verdict": "n/a",
+      "observed": {
+        "reason": "H1's exec call got its real tool.response",
+        "h1": {
+          "turn": {
+            "id": "01m917kjkekabb3nkqweyc6a3g",
+            "status": "cancelled",
+            "reason": "client-cancelled",
+            "hasMetrics": true
+          },
+          "execId": "chatcmpl-tool-90c59ac66014c222",
+          "x1": {
+            "status": 200,
+            "body": "{}",
+            "atMs": 2940
+          },
+          "doneAtMs": 24375,
+          "lastStreamed": {
+            "type": "turn.done",
+            "id": "01m917mad2q1ysyqr3pdeqqfy9",
+            "created_at": "2026-12-04T19:13:52.034Z",
+            "state": {
+              "status": "cancelled",
+              "reason": "client-cancelled",
+              "completed_at": "2026-12-04T19:13:52.034Z",
+              "metrics": {
+                "total_input_tokens": 5594,
+                "total_output_tokens": 87,
+                "total_tokens": 5681,
+                "total_cache_read_tokens": 5504,
+                "total_reasoning_tokens": 53
+              }
+            },
+            "thread_id": null
+          },
+          "wallMs": 24375,
+          "responsesToExec": 1
+        },
+        "closesH1": []
+      }
+    },
+    "E8": {
+      "verdict": "met",
+      "observed": {
+        "h2": {
+          "id": "01m917madh5gc04gacrd4xm9e6",
+          "status": "cancelled",
+          "reason": "cancelled-for-next-turn",
+          "hasMetrics": false
+        },
+        "h3": {
+          "id": "01m917md9apc10j55st07s4xvv",
+          "status": "done",
+          "hasMetrics": true
+        }
+      }
+    },
+    "E9": {
+      "verdict": "not met",
+      "observed": {
+        "execId": "chatcmpl-tool-aaca4e445ead21f8",
+        "closesH2": []
+      }
+    }
+  },
+  "observed": {
+    "guard": {
+      "sessionId": "01m917jref4mpgra8yv3mp8gm9",
+      "g1": [
+        {
+          "id": "01m917jreg3t2jvn3y1xxeb8at",
+          "status": "done",
+          "hasMetrics": true
+        },
+        {
+          "id": "01m917k1p63hgjs6w0m9ze80cv",
+          "status": "done",
+          "hasMetrics": true
+        }
+      ],
+      "g2": [
+        {
+          "id": "01m917k2khcj04861x32mahk6z",
+          "status": "done",
+          "hasMetrics": true
+        }
+      ],
+      "calls": [
+        {
+          "tool": "cancel_session",
+          "args": {
+            "mcp_server": "sessions",
+            "tool_name": "cancel_session",
+            "input": {
+              "session_id": "01m917jref4mpgra8yv3mp8gm9"
+            }
+          }
+        }
+      ],
+      "approvals": [
+        "cancel_session:allow"
+      ],
+      "responses": [
+        {
+          "id": "01m917k1q8262z6a5ydy3x4ars",
+          "toolCallId": "chatcmpl-tool-897454048dafd29b",
+          "text": "{\"error\":[{\"type\":\"text\",\"text\":\"refused: cancelling my own Session would end this Turn. Try: the user can stop it in the UI\"}]}"
+        }
+      ],
+      "allTurns": [
+        {
+          "id": "01m917jreg3t2jvn3y1xxeb8at",
+          "status": "done",
+          "hasMetrics": true
+        },
+        {
+          "id": "01m917k1p63hgjs6w0m9ze80cv",
+          "status": "done",
+          "hasMetrics": true
+        },
+        {
+          "id": "01m917k2khcj04861x32mahk6z",
+          "status": "done",
+          "hasMetrics": true
+        }
+      ]
+    },
+    "h1": {
+      "turn": {
+        "id": "01m917kjkekabb3nkqweyc6a3g",
+        "status": "cancelled",
+        "reason": "client-cancelled",
+        "hasMetrics": true
+      },
+      "execId": "chatcmpl-tool-90c59ac66014c222",
+      "x1": {
+        "status": 200,
+        "body": "{}",
+        "atMs": 2940
+      },
+      "doneAtMs": 24375,
+      "lastStreamed": {
+        "type": "turn.done",
+        "id": "01m917mad2q1ysyqr3pdeqqfy9",
+        "created_at": "2026-12-04T19:13:52.034Z",
+        "state": {
+          "status": "cancelled",
+          "reason": "client-cancelled",
+          "completed_at": "2026-12-04T19:13:52.034Z",
+          "metrics": {
+            "total_input_tokens": 5594,
+            "total_output_tokens": 87,
+            "total_tokens": 5681,
+            "total_cache_read_tokens": 5504,
+            "total_reasoning_tokens": 53
+          }
+        },
+        "thread_id": null
+      },
+      "wallMs": 24375,
+      "responsesToExec": 1
+    },
+    "x2": {
+      "status": 200,
+      "body": "{}",
+      "before": {
+        "status": "cancelled",
+        "reason": "client-cancelled",
+        "completed_at": "2026-12-04T19:13:52.034Z",
+        "metrics": {
+          "total_input_tokens": 5594,
+          "total_output_tokens": 87,
+          "total_tokens": 5681,
+          "total_cache_read_tokens": 5504,
+          "total_reasoning_tokens": 53
+        }
+      },
+      "after": {
+        "status": "cancelled",
+        "reason": "client-cancelled",
+        "completed_at": "2026-12-04T19:13:52.034Z",
+        "metrics": {
+          "total_input_tokens": 5594,
+          "total_output_tokens": 87,
+          "total_tokens": 5681,
+          "total_cache_read_tokens": 5504,
+          "total_reasoning_tokens": 53
+        }
+      }
+    },
+    "h2": {
+      "turn": {
+        "id": "01m917madh5gc04gacrd4xm9e6",
+        "status": "cancelled",
+        "reason": "cancelled-for-next-turn",
+        "hasMetrics": false
+      },
+      "execId": "chatcmpl-tool-aaca4e445ead21f8",
+      "closesH1": []
+    },
+    "h3": {
+      "turn": {
+        "id": "01m917md9apc10j55st07s4xvv",
+        "status": "done",
+        "hasMetrics": true
+      },
+      "closesH2": []
+    }
+  }
+}

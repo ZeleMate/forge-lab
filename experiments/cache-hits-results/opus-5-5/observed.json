@@ -1,0 +1,176 @@
+{
+  "experiment": "cache-hits",
+  "model": "openrouter/opus-5-5",
+  "trueforge": "0.184.2",
+  "snapshot": "235518c23fc10371a88ee28de6f34df007147730",
+  "startedAt": "2026-12-04T20:26:04.798Z",
+  "durationMs": 8413,
+  "sessions": [
+    "01m91brhkyb5tbp3w952t1gcr2"
+  ],
+  "approvals": [],
+  "verdicts": {
+    "E1": {
+      "verdict": "met",
+      "observed": {
+        "calls": [
+          {
+            "turnId": "01m91brhm06shmqwg2fd5xn9vk",
+            "calls": [
+              {
+                "input": 8656,
+                "cacheRead": 0
+              },
+              {
+                "input": 8897,
+                "cacheRead": 0
+              },
+              {
+                "input": 9176,
+                "cacheRead": 0
+              }
+            ]
+          },
+          {
+            "turnId": "01m91brre487719pvvpgtpd014",
+            "calls": [
+              {
+                "input": 9288,
+                "cacheRead": 0
+              }
+            ]
+          }
+        ],
+        "sums": [
+          {
+            "turnId": "01m91brhm06shmqwg2fd5xn9vk",
+            "sum": 0,
+            "total": 0,
+            "writeTotal": null
+          },
+          {
+            "turnId": "01m91brre487719pvvpgtpd014",
+            "sum": 0,
+            "total": 0,
+            "writeTotal": null
+          }
+        ]
+      }
+    },
+    "E2": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E3": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E4": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E5": {
+      "verdict": "n/a",
+      "observed": "not checked on opus-5-5"
+    },
+    "E6": {
+      "verdict": "met",
+      "observed": {
+        "withinInput": true,
+        "a1Inputs": [
+          8656,
+          8897,
+          9176
+        ]
+      }
+    },
+    "E7": {
+      "verdict": "met",
+      "observed": {
+        "callsWithCost": [],
+        "turnsWithCost": []
+      }
+    },
+    "E8": {
+      "verdict": "met",
+      "observed": [
+        {
+          "input": 8656,
+          "cacheRead": 0
+        },
+        {
+          "input": 8897,
+          "cacheRead": 0
+        },
+        {
+          "input": 9176,
+          "cacheRead": 0
+        },
+        {
+          "input": 9288,
+          "cacheRead": 0
+        }
+      ]
+    }
+  },
+  "observed": {
+    "a1": [
+      {
+        "turnId": "01m91brhm06shmqwg2fd5xn9vk",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 26729,
+          "total_output_tokens": 208,
+          "total_tokens": 26937,
+          "total_cache_read_tokens": 0,
+          "total_reasoning_tokens": 33
+        },
+        "calls": [
+          {
+            "id": "01m91brhmsykb2hechxepans2q",
+            "input": 8656,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          },
+          {
+            "id": "01m91brm7cj6e6cypr11jye5t3",
+            "input": 8897,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          },
+          {
+            "id": "01m91brpbdvzh6jt3n119capj2",
+            "input": 9176,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          }
+        ]
+      }
+    ],
+    "a2": [
+      {
+        "turnId": "01m91brre487719pvvpgtpd014",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 9288,
+          "total_output_tokens": 3,
+          "total_tokens": 9291,
+          "total_cache_read_tokens": 0,
+          "total_reasoning_tokens": 0
+        },
+        "calls": [
+          {
+            "id": "01m91brrf2p36c68psya3fy44q",
+            "input": 9288,
+            "cacheRead": 0,
+            "cacheWrite": null,
+            "cost": null
+          }
+        ]
+      }
+    ]
+  }
+}

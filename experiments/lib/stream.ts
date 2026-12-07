@@ -1,0 +1,90 @@
+// Reading a Turn's SSE stream on the script's own terms (Experiments 10 and 12):
+// stop it part-way, as a client that drops the connection would, or give up
+// after a set time on a stream the server keeps open. `readSse` (sse.ts) reads a
+// whole stream; this wraps it with an AbortController.
+
+import { ORIGIN } from "@forge-lab/lib/trueforge";
+import { readSse } from "./sse";
+
+export type SseEvent = { seq: number; atMs: number; data: unknown };
+
+// Why the reading ended: the server closed the stream, the script stopped it on
+// an event, or the time ran out first.
+export type SseEnd = "closed" | "stopped" | "timeout";
+
+export type SseRead = { events: SseEvent[]; end: SseEnd };
+
+export type SseOptions = {
+  // Return true to drop the stream right after this event; later events in the same chunk are ignored.
+  stopAfter?: (event: SseEvent) => boolean;
+  timeoutMs?: number;
+};
+
+// Reads `body` until the server closes it, `stopAfter` says so, or `timeoutMs`
+// passes. `controller` must be the one whose signal the request used, so
+// aborting it closes the connection, not just the reading.
+export async function collectSse(
+  body: ReadableStream<Uint8Array>,
+  controller: AbortController,
+  options: SseOptions = {},
+  started = Date.now(),
+): Promise<SseRead> {
+  const events: SseEvent[] = [];
+  let end: SseEnd = "closed";
+  // `setTimeout` returns a timer handle; `clearTimeout` in `finally` stops it firing after we're done.
+  const timer = options.timeoutMs
+    ? setTimeout(() => {
+        end = "timeout";
+        controller.abort();
+      }, options.timeoutMs)
+    : undefined;
+  try {
+    await readSse(body, (m) => {
+      if (controller.signal.aborted) return; // past a stop: the rest of the chunk isn't "seen"
+      const event = { seq: Number(m.id), atMs: Date.now() - started, data: JSON.parse(m.data) as unknown };
+      events.push(event);
+      if (options.stopAfter?.(event)) {
+        end = "stopped";
+        controller.abort();
+      }
+    });
+  } catch (error) {
+    // Aborting makes the pending read reject; that's our own stop, not a failure.
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  return { events, end };
+}
+
+export type SseResponse = SseRead & { status: number; body?: string };
+
+// One streaming request to TrueForge: the HTTP status, and either the error body
+// or the events read. Only for Sessions the Experiment opened itself.
+export async function sseRequest(
+  method: "GET" | "POST",
+  path: string,
+  init: { body?: unknown; headers?: Record<string, string> } & SseOptions = {},
+): Promise<SseResponse> {
+  const controller = new AbortController();
+  const started = Date.now();
+  const res = await fetch(`${ORIGIN}/api/v1${path}`, {
+    method,
+    headers: {
+      accept: "text/event-stream",
+      ...(init.body ? { "content-type": "application/json" } : {}),
+      ...init.headers,
+    },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+    signal: controller.signal,
+  });
+  if (!res.ok || !res.body)
+    return { status: res.status, body: (await res.text()).slice(0, 500), events: [], end: "closed" };
+  return { status: res.status, ...(await collectSse(res.body, controller, init, started)) };
+}
+
+// The `type` of an event read off the stream, or "" when it has none.
+export function typeOf(event: SseEvent): string {
+  const data = event.data;
+  return typeof data === "object" && data !== null && "type" in data && typeof data.type === "string" ? data.type : "";
+}

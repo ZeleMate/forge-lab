@@ -73,7 +73,11 @@ const EventsPageSchema = z.looseObject({
   pagination: z.looseObject({ next_page_token: z.string().nullish() }).optional(),
 });
 
-// The longest one streamed Turn may take, past TrueForge's own 600 s execution timeout.
+// The longest one streamed Turn may take, unless the Experiment sets
+// `streamTimeoutMs`. Experiments' Turns end well within it, so a stream that
+// hangs fails in 11 minutes. TrueForge's own execution timeout is 3600 s on
+// 0.184.2 (`trueforge/src/config.ts:1125`; its doc comment's "600" is stale,
+// Experiment 14 `limits`), so a Turn meant to run longer sets its own.
 const STREAM_TIMEOUT_MS = 660_000;
 // How long waitForUser waits for the person at the TrueForge UI, and how often it looks.
 // It points at TrueForge's own UI: our chat app's SingleAgent view doesn't open
@@ -156,6 +160,8 @@ export type ExperimentDefinition<O> = {
   drive: (ctx: Context) => Promise<O>;
   // One check per expectation id in the expected file, no more and no fewer.
   checks: Record<string, (observed: O, model: ExperimentModel) => Verdict>;
+  // For a Turn meant to run past STREAM_TIMEOUT_MS (Experiment 14's 11-minute Turn).
+  streamTimeoutMs?: number;
 };
 
 // ---------- running ----------
@@ -195,7 +201,7 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
     },
     turn: (sessionId, content, previousTurnId) => {
       ownSession(sessionId);
-      return runToEnd(sessionId, content, previousTurnId, expected, log);
+      return runToEnd(sessionId, content, previousTurnId, expected, log, def.streamTimeoutMs);
     },
     waitForUser: (sessionId, pausedTurnId) => {
       ownSession(sessionId);
@@ -203,7 +209,7 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
     },
     send: (sessionId, input, previousTurnId) => {
       ownSession(sessionId);
-      return streamTurn(sessionId, input, previousTurnId);
+      return streamTurn(sessionId, input, previousTurnId, def.streamTimeoutMs);
     },
   };
   // Only the Experiment Sessions this run opened: never the user's own chats.
@@ -334,8 +340,9 @@ export async function runToEnd(
   previousTurnId: string | undefined,
   plan: Pick<ExpectedFile, "approvals" | "answers">,
   log: PauseLog,
+  timeoutMs = STREAM_TIMEOUT_MS, // a default parameter: used when the caller passes undefined
 ): Promise<TurnRun[]> {
-  const runs = [await streamTurn(sessionId, [{ type: "user.message", content }], previousTurnId)];
+  const runs = [await streamTurn(sessionId, [{ type: "user.message", content }], previousTurnId, timeoutMs)];
   for (let pauses = 0; ; pauses++) {
     // `at(-1)` is the last element; the array always has one here.
     const last = runs.at(-1) as TurnRun;
@@ -346,7 +353,7 @@ export async function runToEnd(
     // The question is the outcome: nothing is sent, and the Turn stays paused.
     if (outcome.kind === "stopped") return runs;
     if (pauses === MAX_PAUSES) throw new Error(`more than ${MAX_PAUSES} pauses in one message`);
-    runs.push(await streamTurn(sessionId, outcome.inputs, last.turnId));
+    runs.push(await streamTurn(sessionId, outcome.inputs, last.turnId, timeoutMs));
   }
 }
 
@@ -442,14 +449,19 @@ export function answerPause(
 
 // Starts a Turn with `stream: true` and records every SSE message until the
 // server closes the stream, then reads back the Turn and its persisted events.
-async function streamTurn(sessionId: string, input: unknown[], previousTurnId: string | undefined): Promise<TurnRun> {
+async function streamTurn(
+  sessionId: string,
+  input: unknown[],
+  previousTurnId: string | undefined,
+  timeoutMs = STREAM_TIMEOUT_MS,
+): Promise<TurnRun> {
   const started = Date.now();
   const res = await fetch(`${ORIGIN}/api/v1/sessions/${sessionId}/turns`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "text/event-stream" },
     body: JSON.stringify({ input, stream: true, ...(previousTurnId ? { previous_turn_id: previousTurnId } : {}) }),
     // Aborts the request, and the stream reading after it, if the server never closes it.
-    signal: AbortSignal.timeout(STREAM_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok || !res.body) throw new Error(`POST turns -> HTTP ${res.status}: ${(await res.text()).slice(0, 500)}`);
 
