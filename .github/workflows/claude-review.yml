@@ -133,7 +133,7 @@ jobs:
           ls .review/issues
       # Never fails on findings: the skill's smell findings are judgement calls.
       - id: review
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1.0.294
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -186,7 +186,7 @@ jobs:
           git log --format='%h %s%n%n%b' "$BASE"..HEAD > .review/pr-log.txt
       # Replaces anthropics/claude-code-security-review, which takes only an API key.
       - id: review
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1.0.294
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
