@@ -116,6 +116,16 @@ ignoreUntil = 2027-01-15
 reason = "tar 7.5.24 (high: tar.t() and tar.x() inflate a compressed chunk before maxDecompressionRatio is checked, so a 65 KB archive exhausts memory), published 2026-12-05, via @daytona/sdk 0.218.0 (^7.5.22) under TrueForge, its only parent. Unreachable: @daytona/sdk only calls tar.create, packing local files for a snapshot build context in ObjectStorage, never reads or extracts an archive, and only with a Daytona sandbox provider, which forge-lab doesn't configure (it uses the local sandbox). The fix is in tar 8.0.0, outside ^7.5.22, so it waits for a TrueForge or @daytona/sdk bump. Re-check then."
 
 [[IgnoredVulns]]
+id = "GHSA-343g-5v7x-x325"
+ignoreUntil = 2027-01-15
+reason = "tar 7.5.24 (high: an uncapped linkpath drives quadratic work in async extraction and crashes the process out of memory), published 2026-12-07, via @daytona/sdk 0.218.0 (^7.5.22) under TrueForge, its only parent. Unreachable: @daytona/sdk only calls tar.create, packing local files for a snapshot build context in ObjectStorage, never reads or extracts an archive, and only with a Daytona sandbox provider, which forge-lab doesn't configure (it uses the local sandbox). The fix is in tar 8.0.0, outside ^7.5.22, and an override to 8.x breaks this @daytona/sdk: tar.create returns a web ReadableStream there, and the SDK calls .pipe() on it (tested with 8.1.2 on 2026-12-12). So it waits for a TrueForge bump to a @daytona/sdk that allows tar 8. Re-check then."
+
+[[IgnoredVulns]]
+id = "GHSA-5qxq-cgm8-6j7r"
+ignoreUntil = 2027-01-15
+reason = "tar 7.5.24 (high: a deep symlink linkpath reaches the same quadratic getDirs in async extraction and exhausts the heap), published 2026-12-07, via @daytona/sdk 0.218.0 (^7.5.22) under TrueForge, its only parent. Unreachable: @daytona/sdk only calls tar.create, packing local files for a snapshot build context in ObjectStorage, never reads or extracts an archive, and only with a Daytona sandbox provider, which forge-lab doesn't configure (it uses the local sandbox). The fix is in tar 8.0.0, outside ^7.5.22, and an override to 8.x breaks this @daytona/sdk: tar.create returns a web ReadableStream there, and the SDK calls .pipe() on it (tested with 8.1.2 on 2026-12-12). So it waits for a TrueForge bump to a @daytona/sdk that allows tar 8. Re-check then."
+
+[[IgnoredVulns]]
 id = "GHSA-238p-pmpm-9mq7"
 ignoreUntil = 2027-01-24
 reason = "katex 0.16 via the TrueForge UI's math rendering (low): only exploitable if Object.prototype is already polluted by some other bug, and the app is loopback only. The fix (0.18.2) is outside its parents' ^0.16 range, and no 0.16.x release carries it."
