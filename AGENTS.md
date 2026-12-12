@@ -21,6 +21,7 @@ A personal learning project. The user builds **Cartographer**, an agent on the T
 - **Write tools act only on Experiment Sessions** (`metadata.experiment` set). Never on the user's own chat sessions.
 - **Dependencies**: check a package exists on the official registry, is maintained and is the one you meant before adding it (AI-suggested names are sometimes invented). Add it with `bun add --exact`, never by editing `bun.lock`. The 7-day release cooldown (`bunfig.toml`, Dependabot) is not bypassed.
 - **Don't weaken CI**: no removing checks, no `continue-on-error`, no unpinned actions, no `pull_request_target`. Every action is pinned to a full commit SHA with a version comment.
+- **Guards**: `.claude/settings.json` and `.claude/hooks/guard.sh` stop or ask before publishing, force pushes, secret and release changes through `gh`, hand edits to `uv.lock`, and edits to `.copier-answers.yml`, including the usual rewordings (`bash -c`, `git -C`, `+main`, `--method DELETE`). They stop honest mistakes and are not a security boundary: when a guard stops you, don't look for another way to do the same thing; say what you wanted to do and ask. The hook needs `jq` and lets the command through without it.
 - **LLM output is untrusted input**: validate it against a schema before it reaches a shell, a file path or a tool call. See `docs/agent-policy.md`.
 - **Run the server only while working** (`cd harness && bun run start`, in a terminal tab the user can see), and stop it afterwards.
 

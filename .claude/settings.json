@@ -28,7 +28,10 @@
       "Read(**/.env.test)",
       "Read(./**/*.pem)",
       "Read(./**/*.key)",
+      "Edit(**/uv.lock)",
       "Bash(npm publish *)",
+      "Bash(npm * publish)",
+      "Bash(npm * publish *)",
       "Bash(bun publish *)",
       "Bash(git push --force *)",
       "Bash(git push -f *)",
@@ -36,15 +39,16 @@
       "Bash(git push * -f)",
       "Bash(git push * -f *)",
       "Bash(git push --force-with-lease*)",
+      "Bash(git push *--force*)",
       "Bash(git push * +*)",
       "Bash(gh release create *)",
       "Bash(gh release upload *)",
       "Bash(gh secret *)",
-      "Bash(gh api -X DELETE *)",
-      "Bash(gh api --method DELETE *)",
-      "Bash(gh api * -X DELETE*)",
-      "Bash(gh api * --method DELETE*)",
       "Bash(gh api *actions/secrets*)",
+      "Bash(gh api --method DELETE *)",
+      "Bash(gh api * --method DELETE*)",
+      "Bash(gh api * -X DELETE*)",
+      "Bash(gh api -X DELETE *)",
       "Bash(gh api *dependabot/secrets*)",
       "Bash(gh auth token*)",
       "Bash(gh auth refresh*)",
@@ -58,9 +62,21 @@
       "mcp__sonarqube__architecture_set",
       "mcp__sonarqube__create_webhook"
     ],
-    "ask": ["Bash(gh pr merge *)"]
+    "ask": ["Bash(gh pr merge *)", "Edit(./.copier-answers.yml)"]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
