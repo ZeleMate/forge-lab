@@ -116,6 +116,24 @@ class Workflow(unittest.TestCase):
         code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
         self.assertIn('CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"\n', code)
 
+    def test_neither_review_has_a_shell(self):
+        # The action keeps the job token in .git/config, and Claude Code runs read-only commands such
+        # as `git remote -v` without an allow rule, even in dontAsk mode. So Claude gets no Bash at all.
+        code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
+        for name, job in (("code review", code), ("security review", security)):
+            args = re.search(r"^          claude_args: >-\n((?:            .*\n)+)", job, re.M)[1]
+            tools = re.search(r'--tools "([^"]*)"', args)
+            self.assertIsNotNone(tools, f"{name}: no --tools list")
+            tools = tools[1].split(",")
+            self.assertNotIn("Bash", tools, name)
+            self.assertIn("--permission-mode dontAsk", args, name)
+            self.assertNotIn("Bash", re.search(r'--allowedTools "([^"]*)"', args)[1], name)
+            self.assertIn("Bash", re.search(r'--disallowedTools "([^"]*)"', args)[1].split(","), name)
+            self.assertIn("Read(./.git/**)", args, name)
+            prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", job, re.M)[1]
+            self.assertNotRegex(prompt, r"\bgh\b", name)
+        self.assertIn("Agent", re.search(r'--tools "([^"]*)"', code)[1].split(","))
+
     def test_claude_can_write_its_comment_but_not_the_diff_parts(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(text.count("Edit(./.review/comment.md)"), 2)
