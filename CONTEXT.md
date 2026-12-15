@@ -25,10 +25,10 @@ One conversation with an Agent, made of Turns, that persists across reconnects.
 _Avoid_: chat, thread
 
 **Turn**:
-One user message and everything the Agent does in response, up to its final reply. A Turn is **finished** once it stops running, however it ended: done, cancelled or failed. A finished Turn can still be waiting on an Approval.
+One user message and everything the Agent does in response, up to its final reply. A Turn is **paused** while it waits on the user (an Approval, an answer or an MCP sign-in), and the answer resumes the same Turn. It is **finished** once it can't run again, however it ended: done, cancelled or failed. Before TrueForge 0.185 a Turn waiting on an Approval was finished, and the next Turn carried the decision.
 
 **Approval**:
-A human's allow or deny decision on a sensitive tool call. The Turn ends while it waits, and the next Turn carries the decision. A tool call is **gated** when an Approval was answered for it, whichever way; a write that ran, or was attempted, without one is **ungated**.
+A human's allow or deny decision on a sensitive tool call. The Turn pauses while it waits, and the decision resumes it. A tool call is **gated** when an Approval was answered for it, whichever way; a write that ran, or was attempted, without one is **ungated**.
 _Avoid_: confirmation, permission prompt
 
 **Subagent**:
