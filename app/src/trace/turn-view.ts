@@ -14,7 +14,7 @@ export const POLL_MS = 1500;
 // Approval, an answer or an MCP sign-in pauses, and its state carries nothing
 // else: the requests and their answers are events on the Turn itself.
 export function pendingActions(events: readonly TrueForgeApi.SessionEvent[]): OpenAction[] {
-  return openActions(events.map(fromSdk));
+  return openActions(events.map((e) => fromSdk(e)));
 }
 
 export function turnPhase(state: TurnState): TurnPhase {

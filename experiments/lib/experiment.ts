@@ -419,7 +419,7 @@ export function answerPause(
   plan: Pick<ExpectedFile, "approvals" | "answers">,
 ): PauseOutcome {
   if (run.state.status !== "paused") return { kind: "none" };
-  const pending = openActions(run.persisted.map(fromWire));
+  const pending = openActions(run.persisted.map((e) => fromWire(e)));
   // Answered but not yet resumed: the stored Turn reads `paused` until TrueForge's
   // drain picks the answers up. Callers wait that out (resumedTurn), so reaching
   // here means a pause this fold can't read; posting no answers would only fail.
@@ -601,7 +601,7 @@ async function resumedTurn(sessionId: string, turnId: string, timeoutMs: number)
     const turn = await settledTurn(sessionId, turnId, timeoutMs);
     const settling =
       turn.state.status === "paused" &&
-      openActions((await persistedEvents(sessionId, turnId)).map(fromWire)).length === 0;
+      openActions((await persistedEvents(sessionId, turnId)).map((e) => fromWire(e))).length === 0;
     if (!settling || Date.now() - started > timeoutMs) return turn;
     await Bun.sleep(500);
   }
@@ -622,7 +622,8 @@ async function waitForUser(sessionId: string, paused: readonly TurnRun[]): Promi
     // the Turn can still read `paused` with nothing open (see resumedTurn).
     const answered = fresh.some((e) => e.type.startsWith("user."));
     const settling =
-      state.state.status === "paused" && openActions([...turn.persisted, ...fresh].map(fromWire)).length === 0;
+      state.state.status === "paused" &&
+      openActions([...turn.persisted, ...fresh].map((e) => fromWire(e))).length === 0;
     if (answered && state.state.status !== "running" && !settling) {
       console.log(`Got it: Turn ${turn.turnId} is ${state.state.status}.`);
       return {

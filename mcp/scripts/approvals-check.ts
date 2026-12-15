@@ -219,7 +219,7 @@ const STEPS: Step[] = [
 
 // What a paused Turn waits on, from its events: its state says only `paused`.
 const waitingIn = (events: { type: string; [key: string]: unknown }[]) =>
-  openActions(events.map(fromWire)).filter((a) => a.kind === "approval" && a.toolCallId && a.threadId);
+  openActions(events.map((e) => fromWire(e))).filter((a) => a.kind === "approval" && a.toolCallId && a.threadId);
 // Answers every open Approval of a paused Turn with `status`, on that Turn.
 const answerAll = (sessionId: string, turnId: string, open: OpenAction[], status: "allow" | "deny") =>
   api("POST", `/sessions/${sessionId}/turns/${turnId}/events`, {

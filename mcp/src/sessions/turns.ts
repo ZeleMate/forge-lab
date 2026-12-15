@@ -115,7 +115,7 @@ const PENDING_EVENT_PAGES = 10;
 // (lib/open-actions.ts). The state of a paused Turn names none of them.
 export async function pendingOf(api: SessionsApi, sessionId: string, turnId: string): Promise<Capped<OpenAction>> {
   const { items, cut } = await allEvents(api, sessionId, turnId, { maxPages: PENDING_EVENT_PAGES });
-  return { items: openActions(items.map(fromSdk)), cut };
+  return { items: openActions(items.map((e) => fromSdk(e))), cut };
 }
 // ---------- Turn-state facts ----------
 

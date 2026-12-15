@@ -93,7 +93,7 @@ await runExperiment<Observed>({
       targetAfterSecond: [],
     };
     // What T1 waits on is in its events: its state says only `paused`.
-    const [open] = t1.state.status === "paused" ? openActions(t1.persisted.map(fromWire)) : [];
+    const [open] = t1.state.status === "paused" ? openActions(t1.persisted.map((e) => fromWire(e))) : [];
     // No pause to answer: the record says what happened instead, and every check reads it as not met.
     if (!open?.toolCallId || !open.threadId) return empty;
     const pending = { threadId: open.threadId, toolCallId: open.toolCallId };

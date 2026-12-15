@@ -36,7 +36,7 @@ export function judgeSubagentGate(events: Event[], tool: string): SubagentGate {
       .filter((c) => calledTool(c.function.name, c.function.arguments) === tool)
       .map((c) => ({ id: c.id, threadId }));
   });
-  const waiting = openActions(events.map(fromWire)).flatMap((a) =>
+  const waiting = openActions(events.map((e) => fromWire(e))).flatMap((a) =>
     a.kind === "approval" && a.toolCallId && a.threadId ? [{ id: a.toolCallId, threadId: a.threadId }] : [],
   );
   const isWaiting = (call: { id: string; threadId: string }) =>

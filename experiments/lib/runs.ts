@@ -298,7 +298,7 @@ function withPending(
   const paused = [...lastSegments(runs)].flatMap(([turnId, last]) => {
     if (last.state?.status !== "paused") return [];
     const events = runs.filter((r) => r.turnId === turnId).flatMap((r) => r.persisted);
-    return openActions(events.map(fromWire)).flatMap((a) =>
+    return openActions(events.map((e) => fromWire(e))).flatMap((a) =>
       a.kind === "approval" && a.toolCallId ? [record(turnId, a.toolCallId)] : [],
     );
   });
