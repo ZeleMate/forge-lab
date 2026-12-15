@@ -5,11 +5,13 @@
 // Fails when any workspace package.json has a version that isn't exact (`^`, `~`,
 // `*`, `latest`, ranges, tags, URLs), sets `trustedDependencies`, or when the root
 // bunfig.toml stops enforcing `ignoreScripts`, `env = false`, `exact` or the 7-day
-// minimum release age. Reads files only: no network, safe on every commit.
+// minimum release age, or when bun.lock resolves a package below its floor in
+// lock-floors.ts. Reads files only: no network, safe on every commit.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO_ROOT } from "@forge-lab/lib/snapshot";
+import { checkLockFloors } from "./lock-floors";
 
 // `X.Y.Z`, optionally with a prerelease like `-rc.1`. Nothing else counts as exact.
 const EXACT = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
@@ -79,9 +81,10 @@ for (const workspace of root.workspaces ?? []) {
   checkManifest(path, readJson(path));
 }
 checkBunfig();
+problems.push(...checkLockFloors(readFileSync(join(REPO_ROOT, "bun.lock"), "utf8")));
 
 if (problems.length > 0) {
   console.error(`check-pins: ${problems.length} problem(s)\n${problems.map((p) => `  - ${p}`).join("\n")}`);
   process.exit(1);
 }
-console.log("check-pins: all versions exact, install rules intact");
+console.log("check-pins: all versions exact, install rules intact, lockfile floors met");
