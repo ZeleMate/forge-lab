@@ -216,6 +216,37 @@ jobs:
             --plugin-dir .claude-plugins/mattpocock-skills
             --allowedTools "Skill,Agent,Task,Read,Glob,Grep,Edit(./.review/comment.md),Bash(gh pr view ${{ needs.gate.outputs.number }} --json title,body,commits),Bash(gh pr comment ${{ needs.gate.outputs.number }} --body-file .review/comment.md)"
             --disallowedTools "Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Edit(./.git/**)"
+      # THROWAWAY DEBUG (test branch only, never merged): which tools each session called.
+      - name: Debug the session log
+        if: ${{ !cancelled() && steps.review.outputs.execution_file != '' }}
+        shell: python3 -I {0}
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          import json, os, secrets
+          stop = secrets.token_hex(16)
+          print(f"::stop-commands::{stop}")
+          names = {}
+          for m in json.load(open(os.environ["EXECUTION_FILE"])):
+              if m.get("type") not in ("assistant", "user"):
+                  continue
+              s = m.get("parent_tool_use_id")
+              s = "main" if s is None else names.setdefault(s, f"agent{len(names) + 1}")
+              for b in (m.get("message") or {}).get("content") or []:
+                  if not isinstance(b, dict):
+                      continue
+                  if b.get("type") == "tool_use":
+                      i = b.get("input") or {}
+                      keep = {k: i[k] for k in ("file_path", "offset", "limit", "pattern", "path", "description", "subagent_type", "command", "skill") if k in i}
+                      print(s, "CALL", b.get("name"), json.dumps(keep), b.get("id", "")[-6:])
+                      if b.get("name") in ("Agent", "Task"):
+                          print("   PROMPT:", (i.get("prompt") or "")[:2500].replace("\n", " | "))
+                  elif b.get("type") == "tool_result":
+                      c = json.dumps(b.get("content"))
+                      print(s, "RESULT", b.get("tool_use_id", "")[-6:], "error" if b.get("is_error") else "ok", len(c), c[:300] if b.get("is_error") else "")
+                  elif b.get("type") == "text":
+                      print(s, "TEXT", b.get("text", "")[:600].replace("\n", " | "))
+          print(f"::{stop}::")
       # Fails the job unless each sub-agent of the code review read every part of the diff in full,
       # so a review that saw only part of a long diff is never green. Prints fixed codes and counts
       # only: the session log also holds tool output and model text, which do not belong in a job log.
