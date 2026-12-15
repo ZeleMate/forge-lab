@@ -134,6 +134,15 @@ class Workflow(unittest.TestCase):
             self.assertNotRegex(prompt, r"\bgh\b", name)
         self.assertIn("Agent", re.search(r'--tools "([^"]*)"', code)[1].split(","))
 
+    def test_neither_review_loads_the_prs_claude_settings(self):
+        # Both jobs check out the PR's head, whose .claude/ hooks and .mcp.json servers would run in
+        # the job. Only the settings the action writes to ~/.claude may load.
+        code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
+        for name, job in (("code review", code), ("security review", security)):
+            args = re.search(r"^          claude_args: >-\n((?:            .*\n)+)", job, re.M)[1]
+            self.assertEqual(re.findall(r"--setting-sources (\S+)", args), ["user"], name)
+            self.assertNotIn("--settings", args, name)
+
     def test_claude_can_write_its_comment_but_not_the_diff_parts(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(text.count("Edit(./.review/comment.md)"), 2)
