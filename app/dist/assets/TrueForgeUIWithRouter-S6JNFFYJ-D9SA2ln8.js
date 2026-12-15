@@ -1,0 +1,1 @@
+import{i as e}from"./rolldown-runtime-DqrI3NbM.js";import{Oi as t,ki as n,pr as r,r as i}from"./index-Ch3Kyz1L.js";import{t as a}from"./chunk-YDNE64FV-BTLdUYsp.js";var o=e(n(),1),s=t();function c({routes:e,...t}){let n=(0,o.useMemo)(()=>r(e),[e]);return(0,s.jsx)(a,{basename:n.basename||void 0,children:(0,s.jsx)(i,{...t,resolvedRoutes:n})})}export{c as TrueForgeUIWithRouter};
