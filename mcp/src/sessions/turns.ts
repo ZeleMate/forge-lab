@@ -3,6 +3,7 @@
 // per call, since each caller's cap has its own reason. It says when the cap
 // cut it short (`cut`), instead of returning a short list as if it were whole.
 
+import { fromSdk, type OpenAction, openActions } from "@forge-lab/lib/open-actions";
 import type { Clock } from "../clock";
 import type { Session, SessionEvent, SessionsApi, Turn } from "./api";
 
@@ -85,45 +86,61 @@ async function walkSessions(
   return { stoppedAt: undefined, cut: cursor !== undefined };
 }
 
-// Reads the Turn every POLL_MS until it's finished or `timeoutMs` has passed
+// Reads the Turn every POLL_MS while it's running, until `timeoutMs` has passed
 // (on `clock`, so a test's fake clock jumps ahead instead of waiting). The
 // last sleep is cut short to land on the deadline, so the final read is at it.
+// A paused Turn stops the wait at once: it waits on the user, so waiting out
+// the timeout would show nothing new.
 export async function waitForTurn(
   api: SessionsApi,
   clock: Clock,
   sessionId: string,
   turnId: string,
   timeoutMs: number,
-): Promise<{ turn: Turn; finished: boolean; waitedMs: number }> {
+): Promise<{ turn: Turn; waitedMs: number }> {
   const started = clock.now();
   const deadline = started + timeoutMs;
   let turn = await api.getTurn(sessionId, turnId);
-  while (isUnfinished(turn) && clock.now() < deadline) {
+  while (isRunning(turn) && clock.now() < deadline) {
     await clock.sleep(Math.min(POLL_MS, deadline - clock.now()));
     turn = await api.getTurn(sessionId, turnId);
   }
-  return { turn, finished: !isUnfinished(turn), waitedMs: clock.now() - started };
+  return { turn, waitedMs: clock.now() - started };
 }
 
+// Enough for any real Turn; a cut read says so rather than guessing.
+const PENDING_EVENT_PAGES = 10;
+
+// What a paused Turn waits on: its open requests, folded from its events
+// (lib/open-actions.ts). The state of a paused Turn names none of them.
+export async function pendingOf(api: SessionsApi, sessionId: string, turnId: string): Promise<Capped<OpenAction>> {
+  const { items, cut } = await allEvents(api, sessionId, turnId, { maxPages: PENDING_EVENT_PAGES });
+  return { items: openActions(items.map((e) => fromSdk(e))), cut };
+}
 // ---------- Turn-state facts ----------
 
-// Still going: running, or `paused` (which #24 never saw on the wire, since an
-// Approval wait shows as `done` with required actions, but the type allows it).
-// Its opposite is a finished Turn: done, cancelled or error.
+// Still going: running, or paused on the user. Its opposite is a finished
+// Turn: done, cancelled or error.
 export const isUnfinished = (t: Turn) => t.state.status === "running" || t.state.status === "paused";
 
 // Executing right now, so it can be making tool calls. Narrower than
 // unfinished: a paused Turn isn't running. The own-Session scan uses this.
 export const isRunning = (t: Turn) => t.state.status === "running";
 
-// How many Approvals or answers a finished Turn is waiting on (#24): a `done`
-// Turn with any is waiting on the user. Every other Turn has none.
-export function requiredActions(t: Turn): number {
+// Waiting on the user (an Approval, an answer, an MCP sign-in). Since TrueForge
+// 0.185 such a Turn pauses, and the answer resumes the same Turn.
+export const isPaused = (t: Turn) => t.state.status === "paused";
+
+// How many Approvals or answers a Turn from before 0.185 ended on: then a
+// waiting Turn ended `done` with these, and the answer was a new Turn after it.
+// 0.185's migration made each one nobody answered `paused`, so on 0.185+ a
+// `done` Turn with any was answered. Every other Turn has none.
+export function legacyRequiredActions(t: Turn): number {
   return t.state.status === "done" ? t.state.requiredActions.length : 0;
 }
 
-// The metrics TrueForge recorded when the Turn finished, or undefined while it
-// runs (and for a Turn cancelled for the next one, #24).
+// The metrics TrueForge recorded, or undefined while it runs (and for a Turn
+// cancelled for the next one, #24). A paused Turn has its cost so far.
 export function recordedMetrics(t: Turn) {
   // `in` narrows the state union to the members that have a `metrics` field.
   return ("metrics" in t.state && t.state.metrics) || undefined;

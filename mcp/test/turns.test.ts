@@ -1,17 +1,19 @@
 // The Turn reader (turns.ts) against the fake TrueForge: second pages, caps and
 // the `cut` flag, waiting on the fake clock, and the Turn-state facts.
 import { describe, expect, test } from "bun:test";
-import type { SessionEvent, Turn } from "../src/sessions/api";
+import type { SessionEvent } from "../src/sessions/api";
 import { ownSessionFinder } from "../src/sessions/own";
 import {
   allEvents,
   allSessions,
   costOf,
   findSession,
+  isPaused,
   isRunning,
   isUnfinished,
+  legacyRequiredActions,
+  pendingOf,
   recordedMetrics,
-  requiredActions,
   waitForTurn,
 } from "../src/sessions/turns";
 import { fakeClock } from "./helpers";
@@ -177,7 +179,7 @@ describe("waitForTurn", () => {
     const fake = turnFinishingOnRead(3);
     const clock = fakeClock();
     const r = await waitForTurn(fake, clock, "exp", "r1", 30_000);
-    expect(r).toMatchObject({ finished: true, waitedMs: 4_000, turn: { state: { status: "cancelled" } } });
+    expect(r).toMatchObject({ waitedMs: 4_000, turn: { state: { status: "cancelled" } } });
     expect(clock.slept).toEqual([2_000, 2_000]);
   });
 
@@ -185,7 +187,7 @@ describe("waitForTurn", () => {
     const fake = turnFinishingOnRead(1);
     const clock = fakeClock();
     const r = await waitForTurn(fake, clock, "exp", "r1", 30_000);
-    expect(r).toMatchObject({ finished: true, waitedMs: 0 });
+    expect(r).toMatchObject({ waitedMs: 0, turn: { state: { status: "cancelled" } } });
     expect(clock.slept).toEqual([]);
   });
 
@@ -193,8 +195,39 @@ describe("waitForTurn", () => {
     const fake = turnFinishingOnRead(Number.POSITIVE_INFINITY);
     const clock = fakeClock();
     const r = await waitForTurn(fake, clock, "exp", "r1", 5_000);
-    expect(r).toMatchObject({ finished: false, waitedMs: 5_000, turn: { state: { status: "running" } } });
+    expect(r).toMatchObject({ waitedMs: 5_000, turn: { state: { status: "running" } } });
     expect(clock.slept).toEqual([2_000, 2_000, 1_000]);
+  });
+
+  test("stops as soon as the Turn pauses: it waits on the user, not on time", async () => {
+    const fake = new FakeSessionsApi();
+    fake.addSession("exp", { metadata: { experiment: "x" } });
+    fake.addTurn("exp", "p1", { status: "paused" });
+    const clock = fakeClock();
+    const r = await waitForTurn(fake, clock, "exp", "p1", 60_000);
+    expect(r).toMatchObject({ waitedMs: 0, turn: { state: { status: "paused" } } });
+    expect(clock.slept).toEqual([]);
+  });
+});
+
+describe("pendingOf", () => {
+  test("a paused Turn's open requests come from its events", async () => {
+    const fake = new FakeSessionsApi();
+    fake.addSession("exp", { metadata: { experiment: "x" } });
+    fake.addTurn("exp", "p1", { status: "paused", pending: 2 });
+    expect((await pendingOf(fake, "exp", "p1")).items.map((a) => [a.kind, a.toolCallId])).toEqual([
+      ["approval", "call-0"],
+      ["approval", "call-1"],
+    ]);
+    fake.addEvent("p1", {
+      type: "user.tool_approval",
+      id: "p1-answer",
+      createdAt: "x",
+      threadId: "main",
+      toolCallId: "call-0",
+      approval: { status: "allow" },
+    });
+    expect((await pendingOf(fake, "exp", "p1")).items.map((a) => a.toolCallId)).toEqual(["call-1"]);
   });
 });
 
@@ -202,12 +235,13 @@ describe("Turn-state facts", () => {
   const fake = new FakeSessionsApi();
   fake.addSession("exp", { metadata: { experiment: "x" } });
   const done = fake.addTurn("exp", "done", { costUsd: 0.25 });
+  // How a Turn from before 0.185 waited on an Approval: `done`, with required actions.
   const waiting = fake.addTurn("exp", "waiting", { requiredActions: 2 });
   const running = fake.addTurn("exp", "running", { status: "running" });
   const cancelled = fake.addTurn("exp", "cancelled", { status: "cancelled" });
   const failed = fake.addTurn("exp", "failed", { status: "error" });
-  // No fixture has caught `paused` on the wire (#24), but the SDK's type allows it.
-  const paused: Turn = { ...running, id: "paused", state: { status: "paused", actionRequiredOnEvents: [] } };
+  // How it waits since 0.185.
+  const paused = fake.addTurn("exp", "paused", { status: "paused" });
 
   test("a Turn is unfinished while running or paused, and finished however it ended", () => {
     expect([running, paused].map(isUnfinished)).toEqual([true, true]);
@@ -218,8 +252,16 @@ describe("Turn-state facts", () => {
     expect([running, paused, done].map(isRunning)).toEqual([true, false, false]);
   });
 
-  test("a finished Turn waiting on an Approval has required actions; no other Turn has", () => {
-    expect([waiting, done, running, paused, cancelled].map(requiredActions)).toEqual([2, 0, 0, 0, 0]);
+  test("only a paused Turn waits on the user", () => {
+    expect([paused, running, done, waiting, cancelled].map(isPaused)).toEqual([true, false, false, false, false]);
+  });
+
+  test("only a 0.184 Approval wait has legacy required actions", () => {
+    expect([waiting, done, running, paused, cancelled].map(legacyRequiredActions)).toEqual([2, 0, 0, 0, 0]);
+  });
+
+  test("a paused Turn keeps its cost so far", () => {
+    expect(costOf(paused)).toBe(0.01);
   });
 
   test("cost and metrics come from a Turn that recorded them, and are absent otherwise", () => {

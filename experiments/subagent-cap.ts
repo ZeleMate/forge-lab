@@ -107,7 +107,8 @@ await runExperiment<Observed>({
     },
     E7: (o) => {
       const { subs } = readThreads(o.lifted);
-      const paused = o.lifted.some((r) => (r.state.required_actions ?? []).length > 0);
+      // A pause is `paused` since TrueForge 0.185; before, `done` with required actions.
+      const paused = o.lifted.some((r) => r.state.status === "paused" || (r.state.required_actions ?? []).length > 0);
       const statuses = subs.map((s) => s.status);
       return verdict(!paused && subs.length === 6 && statuses.every((s) => s === "done"), { paused, statuses });
     },

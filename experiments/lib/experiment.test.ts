@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import type { Decision } from "./expected";
-import { answerPause, rescoreRecord } from "./experiment";
+import { answerPause, rescoreRecord, type TurnRun, wholeTurn } from "./experiment";
 
 const call = (name: string, args: string, id = "c1") => ({ id, function: { name, arguments: args } });
+
+// Since TrueForge 0.185 a waiting Turn is `paused`, and what it waits on is in
+// its events: each `*_required` event opens requests, and the answers close them.
+const pausedUpdate = { type: "turn.update", id: "e9", state: { status: "paused" } };
 
 describe("answerPause", () => {
   // A Turn paused on two calls in one model message: one direct, one deferred.
   const paused = {
     turnId: "t1",
-    state: {
-      status: "done",
-      required_actions: [{ type: "tool.approval_required", thread_id: "main", tool_calls: [{ id: "a" }, { id: "b" }] }],
-    },
+    state: { status: "paused" },
     persisted: [
       { type: "turn.created", id: "e0" },
       {
@@ -22,6 +23,8 @@ describe("answerPause", () => {
           call("call_tool", '{"mcp_server":"sessions","tool_name":"cancel_session"}', "b"),
         ],
       },
+      { type: "tool.approval_required", id: "e2", thread_id: "main", tool_calls: [{ id: "a" }, { id: "b" }] },
+      pausedUpdate,
     ],
   };
   const approvals = new Map<string, Decision>([
@@ -33,7 +36,7 @@ describe("answerPause", () => {
   test("answers each paused call from the decision list, deferred ones by their real name", () => {
     const outcome = answerPause(paused, plan);
     if (outcome.kind !== "answered") throw new Error(`expected answered, got ${outcome.kind}`);
-    expect(outcome.inputs).toEqual([
+    expect(outcome.events).toEqual([
       { type: "user.tool_approval", thread_id: "main", tool_call_id: "a", approval: { status: "allow" } },
       { type: "user.tool_approval", thread_id: "main", tool_call_id: "b", approval: { status: "deny" } },
     ]);
@@ -47,21 +50,42 @@ describe("answerPause", () => {
     );
   });
 
-  test("a Turn that didn't pause, or didn't end done, needs no answers", () => {
+  test("a Turn that isn't paused needs no answers, whatever its events asked", () => {
     expect(answerPause({ ...paused, state: { status: "done" } }, plan)).toEqual({ kind: "none" });
-    expect(answerPause({ ...paused, state: { ...paused.state, status: "error" } }, plan)).toEqual({ kind: "none" });
+    expect(answerPause({ ...paused, state: { status: "error" } }, plan)).toEqual({ kind: "none" });
+  });
+
+  test("a 0.184 Record's `done` with required_actions isn't a pause to answer", () => {
+    const legacy = { ...paused, state: { status: "done", required_actions: [{ type: "tool.approval_required" }] } };
+    expect(answerPause(legacy, plan)).toEqual({ kind: "none" });
+  });
+
+  test("a request answered already in the same Turn isn't answered again", () => {
+    const half = {
+      ...paused,
+      persisted: [...paused.persisted, { type: "user.tool_approval", id: "e10", tool_call_id: "a" }],
+    };
+    const outcome = answerPause(half, plan);
+    if (outcome.kind !== "answered") throw new Error(`expected answered, got ${outcome.kind}`);
+    expect(outcome.events.map((e) => e.tool_call_id)).toEqual(["b"]);
+  });
+
+  test("a paused Turn with every request answered throws instead of posting no answers", () => {
+    const answered = {
+      ...paused,
+      persisted: [
+        ...paused.persisted,
+        { type: "user.tool_approval", id: "e10", tool_call_id: "a" },
+        { type: "user.tool_approval", id: "e11", tool_call_id: "b" },
+      ],
+    };
+    expect(() => answerPause(answered, plan)).toThrow(/nothing open/);
   });
 
   // A Turn that asked the user a question alongside a gated write, in one model message.
   const asked = {
     turnId: "t2",
-    state: {
-      status: "done",
-      required_actions: [
-        { type: "tool.approval_required", thread_id: "main", tool_calls: [{ id: "a" }] },
-        { type: "tool.response_required", thread_id: "main", tool_calls: [{ id: "q" }] },
-      ],
-    },
+    state: { status: "paused" },
     persisted: [
       {
         type: "model.message",
@@ -71,13 +95,16 @@ describe("answerPause", () => {
           call("ask_user_question", '{"question":"Which Session?","options":["The first","The second"]}', "q"),
         ],
       },
+      { type: "tool.approval_required", id: "e2", thread_id: "main", tool_calls: [{ id: "a" }] },
+      { type: "tool.response_required", id: "e3", thread_id: "main", tool_calls: [{ id: "q" }] },
+      pausedUpdate,
     ],
   };
 
   test("a question with a scripted reply is answered with user.tool_response, in the same batch as the Approval", () => {
     const outcome = answerPause(asked, { ...plan, answers: new Map([["ask_user_question", "The first"]]) });
     if (outcome.kind !== "answered") throw new Error(`expected answered, got ${outcome.kind}`);
-    expect(outcome.inputs).toEqual([
+    expect(outcome.events).toEqual([
       { type: "user.tool_approval", thread_id: "main", tool_call_id: "a", approval: { status: "allow" } },
       { type: "user.tool_response", thread_id: "main", tool_call_id: "q", content: "The first" },
     ]);
@@ -142,8 +169,26 @@ describe("answerPause", () => {
   });
 
   test("a pause Experiments can't answer, such as MCP auth, throws", () => {
-    const auth = { ...paused, state: { status: "done", required_actions: [{ type: "mcp.auth_required" }] } };
-    expect(() => answerPause(auth, plan)).toThrow(/mcp\.auth_required/);
+    const auth = { ...paused, persisted: [{ type: "mcp.auth_required", id: "e5", thread_id: null }, pausedUpdate] };
+    expect(() => answerPause(auth, plan)).toThrow(/mcp_auth/);
+  });
+});
+
+describe("wholeTurn", () => {
+  const segment = (turnId: string, ids: string[], status: string): TurnRun => ({
+    turnId,
+    previousTurnId: undefined,
+    state: { status },
+    wallMs: 0,
+    streamed: [],
+    persisted: ids.map((id) => ({ type: "x", id })),
+  });
+
+  test("joins the segments of the last Turn: its latest state and all their events", () => {
+    const runs = [segment("t0", ["a"], "done"), segment("t1", ["b"], "paused"), segment("t1", ["c"], "done")];
+    const whole = wholeTurn(runs);
+    expect(whole.state.status).toBe("done");
+    expect(whole.persisted.map((e) => e.id)).toEqual(["b", "c"]);
   });
 });
 

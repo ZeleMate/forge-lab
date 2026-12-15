@@ -1,8 +1,8 @@
 # approval-pause-resume: expected
 
-Experiment 4 of the catalogue ([What should the TrueForge deep-dive notes cover?](https://github.com/ZeleMate/forge-lab/issues/12)). Topic 6, Approvals: how a gated call pauses a Turn and how an answer resumes it, end to end. Per [Where do approvals, subagents and code mode appear in a Cartographer session?](https://github.com/ZeleMate/forge-lab/issues/9), **the user approves in the chat app**; the script only watches, probes and records.
+Experiment 4 of the catalogue ([What should the TrueForge deep-dive notes cover?](https://github.com/ZeleMate/forge-lab/issues/12)). Topic 6, Approvals: how a gated call pauses a Turn and how an answer resumes it, end to end. Per [Where do approvals, subagents and code mode appear in a Cartographer session?](https://github.com/ZeleMate/forge-lab/issues/9), **the user approves in the UI**; the script only watches, probes and records.
 
-Written on 2026-12-02, before the first run. Citations are `path:line@sha7` in the Source Snapshot (TrueForge 0.184.2, `235518c`). The `packages/` prefix is left out.
+Rewritten on 2026-12-15 for TrueForge 0.188.0, before its first run on it. 0.185 changed the subject: a Turn waiting on the user now **pauses** and the answer **resumes the same Turn**, where 0.184 ended the Turn `done` and a new Turn carried the answer. The 0.184.2 expectations and their run (all eight met, 2026-12-02) are in git history at ce1d415. Citations are `path:line@sha7` in the Source Snapshot (TrueForge 0.188.0, `a1c61cd`). The `packages/` prefix is left out.
 
 ## Setup
 
@@ -13,26 +13,24 @@ Two inline Experiment Sessions on copies of the registered Cartographer, on `glm
 
 Then, in order:
 
-1. **Probes, before anyone answers.** Two malformed resumes of `T1`: a batch mixing a `user.message` with the approval, and a `user.tool_approval` for a tool call id that isn't pending.
-2. **The user answers in the chat app.** The script prints `http://127.0.0.1:5173/sessions/<main>` (TrueForge's UI on 8790 since the first attempt; see the note below) and waits (up to 15 minutes) for the first new Turn whose `previous_turn_id` is `T1`. That Turn is `T2`.
-3. **A second answer.** The script resumes `T1` again, this time with `deny`. That Turn is `T3`.
-
-*Note, 2026-12-02, after a first attempt that left no record (nobody answered within 15 minutes, and a script bug then stopped it before writing): our chat app at `127.0.0.1:5173/sessions/<id>` didn't show this inline Experiment Session. Only its trace panel read the URL; the chat side stayed on an empty New Chat. TrueForge's own UI at `127.0.0.1:8790/sessions/<id>` did show the Approval card, with Allow and Deny only. The script now sends the person there. The expectations below are unchanged. E4's first clause, about the chat app, was observed false; its check reads only the wire.*
+1. **Probes, before anyone answers.** Two malformed answers to `T1`: the 0.184 way, a new Turn from `T1` whose input is a `user.tool_approval`; and the 0.185 way, but for a tool call id that isn't pending, posted to `T1`'s events.
+2. **The user answers in TrueForge's UI.** The script prints `http://127.0.0.1:8790/sessions/<main>` and waits (up to 15 minutes) until `T1` holds an answer and has stopped running. The person chooses **Allow** (once), not "Approve for 10 minutes" or "Approve in this session", which 0.185 added.
+3. **A second answer.** Once `T1` has ended, the script posts a `deny` for the same call to `T1`'s events.
 
 ## Expectations
 
-- **E1** `T1` ends with status `done` (not `paused`) and one `tool.approval_required` action that holds the `fork_turn` call. On the wire the call is `call_tool`, because `sessions` is deferred. A gated `callTool` without a decision returns an `approvalRequired` marker instead of calling the server (`trueforge-core/src/core/mcp/ToolSet.ts:117-118@235518c`), and the thread moves to `user-input-required` and ends the Turn (`trueforge-core/src/core/runtime/AgentThread.ts:108-118@235518c`).
-- **E2** Nothing reaches our MCP server while `T1` waits: **target** still has only `x1`, and `T1`'s persisted events have no `tool.response` for the call.
-- **E3** Both probes are refused, and neither creates a Turn. The mixed batch fails the request schema with a 400 (`trueforge-core/src/agent-session/schemas/turn.ts:188-197@235518c`). The unknown tool call id passes the schema, then fails the send validation against `T1`'s context (`trueforge-core/src/core/runtime/AgentThread.ts:342-382@235518c`), which the API maps to a 422 (`trueforge/src/apis/turns.ts:621-628@235518c`). Validation runs before the Turn is persisted, so "a send/validation failure therefore persists nothing" (`trueforge-core/src/agent-session/SessionHandle.ts:164-170@235518c`).
-- **E4** The chat app shows the Approval for an inline Experiment Session opened by its URL, and the user's answer arrives as `T2`, chained from `T1`. Its input is exactly one `user.tool_approval` with status `allow` for that call: the same wire the scripts use, with no `user.message` and no `user.tool_approval_policy`.
-- **E5** In `T2` the call runs: our server answers it, and **target** gains a Turn whose `previous_turn_id` is `x1`.
-- **E6** `T2` carries on the loop after the tool response: the model replies in the same Turn, and `T2` ends `done` with no `required_actions`.
-- **E7** Answering doesn't change `T1`. Read again after `T2`, it is still `done` with its `required_actions`: the answer exists only as a child Turn (seen in [Build the chat app with the live trace panel](https://github.com/ZeleMate/forge-lab/issues/69)).
-- **E8** `T1` can be answered a second time, differently. `T3` (`deny`, from `T1`) is accepted, because the Approval is pending in `T1`'s context, whatever its children did. In `T3`, TrueForge answers the call itself with `User denied tool call` (`ToolSet.ts:121-127@235518c`), and **target** gains no further Turn. An Approval belongs to a branch of the Session tree, not to the Session.
+- **E1** `T1` pauses: its status is `paused`, and its events hold one `tool.approval_required` with the `fork_turn` call, then a `turn.update` to `paused`. On the wire the call is `call_tool`, because `sessions` is deferred. A gated `callTool` without a decision returns an `approvalRequired` marker instead of calling the server (`trueforge-core/src/core/mcp/ToolSet.ts:116-118@a1c61cd`); with no thread left runnable, the orchestrator moves the Turn to `paused` and waits (`trueforge-core/src/core/runtime/AgentThreadOrchestrator.ts:681-689@a1c61cd`). The paused state carries only `metrics` (`trueforge-core/src/agent-session/TurnHandle.ts:544-547@a1c61cd`).
+- **E2** Nothing reaches our MCP server while `T1` waits: **target** still has only `x1`, and `T1`'s events have no `tool.response` for the call.
+- **E3** Both probes are refused, neither creates a Turn, and `T1` stays paused. The new Turn fails the request schema with a 400, since `POST /turns` takes user messages only (`trueforge-core/src/agent-session/schemas/turn.ts:159-170@a1c61cd`). The unknown tool call id fails the decision check against `T1`'s pending calls (`AgentThreadOrchestrator.ts:396@a1c61cd`), which the events route answers with a 400 (`trueforge/src/apis/turns.ts:1360-1361,2310-2311@a1c61cd`).
+- **E4** The person's answer lands in `T1` itself: `T1` gains exactly one `user.tool_approval`, with status `allow`, for that call, and no `user.tool_approval_policy`. **main** still has only `T1`.
+- **E5** In `T1` the call runs: our server answers it, and **target** gains a Turn whose `previous_turn_id` is `x1`.
+- **E6** `T1` carries on the loop after the tool response: a `turn.update` to `running` comes after the answer, the model replies in the same Turn, and `T1` ends `done` with no `required_actions`.
+- **E7** It is one Turn throughout: `T1`'s events run `tool.approval_required`, `turn.update` (`paused`), `user.tool_approval`, `turn.update` (`running`), `tool.response`, `turn.done`, in that order, and **main** has exactly one Turn at the end.
+- **E8** A finished Turn takes no more answers: the second answer (`deny`, posted after `T1` ended) is refused with a 409, "Turn is in terminal state, cannot apply events" (`trueforge/src/apis/turns.ts:1843-1851@a1c61cd`), and **target** gains no further Turn. Under 0.184 the Approval belonged to a branch of the Session tree and could be answered twice; now it belongs to its Turn.
 
 ## Approvals
 
-`fork_turn` is the user's to answer in the chat app. Every other gated sessions tool is denied, in case the model reaches for one.
+`fork_turn` is the user's to answer in TrueForge's UI. Every other gated sessions tool is denied, in case the model reaches for one.
 
 - `fork_turn`: user
 - `rerun_turn`: deny

@@ -43,7 +43,8 @@ export type InPlaceWrite = "fork in place" | "re-run" | "cancel";
 export type Ask =
   | { action: "read"; caller: Caller | undefined }
   | { action: "judge" }
-  | { action: InPlaceWrite; caller: Caller; running: boolean }
+  // `paused`: a Turn waits on the user (since TrueForge 0.185). `?:` makes it optional.
+  | { action: InPlaceWrite; caller: Caller; running: boolean; paused?: boolean }
   | { action: "replay"; caller: Caller };
 
 // Writes stop here: no Experiment Session at this depth or deeper is written to or made.
@@ -138,7 +139,7 @@ export function refusalFor(s: Classified, ask: Ask): CallToolResult | undefined 
     case "fork in place":
     case "re-run":
     case "cancel":
-      return inPlaceRefusal(s, ask.action, ask.caller, ask.running);
+      return inPlaceRefusal(s, ask.action, ask.caller, ask.running, ask.paused ?? false);
     default: {
       // Every action is handled above, so TypeScript narrows `ask` to `never`
       // here. A new action without a case makes this assignment a type error.
@@ -207,6 +208,7 @@ function inPlaceRefusal(
   action: InPlaceWrite,
   caller: Caller,
   running: boolean,
+  paused: boolean,
 ): CallToolResult | undefined {
   const cancel = action === "cancel";
   // A Replay is an Experiment Session, so it may be written to in place.
@@ -226,7 +228,15 @@ function inPlaceRefusal(
     );
   const deep = depthRefusal(s, "work in a shallower Experiment Session");
   if (deep) return deep;
-  if (!running) return undefined;
+  // A paused Turn can't be the caller, which is running; but a fork or re-run
+  // would still move the tip off it, out of cancel_session's reach.
+  if (!running)
+    return paused && !cancel
+      ? refuse(
+          `Session ${s.id} has a paused Turn waiting on the user; a ${action} would leave it where cancel_session can't reach`,
+          "answer it in the UI, or cancel_session it first",
+        )
+      : undefined;
   // A caller named only by `caller_session_id` might really be any running
   // Session, so it may not touch one, not even to cancel it.
   if (!caller.detected)

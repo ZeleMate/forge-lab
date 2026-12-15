@@ -290,6 +290,10 @@ record("E6_fork_from_cancelled", {
 
 // ---------- E5: fork from a paused Turn ----------
 
+// Since TrueForge 0.185 an Approval wait is `paused` on the wire (before, it was
+// `done` with `required_actions`), and a new Turn from it freezes it as
+// `cancelled-for-next-turn` (`SessionHandle.ts:207-213@a1c61cd`): so `after`
+// shows what the fork did to the paused Turn.
 const sessionC = await openExperimentSession(AGENT, EXPERIMENT);
 const c1 = await turn(sessionC, "Call the needs_approval tool exactly once.", "none");
 const forkPaused = await request("POST", `/sessions/${sessionC}/turns`, {
@@ -297,9 +301,11 @@ const forkPaused = await request("POST", `/sessions/${sessionC}/turns`, {
   previous_turn_id: c1.turn.id,
   stream: false,
 });
+const c1After = await api<Turn>("GET", `/sessions/${sessionC}/turns/${c1.turn.id}`);
 record("E5_fork_from_paused", {
   paused: { id: c1.turn.id, state: c1.turn.state, eventTypes: c1.events.map((e) => e.type) },
   forkAttempt: { status: forkPaused.status, body: forkPaused.text.slice(0, 500) },
+  after: c1After.data.state,
 });
 
 // ---------- E11: replay a Session into an inline Experiment Session ----------

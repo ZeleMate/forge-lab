@@ -1,16 +1,18 @@
 // Experiment 4, approval-pause-resume (#12, #114): how a gated call pauses a
 // Turn and how an answer resumes it, end to end. The person at TrueForge's UI
 // answers the Approval (#9); the script probes the pause before that, waits for
-// the answer, then answers the same pause a second time. The expectations,
-// written before the first run, are in approval-pause-resume.expected.md.
+// the answer, then tries to answer the same pause a second time. Rewritten for
+// TrueForge 0.185+, where the answer resumes the paused Turn itself. The
+// expectations, written before the run, are in approval-pause-resume.expected.md.
 //
 //   bun run --filter @forge-lab/experiments approval-pause-resume -- --model glm-5-3-flash
 //
 // Needs `bun run dev`, and someone at TrueForge's UI (http://127.0.0.1:8790) when it says so.
 
+import { fromWire, openActions } from "@forge-lab/lib/open-actions";
 import { listAll, request, waitTurn } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment, type TurnRun, type Verdict, type WireEvent, wholeTurn } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 
 const FORK_MESSAGE = "Reply with exactly the word: forked. Don't call any tool.";
@@ -27,31 +29,32 @@ const TurnRowSchema = z.looseObject({
   state: z.looseObject({ status: z.string(), required_actions: z.array(z.unknown()).optional() }),
 });
 type TurnRow = z.infer<typeof TurnRowSchema>;
-const PendingSchema = z.looseObject({
-  type: z.literal("tool.approval_required"),
-  thread_id: z.string(),
-  tool_calls: z.array(z.looseObject({ id: z.string() })).min(1),
+const AnswerSchema = z.looseObject({
+  type: z.literal("user.tool_approval"),
+  tool_call_id: z.string(),
+  approval: z.looseObject({ status: z.string() }),
 });
-const ApprovalItemSchema = z.looseObject({
-  type: z.string(),
-  tool_call_id: z.string().optional(),
-  approval: z.looseObject({ status: z.string() }).optional(),
-});
-const TurnCreatedSchema = z.looseObject({ type: z.literal("turn.created"), input: z.array(ApprovalItemSchema) });
+const UpdateSchema = z.looseObject({ type: z.literal("turn.update"), state: z.looseObject({ status: z.string() }) });
 
 type Probe = { status: number; body: string };
 type Observed = {
   target: { sessionId: string; x1: string };
   mainSessionId: string;
-  first: TurnRun[]; // the first message's Turns: T1 is the last one
+  first: TurnRun[]; // T1 up to its pause (one segment, unless something else paused it first)
   pending: { threadId: string; toolCallId: string } | null;
   targetAtPause: TurnRow[];
-  probes: { mixed: Probe; notPending: Probe; mainTurnsBefore: number; mainTurnsAfter: number } | null;
-  t2: TurnRun | null; // the person's answer, or null if none came
+  probes: {
+    asNewTurn: Probe;
+    notPending: Probe;
+    mainTurnsBefore: number;
+    mainTurnsAfter: number;
+    statusAfter: string;
+  } | null;
+  t2: TurnRun | null; // T1 from the person's answer to its end, or null if no answer came
   targetAfterT2: TurnRow[];
-  t1After: TurnRow | null;
-  t3: TurnRun | null;
-  targetAfterT3: TurnRow[];
+  mainAfterT2: TurnRow[];
+  second: Probe | null; // the second answer, posted after T1 ended
+  targetAfterSecond: TurnRow[];
 };
 
 const listTurns = async (sessionId: string): Promise<TurnRow[]> =>
@@ -75,7 +78,7 @@ await runExperiment<Observed>({
 
     const mainId = await ctx.openSession();
     const first = await ctx.turn(mainId, forkPrompt(targetId, x1.turnId));
-    const t1 = first.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
+    const t1 = wholeTurn(first);
     const empty: Observed = {
       target,
       mainSessionId: mainId,
@@ -85,79 +88,85 @@ await runExperiment<Observed>({
       probes: null,
       t2: null,
       targetAfterT2: [],
-      t1After: null,
-      t3: null,
-      targetAfterT3: [],
+      mainAfterT2: [],
+      second: null,
+      targetAfterSecond: [],
     };
-    const action = PendingSchema.safeParse(t1.state.required_actions?.[0]);
+    // What T1 waits on is in its events: its state says only `paused`.
+    const [open] = t1.state.status === "paused" ? openActions(t1.persisted.map((e) => fromWire(e))) : [];
     // No pause to answer: the record says what happened instead, and every check reads it as not met.
-    if (!action.success) return empty;
-    const pending = { threadId: action.data.thread_id, toolCallId: action.data.tool_calls[0]?.id ?? "" };
+    if (!open?.toolCallId || !open.threadId) return empty;
+    const pending = { threadId: open.threadId, toolCallId: open.toolCallId };
 
-    // Two malformed resumes, before anyone answers. The mixed one denies, so
-    // even if it were wrongly accepted, the fork wouldn't run twice.
     const approval = (toolCallId: string, status: "allow" | "deny") => ({
       type: "user.tool_approval",
       thread_id: pending.threadId,
       tool_call_id: toolCallId,
       approval: { status },
     });
-    const resume = async (input: unknown[]): Promise<Probe> => {
-      const res = await request("POST", `/sessions/${mainId}/turns`, {
-        input,
-        previous_turn_id: t1.turnId,
-        stream: false,
-      });
+    const probe = async (path: string, body: unknown): Promise<Probe> => {
+      const res = await request("POST", `/sessions/${mainId}${path}`, body);
       return { status: res.status, body: res.text.slice(0, 500) };
     };
+    // Two malformed answers, before anyone answers. Both deny, so even if one
+    // were wrongly accepted, the fork wouldn't run.
     const mainTurnsBefore = (await listTurns(mainId)).length;
-    const mixed = await resume([{ type: "user.message", content: "probe" }, approval(pending.toolCallId, "deny")]);
-    const notPending = await resume([approval(NOT_PENDING, "allow")]);
-    const mainTurnsAfter = (await listTurns(mainId)).length;
+    const asNewTurn = await probe("/turns", {
+      input: [approval(pending.toolCallId, "deny")],
+      previous_turn_id: t1.turnId,
+      stream: false,
+    });
+    const notPending = await probe(`/turns/${t1.turnId}/events`, { events: [approval(NOT_PENDING, "deny")] });
+    const mainAfterProbes = await listTurns(mainId);
+    const statusAfter = mainAfterProbes.find((t) => t.id === t1.turnId)?.state.status ?? "missing";
 
-    const t2 = (await ctx.waitForUser(mainId, t1.turnId)) ?? null;
+    const t2 = (await ctx.waitForUser(mainId, first)) ?? null;
     const targetAfterT2 = await settled(targetId);
-    const t1After = (await listTurns(mainId)).find((t) => t.id === t1.turnId) ?? null;
+    const mainAfterT2 = await listTurns(mainId);
 
-    // A second answer only means something after a first one: without T2, the
-    // deny would be T1's first answer, so it isn't sent.
-    const t3 =
-      t2 &&
-      (await ctx.send(
-        mainId,
-        [
-          {
-            ...approval(pending.toolCallId, "deny"),
-            approval: { status: "deny", reason: "a second answer to the same pause" },
-          },
-        ],
-        t1.turnId,
-      ));
-    const targetAfterT3 = await settled(targetId);
+    // A second answer only means something after a first one, and once T1 has
+    // ended: without T2, the deny would be T1's first answer, so it isn't sent.
+    const ended = t2 !== null && t2.state.status !== "paused" && t2.state.status !== "running";
+    const second = ended
+      ? await probe(`/turns/${t1.turnId}/events`, {
+          events: [
+            { ...approval(pending.toolCallId, "deny"), approval: { status: "deny", reason: "a second answer" } },
+          ],
+        })
+      : null;
+    const targetAfterSecond = await settled(targetId);
 
     return {
       ...empty,
       pending,
-      probes: { mixed, notPending, mainTurnsBefore, mainTurnsAfter },
+      probes: { asNewTurn, notPending, mainTurnsBefore, mainTurnsAfter: mainAfterProbes.length, statusAfter },
       t2,
       targetAfterT2,
-      t1After,
-      t3,
-      targetAfterT3,
+      mainAfterT2,
+      second,
+      targetAfterSecond,
     };
   },
   checks: {
     E1: (o) => {
       const t1 = o.first.at(-1);
+      const events = o.first.flatMap((r) => r.persisted);
       const call = wireCalls(o.first).find((c) => c.id === o.pending?.toolCallId);
+      const required = events.filter((e) => e.type === "tool.approval_required");
+      const requiredAt = events.findIndex((e) => e.type === "tool.approval_required");
+      const pausedAt = events.findIndex((e) => updateTo(e) === "paused");
       const ok =
-        t1?.state.status === "done" &&
-        t1.state.required_actions?.length === 1 &&
+        t1?.state.status === "paused" &&
+        required.length === 1 &&
+        requiredAt !== -1 &&
+        pausedAt > requiredAt &&
         call?.name === "call_tool" &&
         call.tool === "fork_turn";
       return verdict(ok, {
         status: t1?.state.status,
-        required_actions: t1?.state.required_actions,
+        state: t1?.state,
+        required: required.length,
+        order: events.map((e) => e.type),
         call: call && `${call.name}→${call.tool}`,
       });
     },
@@ -171,21 +180,28 @@ await runExperiment<Observed>({
     E3: ({ probes }) =>
       verdict(
         probes !== null &&
-          probes.mixed.status === 400 &&
-          probes.notPending.status === 422 &&
-          probes.mainTurnsAfter === probes.mainTurnsBefore,
+          probes.asNewTurn.status === 400 &&
+          probes.notPending.status === 400 &&
+          probes.mainTurnsAfter === probes.mainTurnsBefore &&
+          probes.statusAfter === "paused",
         probes,
       ),
     E4: (o) => {
-      const input = o.t2 ? createdInput(o.t2) : [];
-      const [only] = input;
+      const events = o.t2?.persisted ?? [];
+      const answers = events.flatMap((e) => {
+        const a = AnswerSchema.safeParse(e);
+        return a.success ? [a.data] : [];
+      });
+      const [only] = answers;
+      const policies = events.filter((e) => e.type === "user.tool_approval_policy").length;
       const ok =
         o.t2 !== null &&
-        input.length === 1 &&
-        only?.type === "user.tool_approval" &&
-        only.tool_call_id === o.pending?.toolCallId &&
-        only.approval?.status === "allow";
-      return verdict(ok, { t2: o.t2?.turnId ?? null, previous: o.t2?.previousTurnId, input });
+        answers.length === 1 &&
+        only?.tool_call_id === o.pending?.toolCallId &&
+        only?.approval.status === "allow" &&
+        policies === 0 &&
+        o.mainAfterT2.length === 1;
+      return verdict(ok, { answers, policies, mainTurns: o.mainAfterT2.map(row) });
     },
     E5: (o) => {
       const response = o.t2 ? responseFor(o.t2, o.pending?.toolCallId) : undefined;
@@ -194,10 +210,14 @@ await runExperiment<Observed>({
       return verdict(ok, { response: response?.slice(0, 400), targetTurns: o.targetAfterT2.map(row) });
     },
     E6: (o) => {
-      if (!o.t2) return verdict(false, "no T2");
-      const rounds = readRuns([o.t2]).rounds;
-      const last = rounds.at(-1)?.message;
+      if (!o.t2) return verdict(false, "no answer, so T1 never resumed");
+      const events = o.t2.persisted;
+      const answerAt = events.findIndex((e) => e.type === "user.tool_approval");
+      const resumedAt = events.findIndex((e) => updateTo(e) === "running");
+      const last = readRuns([o.t2]).rounds.at(-1)?.message;
       const ok =
+        resumedAt > answerAt &&
+        answerAt !== -1 &&
         o.t2.state.status === "done" &&
         (o.t2.state.required_actions ?? []).length === 0 &&
         last !== undefined &&
@@ -206,28 +226,26 @@ await runExperiment<Observed>({
       return verdict(ok, {
         status: o.t2.state.status,
         required_actions: o.t2.state.required_actions ?? [],
+        resumedAfterAnswer: resumedAt > answerAt && answerAt !== -1,
         reply: last?.content.slice(0, 300),
       });
     },
-    E7: ({ t1After, pending }) => {
-      const still = PendingSchema.safeParse(t1After?.state.required_actions?.[0]);
+    E7: (o) => {
+      const t1 = o.first.at(-1)?.turnId;
+      const order = [...o.first, ...(o.t2 ? [o.t2] : [])]
+        .flatMap((r) => r.persisted)
+        .flatMap((e) => (STORY.includes(label(e)) ? [label(e)] : []));
       const ok =
-        t1After?.state.status === "done" && still.success && still.data.tool_calls[0]?.id === pending?.toolCallId;
-      return verdict(ok, t1After && { status: t1After.state.status, required_actions: t1After.state.required_actions });
+        o.t2?.turnId === t1 && inOrder(order, STORY) && o.mainAfterT2.length === 1 && o.mainAfterT2[0]?.id === t1;
+      return verdict(ok, { t1, t2: o.t2?.turnId ?? null, order, mainTurns: o.mainAfterT2.map(row) });
     },
     E8: (o) => {
-      if (!o.t2 || !o.t3) return verdict(false, o.t2 ? "no T3" : "no first answer (T2), so no second one was sent");
-      const response = responseFor(o.t3, o.pending?.toolCallId);
+      if (!o.second) return verdict(false, o.t2 ? "T1 hadn't ended, so no second answer was sent" : "no first answer");
       const ok =
-        o.t3.state.status !== "error" &&
-        response?.includes("User denied tool call") === true &&
-        o.targetAfterT3.length === o.targetAfterT2.length;
-      return verdict(ok, {
-        t3: o.t3.turnId,
-        status: o.t3.state.status,
-        response: response?.slice(0, 300),
-        targetTurns: o.targetAfterT3.map(row),
-      });
+        o.second.status === 409 &&
+        o.second.body.includes("terminal") &&
+        o.targetAfterSecond.length === o.targetAfterT2.length;
+      return verdict(ok, { second: o.second, targetTurns: o.targetAfterSecond.map(row) });
     },
   },
 });
@@ -241,13 +259,34 @@ function row(t: TurnRow) {
   return { id: t.id, previous: t.previous_turn_id ?? null, status: t.state.status };
 }
 
-// The input items a Turn was created with, from its persisted turn.created.
-function createdInput(run: TurnRun) {
-  for (const event of run.persisted) {
-    const created = TurnCreatedSchema.safeParse(event);
-    if (created.success) return created.data.input;
+// The state a `turn.update` moved the Turn to, or undefined for any other event.
+function updateTo(event: WireEvent): string | undefined {
+  const update = UpdateSchema.safeParse(event);
+  return update.success ? update.data.state.status : undefined;
+}
+
+// E7's story of one paused and resumed Turn, by event, with the two updates told apart.
+const STORY = [
+  "tool.approval_required",
+  "turn.update:paused",
+  "user.tool_approval",
+  "turn.update:running",
+  "tool.response",
+  "turn.done",
+];
+function label(event: WireEvent): string {
+  const to = updateTo(event);
+  return to ? `turn.update:${to}` : event.type;
+}
+// Whether `story` happens in `labels` in order: each step after the one before.
+// Other events may come between (a meta-tool's response before the gate, say).
+function inOrder(labels: string[], story: string[]): boolean {
+  let at = -1;
+  for (const step of story) {
+    at = labels.indexOf(step, at + 1);
+    if (at === -1) return false;
   }
-  return [];
+  return true;
 }
 
 // The text of the persisted tool.response for one call, if the Turn has one.

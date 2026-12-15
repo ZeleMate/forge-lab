@@ -60,7 +60,8 @@ function turnCreatedRows(event: TrueForgeApi.TurnCreatedEvent, names: Map<string
     const name = names.get(item.toolCallId) ?? shortId(item.toolCallId);
     return [`${name}: ${decisionText(item.approval)}`];
   });
-  // A Turn that carries an Approval answer is the resume half of an Approval pause.
+  // Before 0.185 a Turn could carry an Approval answer: it was the resume half of
+  // an Approval pause. Those Turns are still in older Sessions.
   if (answers.length > 0)
     return [{ ...base, kind: "approval", label: "Approval answered", detail: answers.join("; ") }];
   const inputs = (event.input ?? []).map((item) => item.type).join(", ");
@@ -82,6 +83,17 @@ function rowsFor(event: SessionEvent, names: Map<string, string>): TraceRow[] {
   switch (event.type) {
     case "turn.created":
       return turnCreatedRows(event, names);
+    // Since 0.185 a Turn that waits on the user pauses and later runs on: the
+    // same Turn, so the pause and the resume are rows inside it.
+    case "turn.update":
+      return [
+        {
+          ...base,
+          kind: "turn",
+          label: event.state.status === "paused" ? "Turn paused" : "Turn resumed",
+          ...(event.state.status === "paused" ? { detail: "waiting on the user" } : {}),
+        },
+      ];
     case "turn.done": {
       const detail = turnDoneDetail(event);
       return [{ ...base, kind: "turn", label: `Turn ${event.state.status}`, ...(detail ? { detail } : {}) }];
@@ -104,7 +116,7 @@ function rowsFor(event: SessionEvent, names: Map<string, string>): TraceRow[] {
     case "tool.approval_required": {
       const calls = event.toolCalls.map((call) => nameOf(call.id)).join(", ");
       return [
-        { ...base, ...thread, kind: "approval", label: `Approval needed: ${calls}`, detail: "the Turn ends here" },
+        { ...base, ...thread, kind: "approval", label: `Approval needed: ${calls}`, detail: "the Turn pauses here" },
       ];
     }
     case "user.tool_approval":
@@ -121,8 +133,16 @@ function rowsFor(event: SessionEvent, names: Map<string, string>): TraceRow[] {
       const calls = event.toolCalls.map((call) => nameOf(call.id)).join(", ");
       return [{ ...base, ...thread, kind: "approval", label: `Answer needed: ${calls}` }];
     }
+    case "user.tool_response":
+      return [{ ...base, ...thread, kind: "approval", label: `Answer given: ${nameOf(event.toolCallId)}` }];
+    case "user.tool_approval_policy": {
+      const tools = event.policies.map((p) => `${p.serverName}/${p.name}`).join(", ");
+      return [{ ...base, kind: "approval", label: `Approval policy: ${tools}`, detail: "allowed for the Session" }];
+    }
     case "mcp.auth_required":
       return [{ ...base, ...thread, kind: "approval", label: "MCP sign-in needed" }];
+    case "user.mcp_auth_continue":
+      return [{ ...base, kind: "approval", label: "MCP sign-in done" }];
     case "thread.context_compaction_started": {
       const { contextTokens, thresholdTokens } = event.trigger;
       return [
@@ -195,8 +215,9 @@ function placeCompactions(events: readonly SessionEvent[]): SessionEvent[] {
   return placed;
 }
 
-// `previousTurn` only supplies names: an Approval's answer and the tool's response land
-// in the new Turn, while the call that names them is in the Turn before it.
+// `previousTurn` only supplies names, for Turns from before 0.185: there an Approval's
+// answer and the tool's response landed in a new Turn, while the call that names
+// them was in the Turn before it. Since 0.185 they're all in the same Turn.
 export function traceRows(events: readonly SessionEvent[], previousTurn: readonly SessionEvent[] = []): TraceRow[] {
   const names = toolNames([...previousTurn, ...events]);
   return placeCompactions(events).flatMap((event) => rowsFor(event, names));

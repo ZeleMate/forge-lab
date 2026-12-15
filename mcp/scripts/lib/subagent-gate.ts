@@ -2,6 +2,7 @@
 // gated tool, so did the call stop at an Approval on the Subagent's own thread?
 // Kept apart from the script so a test can import it without a live stack.
 
+import { fromWire, openActions } from "@forge-lab/lib/open-actions";
 import type { Event } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 
@@ -17,11 +18,6 @@ const MessageSchema = z.looseObject({
   // A message without tool calls has no such field; `.catch` reads it as none.
   tool_calls: z.array(CallSchema).catch([]),
 });
-const PendingSchema = z.looseObject({
-  type: z.literal("tool.approval_required"),
-  thread_id: z.string(),
-  tool_calls: z.array(z.looseObject({ id: z.string() })),
-});
 
 export type SubagentGate = {
   calls: { id: string; threadId: string }[]; // the Subagents' calls to the tool
@@ -29,8 +25,9 @@ export type SubagentGate = {
   failure: string | undefined;
 };
 
-// `events` and `requiredActions` both come from the Turn the parent ran.
-export function judgeSubagentGate(events: Event[], requiredActions: unknown[], tool: string): SubagentGate {
+// `events` are the paused Turn's, which the parent ran. Since TrueForge 0.185
+// what it waits on is in them (lib/open-actions.ts): its state says only `paused`.
+export function judgeSubagentGate(events: Event[], tool: string): SubagentGate {
   const calls = events.flatMap((e) => {
     const message = MessageSchema.safeParse(e);
     if (!message.success || message.data.thread_id === MAIN) return [];
@@ -39,10 +36,9 @@ export function judgeSubagentGate(events: Event[], requiredActions: unknown[], t
       .filter((c) => calledTool(c.function.name, c.function.arguments) === tool)
       .map((c) => ({ id: c.id, threadId }));
   });
-  const waiting = requiredActions.flatMap((a) => {
-    const action = PendingSchema.safeParse(a);
-    return action.success ? action.data.tool_calls.map((c) => ({ id: c.id, threadId: action.data.thread_id })) : [];
-  });
+  const waiting = openActions(events.map((e) => fromWire(e))).flatMap((a) =>
+    a.kind === "approval" && a.toolCallId && a.threadId ? [{ id: a.toolCallId, threadId: a.threadId }] : [],
+  );
   const isWaiting = (call: { id: string; threadId: string }) =>
     waiting.some((w) => w.id === call.id && w.threadId === call.threadId);
   const pending = calls.filter(isWaiting);

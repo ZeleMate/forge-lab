@@ -35,8 +35,9 @@ beforeAll(() => {
 describe(`recorded fixtures (${newest}, TrueForge ${rec.version})`, () => {
   test("every Turn state projects, with the detail that explains it", () => {
     const view = Object.fromEntries(Object.entries(rec.turns).map(([k, t]) => [k, turnSummary(t, 100)]));
-    expect(view.pending).toMatchObject({ status: "done", required_actions: 1 });
-    expect(view.running).toMatchObject({ status: "running", required_actions: 0 });
+    // Recorded before 0.185: the Approval wait is `done`. 0.185+ pauses it instead.
+    expect(view.pending).toMatchObject({ status: "done", waiting_on_user: false });
+    expect(view.running).toMatchObject({ status: "running", waiting_on_user: false });
     expect(view["next-turn"]).toMatchObject({ status: "cancelled", detail: "cancelled-for-next-turn" });
     expect(view["client-cancel"]).toMatchObject({ status: "cancelled", detail: "client-cancelled" });
     expect(view["iteration-limit"]?.status).toBe("error");
@@ -73,7 +74,7 @@ describe(`recorded fixtures (${newest}, TrueForge ${rec.version})`, () => {
     expect(rec.sessions.fork.metadata).toMatchObject({ depth: "1", origin: expect.stringContaining(":") });
   });
 
-  test("fork_turn refuses the real pending Turn and sends nothing", async () => {
+  test("fork_turn refuses the real (pre-0.185) pending Turn and sends nothing", async () => {
     const fake = new FakeSessionsApi();
     const { client } = await connect(testDeps(source, { api: fake }), "sessions");
     const main = rec.sessions.main;

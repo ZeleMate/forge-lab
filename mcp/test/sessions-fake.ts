@@ -11,12 +11,13 @@ import type {
   SessionEvent,
   SessionsApi,
   Turn,
-  TurnInputItem,
 } from "../src/sessions/api";
 
 export const CARTOGRAPHER_ID = "agent-cartographer";
+export const MODEL_NAME = "openrouter/glm-5-3-flash";
 export const SPEC: AgentSpec = {
-  model: { name: "openrouter/glm-5-3-flash", params: { maxTokens: 4096 } },
+  // Since TrueForge 0.188 a saved spec's model says its type: `fixed`, or `auto` with candidate models.
+  model: { type: "fixed", name: MODEL_NAME, params: { maxTokens: 4096 } },
   instructions: "test instructions",
   config: {
     iterationLimit: 40,
@@ -31,9 +32,12 @@ export type Call = { method: string; args: unknown[] };
 
 type TurnOpts = {
   previous?: string | null;
-  status?: "running" | "done" | "cancelled" | "error";
+  status?: "running" | "paused" | "done" | "cancelled" | "error";
+  // A `paused` Turn's open Approvals, as `tool.approval_required` events (0.185+).
+  pending?: number;
+  // A `done` Turn's `requiredActions`: how a Turn from before 0.185 waited.
   requiredActions?: number;
-  input?: TurnInputItem[];
+  input?: Turn["input"];
   text?: string;
   costUsd?: number;
 };
@@ -74,7 +78,6 @@ export class FakeSessionsApi implements SessionsApi {
       lastTurnDetails: null,
       metadata: opts.metadata ?? {},
       metrics: { totalTurns: 0, totalDurationMs: 0, totalCostInUsd: 0 },
-      shared: false,
       source: null,
       title: null,
       updatedAt: this.stamp(),
@@ -93,23 +96,25 @@ export class FakeSessionsApi implements SessionsApi {
     const state: Turn["state"] =
       status === "running"
         ? { status }
-        : status === "done"
-          ? {
-              status,
-              completedAt,
-              output: null,
-              metrics,
-              requiredActions: Array.from({ length: opts.requiredActions ?? 0 }, (_, i) => ({
-                type: "tool.approval_required" as const,
-                id: `${id}-approval-${i}`,
-                createdAt: completedAt,
-                threadId: "main",
-                toolCalls: [{ id: `call-${i}`, sourceEventId: `${id}-mm` }],
-              })),
-            }
-          : status === "cancelled"
-            ? { status, completedAt, reason: "client-cancelled" }
-            : { status, completedAt, message: "iteration limit reached" };
+        : status === "paused"
+          ? { status, metrics }
+          : status === "done"
+            ? {
+                status,
+                completedAt,
+                output: null,
+                metrics,
+                requiredActions: Array.from({ length: opts.requiredActions ?? 0 }, (_, i) => ({
+                  type: "tool.approval_required" as const,
+                  id: `${id}-approval-${i}`,
+                  createdAt: completedAt,
+                  threadId: "main",
+                  toolCalls: [{ id: `call-${i}`, sourceEventId: `${id}-mm` }],
+                })),
+              }
+            : status === "cancelled"
+              ? { status, completedAt, reason: "client-cancelled" }
+              : { status, completedAt, message: "iteration limit reached" };
     const turn: Turn = {
       id,
       sessionId,
@@ -121,6 +126,26 @@ export class FakeSessionsApi implements SessionsApi {
     this.titleFromFirstTurn(sessionId, turn);
     turns.push(turn);
     this.events.set(id, [{ type: "turn.created", id: `${id}-created`, createdAt: turn.createdAt } as SessionEvent]);
+    // A paused Turn says what it waits on only in its events (TrueForge 0.185+).
+    if (status === "paused") {
+      this.addEvent(id, {
+        type: "tool.approval_required",
+        id: `${id}-approval`,
+        createdAt: completedAt,
+        threadId: "main",
+        toolCalls: Array.from({ length: opts.pending ?? 1 }, (_, i) => ({
+          id: `call-${i}`,
+          sourceEventId: `${id}-mm`,
+        })),
+      });
+      this.addEvent(id, {
+        type: "turn.update",
+        id: `${id}-paused`,
+        createdAt: completedAt,
+        threadId: null,
+        state: { status: "paused", metrics },
+      });
+    }
     return turn;
   }
 

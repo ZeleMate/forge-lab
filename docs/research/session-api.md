@@ -98,7 +98,7 @@ The per-thread context usage (`current_context_usage`) lives in the turn snapsho
 - The new Turn rebuilds its threads from the chosen Turn's snapshot (`SessionHandle.createTurn`: `buildThreads({previous, ...})`), so the model's context is the context **as it ended** at that Turn. Turns record `previous_turn_id` and `ancestor_ids`, so the Session is a tree.
 - **The fork becomes the new session tip** (`server/db/sqlite/session-store/queries/turns.ts:372-380` sets `session.last_turn_id`). That changes which branch `GET /sessions/{id}/events`, `/cancel` and `previous_turn_id: "auto"` refer to.
 - The fork reuses the previous Turn's `sandbox_info` (`SessionHandle.createTurn`: `existing: previous?.snapshot.sandbox_info`), so branches **share one mutable sandbox** if the Agent has one. **(inferred)**
-- Forking from a Turn that is `paused` (pending approvals or answers) with a `user.message` fails with 422 ("turn input conflicts with current state, e.g. unresolved tool calls or approvals", `openapi` POST turns 422; validation in issue #2 section 5). Resolve the approvals instead, or fork from an earlier `done` Turn.
+- Forking from a Turn that is `paused` (pending approvals or answers) with a `user.message` fails with 422 ("turn input conflicts with current state, e.g. unresolved tool calls or approvals", `openapi` POST turns 422; validation in issue #2 section 5). Resolve the approvals instead, or fork from an earlier `done` Turn. *(Observed on 0.179.2 by `harness/scripts/session-api-check.ts` E5: no 422, because an Approval wait was then `done` with `required_actions`. Since 0.185 an Approval wait really is `paused`, and per the source a new Turn from a paused Turn freezes it as `cancelled` / `cancelled-for-next-turn` before the fork runs (`trueforge-core/src/agent-session/SessionHandle.ts:207-213` at `a1c61cd`, 0.188.0). Not yet re-run live. The session tools still refuse a paused source.)*
 - Unverified: forking from a Turn in `error` state. Mark as an open question.
 
 ### 4.2 Re-run a Turn
@@ -207,7 +207,7 @@ Tool output: one line per Session (id, title, agent, turns, cost, duration, upda
                                     "total_cache_read_tokens": 0, "total_cache_write_tokens": 0,
                                     "total_tokens": 0, "total_cost_in_usd": 0 } } } }
 ```
-`state.status` is one of `running`, `paused` (with `action_required_on_events`), `done`, `cancelled` (with `reason`), `error` (with `message`).
+`state.status` is one of `running`, `paused` (with `action_required_on_events`), `done`, `cancelled` (with `reason`), `error` (with `message`). *(Updated for 0.185+, 2026-12-15: `paused` carries only optional `metrics`. What a paused Turn waits on is read from its events: open `tool.approval_required`, `tool.response_required` and `mcp.auth_required` requests not yet closed by a `user.*` answer or `tool.response` (`lib/open-actions.ts`). A `done` Turn with non-empty `required_actions` is a pre-0.185 Turn that a later Turn answered.)*
 
 **`list_events({session_id, turn_id?, types?, thread_id?, max_chars?, cursor?})`**
 Per Turn: `GET /api/v1/sessions/{id}/turns/{turn_id}/events?limit=100&order=asc&page_token=…`. Whole branch, newest first: `GET /api/v1/sessions/{id}/events?limit=100[&last_turn_id=…][&page_token=…]` returning `{ "data": [ { "turn_id": "…", "event": { ... } } ], "pagination": … }`.
@@ -217,7 +217,7 @@ Event union (`openapi:SessionEvent`): `turn.created`, `turn.update`, `turn.done`
 No single call. Compose: `Session.metrics` (session totals), `Turn.state.metrics` for terminal Turns, and for running Turns the sum of `model.message.usage` over the events plus `created_at` deltas for timing. Optional aggregate across Sessions: `GET /api/internal/metrics/meters?agent_id=<id>&start_timestamp=<iso>&end_timestamp=<iso>` (window at most 30 days; `openapi` marks it internal and excluded from the SDK groups, so treat it as unstable). Output: per-Turn table (status, duration, in/out/reasoning/cache tokens, cost, model calls, tool calls, subagent threads, errors) and, for context pressure, the latest `usage.input_tokens_breakdown`.
 
 **`wait_turn({session_id, turn_id, timeout_s<=90})`**
-Poll `GET .../turns/{turn_id}` every 1-2 s until `state.status` is not `running`; return the status or `still_running`. Keep under the 2-minute MCP request timeout; the model calls it again if needed.
+Poll `GET .../turns/{turn_id}` every 1-2 s until `state.status` is not `running`; return the status or `still_running`. A `paused` Turn returns at once with `needs_action` and what it waits on (since 0.185). Keep under the 2-minute MCP request timeout; the model calls it again if needed.
 
 ### 7.2 Write tools (Approval-gated)
 

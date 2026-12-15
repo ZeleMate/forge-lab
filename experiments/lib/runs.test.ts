@@ -64,7 +64,7 @@ describe("readRuns: the answer", () => {
   });
 });
 
-describe("readRuns: Approvals", () => {
+describe("readRuns: Approvals (Records from before 0.185)", () => {
   // A Turn that paused on a deferred cancel_session, then the Turn that carried the decision.
   const paused: RecordedRun = {
     persisted: [
@@ -95,6 +95,38 @@ describe("readRuns: Approvals", () => {
 
   test("a paused Turn on its own has none", () => {
     expect(readRuns([paused]).approvals).toEqual([]);
+  });
+});
+
+describe("readRuns: Approvals (0.185+: one Turn, paused and resumed)", () => {
+  const ask = message("m1", {
+    tool_calls: [call("call_tool", '{"mcp_server":"sessions","tool_name":"cancel_session"}', "c9")],
+  });
+  const required = { type: "tool.approval_required", id: "e2", thread_id: "main", tool_calls: [{ id: "c9" }] };
+  const pausedSegment: RecordedRun = {
+    turnId: "t1",
+    state: { status: "paused" },
+    persisted: [{ type: "turn.created", id: "e0", turn_id: "t1" }, ask, required],
+  };
+  const resumedSegment: RecordedRun = {
+    turnId: "t1",
+    state: { status: "done" },
+    persisted: [
+      { type: "user.tool_approval", id: "e4", thread_id: "main", tool_call_id: "c9", approval: { status: "deny" } },
+      message("m2", { content: "I couldn't." }),
+    ],
+  };
+
+  test("the answer is an event in the paused Turn itself", () => {
+    expect(readRuns([pausedSegment, resumedSegment]).approvals).toEqual([
+      { pausedTurnId: "t1", toolCallId: "c9", tool: "cancel_session", decision: "deny" },
+    ]);
+  });
+
+  test("a Turn left paused has its open call pending", () => {
+    expect(readRuns([pausedSegment]).approvals).toEqual([
+      { pausedTurnId: "t1", toolCallId: "c9", tool: "cancel_session", decision: "pending" },
+    ]);
   });
 });
 

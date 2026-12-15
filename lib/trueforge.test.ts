@@ -2,7 +2,7 @@
 // call, so no TrueForge server is needed.
 import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
 import { TRUEFORGE_ORIGIN } from "./ports";
-import { onSmokeModel, openExperimentSession, openInlineExperimentSession, SMOKE_MODEL } from "./trueforge";
+import { onModel, onSmokeModel, openExperimentSession, openInlineExperimentSession, SMOKE_MODEL } from "./trueforge";
 
 // `spyOn` swaps in a fake that records every call. `mockReset` clears it between
 // tests; `mockRestore` puts the real fetch back, since every test file shares one process.
@@ -45,7 +45,14 @@ test("onSmokeModel swaps the model and drops reasoning_effort on a copy", () => 
     model: { name: "opus", params: { reasoning_effort: "medium", max_tokens: 10 } },
     instructions: "x",
   };
-  expect(onSmokeModel(manifest).model).toEqual({ name: SMOKE_MODEL, params: { max_tokens: 10 } });
+  expect(onSmokeModel(manifest).model).toEqual({ type: "fixed", name: SMOKE_MODEL, params: { max_tokens: 10 } });
   expect(onSmokeModel(manifest)).toHaveProperty("instructions", "x");
   expect(manifest.model.name).toBe("opus");
+});
+
+test("onModel turns a 0.188 `auto` spec into a fixed one, and keeps a fixed one's params", () => {
+  const auto = { model: { type: "auto", candidate_models: ["a", "b", "c", "d"] }, instructions: "x" };
+  expect(onModel(auto, "openrouter/opus-5-5").model).toEqual({ type: "fixed", name: "openrouter/opus-5-5" });
+  const fixed = { model: { type: "fixed", name: "opus", params: { max_tokens: 10 } } };
+  expect(onModel(fixed, "other").model).toEqual({ type: "fixed", name: "other", params: { max_tokens: 10 } });
 });

@@ -13,11 +13,13 @@ export type Session = TrueForgeApi.Session;
 export type Turn = TrueForgeApi.Turn;
 export type SessionEvent = TrueForgeApi.SessionEvent;
 export type AgentSpec = TrueForgeApi.AgentSpec;
-export type TurnInputItem = TrueForgeApi.TurnInputItem;
+// What a new Turn takes since TrueForge 0.185: user messages only. Answers to a
+// paused Turn go to that Turn as events instead, and no tool here sends one.
+export type UserMessage = TrueForgeApi.UserMessage;
 export type Metadata = Record<string, string>;
 
 // What creating a Turn sends: its input, chained on an explicit Turn (or "none").
-export type CreateTurnBody = { input: TurnInputItem[]; previousTurnId: string };
+export type CreateTurnBody = { input: UserMessage[]; previousTurnId: string };
 
 // One page of a list, with the token for the next one (absent on the last page).
 export type Page<T> = { items: T[]; next?: string };
