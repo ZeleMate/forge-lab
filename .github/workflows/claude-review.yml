@@ -95,13 +95,63 @@ jobs:
           ref: 5beb35b040e3de97e54fa9e386d7e42d15c295c2 # main, 2026-10-19 (plugin v1.3.1)
           path: .claude-plugins/mattpocock-skills
           persist-credentials: false
+      # The whole diff stays outside the workspace; Claude gets it in parts (next step).
       - name: Hand Claude the diff
         env:
           BASE: ${{ needs.gate.outputs.base }}
         run: |
-          mkdir -p .review
-          git diff "$BASE"...HEAD > .review/pr.diff
+          rm -rf .review
+          mkdir -p .review/diff
+          git diff "$BASE"...HEAD > "$RUNNER_TEMP/pr.diff"
           git log --format='%h %s%n%n%b' "$BASE"..HEAD > .review/pr-log.txt
+      # Claude's tools cut long output to a short preview, so a large diff is only readable in parts.
+      # Each part fits one default `Read` (2,000 lines, 2,000 characters a line, 25,000 tokens) and sits
+      # between markers with a random id, which the last step looks for. 20,000 bytes stay under the token
+      # limit even for dense content such as base64. Ported from ZeleMate/repo-template#151; both jobs
+      # carry the same script, and tests/claude-review/ checks that they do.
+      - name: Split the diff into readable parts
+        id: split
+        shell: python3 -I {0}
+        run: |
+          import os, re
+          from pathlib import Path
+          from secrets import token_hex  # by name: "secrets" and a dot would read as an Actions secret
+
+          MAX_BYTES, MAX_LINES, MAX_CHARS = 20_000, 1_500, 1_800
+
+          parts, part, size = [], [], 0
+          file, in_hunk, new_line = "", False, 0
+          diff = Path(os.environ["RUNNER_TEMP"], "pr.diff").read_bytes().decode("utf-8", "replace")
+          for line in diff.removesuffix("\n").split("\n"):
+              rows = [line[i:i + MAX_CHARS] for i in range(0, len(line), MAX_CHARS)] or [""]
+              rows[1:] = ["(same line continues) " + row for row in rows[1:]]
+              for row in rows:
+                  row_size = len(row.encode()) + 1
+                  if part and (size + row_size > MAX_BYTES or len(part) >= MAX_LINES):
+                      parts.append(part)
+                      part, size = [], 0
+                      if in_hunk:
+                          part = [f"(continues {file[:MAX_CHARS]}; next line in the new file: {new_line})"]
+                  part.append(row)
+                  size += row_size
+              if line.startswith("diff --git "):
+                  file, in_hunk = line, False
+              elif not in_hunk or line.startswith("@@ "):
+                  hunk = re.match(r"@@ -\S+ \+(\d+)", line)
+                  if hunk:
+                      in_hunk, new_line = True, int(hunk[1])
+              elif line[:1] in (" ", "+"):
+                  new_line += 1
+          parts.append(part)
+
+          marker, total = token_hex(8), len(parts)
+          for n, part in enumerate(parts, 1):
+              text = "\n".join([f"=== BEGIN part {n} of {total} {marker} ===", *part,
+                                f"=== END part {n} of {total} {marker} ==="])
+              Path(f".review/diff/part-{n:03}.diff").write_text(text + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"parts={total}\nlast=part-{total:03}.diff\nmarker={marker}", file=out)
+          print(f"Split a diff of {len(diff):,} characters into {total} part(s).")
       # The issues the PR references, for the Spec axis. Fetched here rather than by Claude, because
       # anyone can comment on a public repo's issues: only text by the owner or a collaborator
       # reaches the review, so a stranger's comment can't steer it.
@@ -134,6 +184,10 @@ jobs:
       # Never fails on findings: the skill's smell findings are judgement calls.
       - id: review
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        # Sub-agents in the background are cut off when Claude's own turn ends, before they finish
+        # reading the diff or report, so the skill's two sub-agents must run in the foreground.
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -142,9 +196,16 @@ jobs:
 
             You are running in CI on pull request #${{ needs.gate.outputs.number }}. No human
             can answer questions, so never ask one; where the skill says to ask, take the fallback.
-            - Fixed point: the base commit above. You can't run git here: the diff
-              (`git diff <base>...HEAD`) is in .review/pr.diff and the PR's commits are in
-              .review/pr-log.txt. Read the repo's files directly for context.
+            - Fixed point: the base commit above. You can't run git here. The diff
+              (`git diff <base>...HEAD`) is in ${{ steps.split.outputs.parts }} file(s),
+              `.review/diff/part-001.diff` to `.review/diff/${{ steps.split.outputs.last }}`, and
+              the PR's commits are in .review/pr-log.txt. Read the repo's files directly for context.
+            - Diff parts: give each sub-agent the list of parts in place of the diff command. Each
+              sub-agent must read every part itself with the `Read` tool, without `offset` or
+              `limit`, before it reports a finding. It reads several in one turn and skips none,
+              tests, fixtures and lockfiles included. Start no other sub-agents, and wait for both
+              reports before you write yours: the job fails unless each sub-agent read every part
+              in full.
             - Issue tracker: this repo's GitHub Issues. Read the PR with exactly
               `gh pr view ${{ needs.gate.outputs.number }} --json title,body,commits`. The
               issues it references are already in .review/issues/<n>.md, with only the text the
@@ -158,8 +219,93 @@ jobs:
           claude_args: >-
             --model claude-sonnet-5-5
             --plugin-dir .claude-plugins/mattpocock-skills
-            --allowedTools "Skill,Agent,Task,Read,Glob,Grep,Edit(./.review/**),Bash(gh pr view ${{ needs.gate.outputs.number }} --json title,body,commits),Bash(gh pr comment ${{ needs.gate.outputs.number }} --body-file .review/comment.md)"
+            --allowedTools "Skill,Agent,Task,Read,Glob,Grep,Edit(./.review/comment.md),Bash(gh pr view ${{ needs.gate.outputs.number }} --json title,body,commits),Bash(gh pr comment ${{ needs.gate.outputs.number }} --body-file .review/comment.md)"
             --disallowedTools "Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Edit(./.git/**)"
+      # Fails the job unless each sub-agent of the code review read every part of the diff in full,
+      # so a review that saw only part of a long diff is never green. Prints fixed codes and counts
+      # only: the session log also holds tool output and model text, which do not belong in a job log.
+      - name: Check that the whole diff was read
+        if: ${{ !cancelled() && steps.split.outcome == 'success' }}
+        shell: python3 -I {0}
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+          PARTS: ${{ steps.split.outputs.parts }}
+          MARKER: ${{ steps.split.outputs.marker }}
+          READER: sub-agents
+        run: |
+          import json, os, re, sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          def fail(message):
+              print(f"::error title=Claude review incomplete::{message}")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  print(f"**Claude review incomplete:** {message}", file=summary)
+              sys.exit(1)
+
+          log = os.environ["EXECUTION_FILE"]
+          if not log or not Path(log).is_file():
+              fail("The action stopped before Claude started. See the log of the review step.")
+          messages = json.loads(Path(log).read_text(encoding="utf-8"))
+
+          total, marker = int(os.environ["PARTS"]), os.environ["MARKER"]
+          # The parts each session read in full, keyed by the call that started it (None: Claude itself).
+          calls, read, reasons = {}, {None: set()}, []
+
+          def reason(value):
+              if re.fullmatch(r"[a-z0-9_]{1,40}", str(value)) and str(value) not in reasons:
+                  reasons.append(str(value))
+
+          for message in messages:
+              kind = message.get("type")
+              if kind == "rate_limit_event":
+                  info = message.get("rate_limit_info") or {}
+                  if info.get("status") == "rejected":
+                      reason("usage_limit_reached")
+                      reason(info.get("rateLimitType"))
+                      if isinstance(info.get("resetsAt"), (int, float)):
+                          resets = datetime.fromtimestamp(info["resetsAt"], timezone.utc)
+                          reasons.append(f"resets {resets:%Y-%m-%d %H:%M} UTC")
+              elif kind == "result" and message.get("is_error"):
+                  reason(message.get("subtype"))
+                  if message.get("api_error_status"):
+                      reason(f"http_{message['api_error_status']}")
+              elif kind in ("assistant", "user"):
+                  session = message.get("parent_tool_use_id")
+                  read.setdefault(session, set())
+                  if session is None and message.get("error"):
+                      reason(message["error"])
+                  content = (message.get("message") or {}).get("content")
+                  for block in content if isinstance(content, list) else []:
+                      if block.get("type") == "tool_use":
+                          calls[block["id"]] = {**block, "session": session}
+                      elif block.get("type") == "tool_result" and not block.get("is_error"):
+                          call = calls.get(block.get("tool_use_id"), {})
+                          if call.get("name") == "Read":
+                              text = json.dumps(block.get("content"))
+                              read[session] |= {n for n in range(1, total + 1)
+                                                if f"=== BEGIN part {n} of {total} {marker} ===" in text
+                                                and f"=== END part {n} of {total} {marker} ===" in text}
+
+          # In the code review the skill's sub-agents review the diff, so each of them must read all of it.
+          # If Claude started none, it reviewed the diff itself.
+          agents = [s for s in read if s and calls.get(s, {}).get("name") in ("Agent", "Task")
+                    and calls[s]["session"] is None] if os.environ["READER"] == "sub-agents" else []
+          readers = {f"Sub-agent {i} of {len(agents)}": read[s] for i, s in enumerate(agents, 1)}
+          readers = readers or {"Claude": read[None]}
+          for name, parts in readers.items():
+              print(f"{name} read {len(parts)} of {total} diff part(s) in full.")
+          if "success" in reasons:  # the CLI reports API errors as subtype "success" with is_error
+              reasons.remove("success")
+          failed = not messages or messages[-1].get("type") != "result" or messages[-1].get("is_error")
+          if failed:
+              fail(f"Claude stopped with an error: {', '.join(reasons) or 'no reason given'}. "
+                   "Re-run the job once that is resolved.")
+          missing = [f"{name} did not read diff part(s) "
+                     f"{', '.join(str(n) for n in range(1, total + 1) if n not in parts)} of {total} in full."
+                     for name, parts in readers.items() if len(parts) < total]
+          if missing:
+              fail(" ".join(missing))
 
   # A finding fails this job's own check, which is visible on the PR but not part of `ci-ok`.
   claude-security:
@@ -177,13 +323,63 @@ jobs:
           ref: ${{ needs.gate.outputs.head }}
           fetch-depth: 0 # reviews the whole PR (merge-base diff), not one commit
           persist-credentials: false
+      # The whole diff stays outside the workspace; Claude gets it in parts (next step).
       - name: Hand Claude the diff
         env:
           BASE: ${{ needs.gate.outputs.base }}
         run: |
-          mkdir -p .review
-          git diff "$BASE"...HEAD > .review/pr.diff
+          rm -rf .review
+          mkdir -p .review/diff
+          git diff "$BASE"...HEAD > "$RUNNER_TEMP/pr.diff"
           git log --format='%h %s%n%n%b' "$BASE"..HEAD > .review/pr-log.txt
+      # Claude's tools cut long output to a short preview, so a large diff is only readable in parts.
+      # Each part fits one default `Read` (2,000 lines, 2,000 characters a line, 25,000 tokens) and sits
+      # between markers with a random id, which the last step looks for. 20,000 bytes stay under the token
+      # limit even for dense content such as base64. Ported from ZeleMate/repo-template#151; both jobs
+      # carry the same script, and tests/claude-review/ checks that they do.
+      - name: Split the diff into readable parts
+        id: split
+        shell: python3 -I {0}
+        run: |
+          import os, re
+          from pathlib import Path
+          from secrets import token_hex  # by name: "secrets" and a dot would read as an Actions secret
+
+          MAX_BYTES, MAX_LINES, MAX_CHARS = 20_000, 1_500, 1_800
+
+          parts, part, size = [], [], 0
+          file, in_hunk, new_line = "", False, 0
+          diff = Path(os.environ["RUNNER_TEMP"], "pr.diff").read_bytes().decode("utf-8", "replace")
+          for line in diff.removesuffix("\n").split("\n"):
+              rows = [line[i:i + MAX_CHARS] for i in range(0, len(line), MAX_CHARS)] or [""]
+              rows[1:] = ["(same line continues) " + row for row in rows[1:]]
+              for row in rows:
+                  row_size = len(row.encode()) + 1
+                  if part and (size + row_size > MAX_BYTES or len(part) >= MAX_LINES):
+                      parts.append(part)
+                      part, size = [], 0
+                      if in_hunk:
+                          part = [f"(continues {file[:MAX_CHARS]}; next line in the new file: {new_line})"]
+                  part.append(row)
+                  size += row_size
+              if line.startswith("diff --git "):
+                  file, in_hunk = line, False
+              elif not in_hunk or line.startswith("@@ "):
+                  hunk = re.match(r"@@ -\S+ \+(\d+)", line)
+                  if hunk:
+                      in_hunk, new_line = True, int(hunk[1])
+              elif line[:1] in (" ", "+"):
+                  new_line += 1
+          parts.append(part)
+
+          marker, total = token_hex(8), len(parts)
+          for n, part in enumerate(parts, 1):
+              text = "\n".join([f"=== BEGIN part {n} of {total} {marker} ===", *part,
+                                f"=== END part {n} of {total} {marker} ==="])
+              Path(f".review/diff/part-{n:03}.diff").write_text(text + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"parts={total}\nlast=part-{total:03}.diff\nmarker={marker}", file=out)
+          print(f"Split a diff of {len(diff):,} characters into {total} part(s).")
       # Replaces anthropics/claude-code-security-review, which takes only an API key.
       - id: review
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
@@ -192,8 +388,12 @@ jobs:
           github_token: ${{ github.token }}
           prompt: |
             Security review of pull request #${{ needs.gate.outputs.number }}. The change
-            (`git diff <base>...HEAD`) is in .review/pr.diff; you can't run git here. Read the
-            surrounding code as needed to confirm a finding.
+            (`git diff <base>...HEAD`) is in ${{ steps.split.outputs.parts }} file(s),
+            `.review/diff/part-001.diff` to `.review/diff/${{ steps.split.outputs.last }}`; you
+            can't run git here. Read every one of them yourself with the `Read` tool, without
+            `offset` or `limit`, before you report any finding. Read several in one turn. Do not
+            skip tests, fixtures or lockfiles: the job fails if a part was not read in full. Read
+            the surrounding code as needed to confirm a finding.
 
             Report only high-confidence vulnerabilities this diff introduces, each with a concrete
             exploit path: injection (command, SQL, path traversal, template), authn/authz flaws,
@@ -210,7 +410,7 @@ jobs:
             `gh pr comment ${{ needs.gate.outputs.number }} --body-file .review/comment.md`.
           claude_args: >-
             --model claude-sonnet-5-5
-            --allowedTools "Read,Glob,Grep,Edit(./.review/**),Bash(gh pr comment ${{ needs.gate.outputs.number }} --body-file .review/comment.md)"
+            --allowedTools "Read,Glob,Grep,Edit(./.review/comment.md),Bash(gh pr comment ${{ needs.gate.outputs.number }} --body-file .review/comment.md)"
             --disallowedTools "Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Edit(./.git/**)"
             --json-schema '{"type":"object","required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object","required":["file","severity","description"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"severity":{"type":"string","enum":["high","medium","low"]},"category":{"type":"string"},"description":{"type":"string"},"fix":{"type":"string"}}}}}}'
       # A missing result means the review didn't finish, so fail rather than pass silently.
@@ -227,3 +427,88 @@ jobs:
             exit 1
           fi
           echo "No findings."
+      # Fails the job unless Claude read every part of the diff in full,
+      # so a review that saw only part of a long diff is never green. Prints fixed codes and counts
+      # only: the session log also holds tool output and model text, which do not belong in a job log.
+      - name: Check that the whole diff was read
+        if: ${{ !cancelled() && steps.split.outcome == 'success' }}
+        shell: python3 -I {0}
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+          PARTS: ${{ steps.split.outputs.parts }}
+          MARKER: ${{ steps.split.outputs.marker }}
+          READER: claude
+        run: |
+          import json, os, re, sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          def fail(message):
+              print(f"::error title=Claude review incomplete::{message}")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  print(f"**Claude review incomplete:** {message}", file=summary)
+              sys.exit(1)
+
+          log = os.environ["EXECUTION_FILE"]
+          if not log or not Path(log).is_file():
+              fail("The action stopped before Claude started. See the log of the review step.")
+          messages = json.loads(Path(log).read_text(encoding="utf-8"))
+
+          total, marker = int(os.environ["PARTS"]), os.environ["MARKER"]
+          # The parts each session read in full, keyed by the call that started it (None: Claude itself).
+          calls, read, reasons = {}, {None: set()}, []
+
+          def reason(value):
+              if re.fullmatch(r"[a-z0-9_]{1,40}", str(value)) and str(value) not in reasons:
+                  reasons.append(str(value))
+
+          for message in messages:
+              kind = message.get("type")
+              if kind == "rate_limit_event":
+                  info = message.get("rate_limit_info") or {}
+                  if info.get("status") == "rejected":
+                      reason("usage_limit_reached")
+                      reason(info.get("rateLimitType"))
+                      if isinstance(info.get("resetsAt"), (int, float)):
+                          resets = datetime.fromtimestamp(info["resetsAt"], timezone.utc)
+                          reasons.append(f"resets {resets:%Y-%m-%d %H:%M} UTC")
+              elif kind == "result" and message.get("is_error"):
+                  reason(message.get("subtype"))
+                  if message.get("api_error_status"):
+                      reason(f"http_{message['api_error_status']}")
+              elif kind in ("assistant", "user"):
+                  session = message.get("parent_tool_use_id")
+                  read.setdefault(session, set())
+                  if session is None and message.get("error"):
+                      reason(message["error"])
+                  content = (message.get("message") or {}).get("content")
+                  for block in content if isinstance(content, list) else []:
+                      if block.get("type") == "tool_use":
+                          calls[block["id"]] = {**block, "session": session}
+                      elif block.get("type") == "tool_result" and not block.get("is_error"):
+                          call = calls.get(block.get("tool_use_id"), {})
+                          if call.get("name") == "Read":
+                              text = json.dumps(block.get("content"))
+                              read[session] |= {n for n in range(1, total + 1)
+                                                if f"=== BEGIN part {n} of {total} {marker} ===" in text
+                                                and f"=== END part {n} of {total} {marker} ===" in text}
+
+          # In the code review the skill's sub-agents review the diff, so each of them must read all of it.
+          # If Claude started none, it reviewed the diff itself.
+          agents = [s for s in read if s and calls.get(s, {}).get("name") in ("Agent", "Task")
+                    and calls[s]["session"] is None] if os.environ["READER"] == "sub-agents" else []
+          readers = {f"Sub-agent {i} of {len(agents)}": read[s] for i, s in enumerate(agents, 1)}
+          readers = readers or {"Claude": read[None]}
+          for name, parts in readers.items():
+              print(f"{name} read {len(parts)} of {total} diff part(s) in full.")
+          if "success" in reasons:  # the CLI reports API errors as subtype "success" with is_error
+              reasons.remove("success")
+          failed = not messages or messages[-1].get("type") != "result" or messages[-1].get("is_error")
+          if failed:
+              fail(f"Claude stopped with an error: {', '.join(reasons) or 'no reason given'}. "
+                   "Re-run the job once that is resolved.")
+          missing = [f"{name} did not read diff part(s) "
+                     f"{', '.join(str(n) for n in range(1, total + 1) if n not in parts)} of {total} in full."
+                     for name, parts in readers.items() if len(parts) < total]
+          if missing:
+              fail(" ".join(missing))
