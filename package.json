@@ -39,6 +39,7 @@
   "overrides": {
     "@assistant-ui/store": "0.2.21",
     "@assistant-ui/tap": "0.9.5",
+    "@daytona/sdk": "0.240.0",
     "body-parser": "2.4.0",
     "cross-spawn": "7.1.2",
     "dompurify": "3.5.0",
@@ -47,7 +48,7 @@
     "mongodb": "7.9.1",
     "node-forge": "1.4.4",
     "qs": "6.16.2",
-    "tar": "7.5.24",
+    "tar": "8.1.5",
     "undici": "7.30.1"
   }
 }
