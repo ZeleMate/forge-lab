@@ -111,6 +111,11 @@ class Workflow(unittest.TestCase):
         self.assertIn("READER: claude\n", security)
         self.assertNotIn("READER: claude\n", code)
 
+    def test_the_code_review_runs_its_sub_agents_in_the_foreground(self):
+        # A sub-agent in the background is cut off when Claude's turn ends, mid-read.
+        code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
+        self.assertIn('CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"\n', code)
+
     def test_claude_can_write_its_comment_but_not_the_diff_parts(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(text.count("Edit(./.review/comment.md)"), 2)

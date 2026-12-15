@@ -184,6 +184,10 @@ jobs:
       # Never fails on findings: the skill's smell findings are judgement calls.
       - id: review
         uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        # Sub-agents in the background are cut off when Claude's own turn ends, before they finish
+        # reading the diff or report, so the skill's two sub-agents must run in the foreground.
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -199,8 +203,9 @@ jobs:
             - Diff parts: give each sub-agent the list of parts in place of the diff command. Each
               sub-agent must read every part itself with the `Read` tool, without `offset` or
               `limit`, before it reports a finding. It reads several in one turn and skips none,
-              tests, fixtures and lockfiles included. Start no other sub-agents: the job fails
-              unless each sub-agent read every part in full.
+              tests, fixtures and lockfiles included. Start no other sub-agents, and wait for both
+              reports before you write yours: the job fails unless each sub-agent read every part
+              in full.
             - Issue tracker: this repo's GitHub Issues. Read the PR with exactly
               `gh pr view ${{ needs.gate.outputs.number }} --json title,body,commits`. The
               issues it references are already in .review/issues/<n>.md, with only the text the
