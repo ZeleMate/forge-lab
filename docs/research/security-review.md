@@ -33,7 +33,7 @@ Ticket: [#13](https://github.com/ZeleMate/forge-lab/issues/13) · Checked 2026-1
 | Package | Via | Advisory | Severity | Exposure here |
 |---|---|---|---|---|
 | `node-forge@1.4.0` | `@anthropic-ai/sandbox-runtime` | GHSA-86w9-cpqp-85rv (RSA PKCS#1 v1.5 signature verification) | High | Low: used for the sandbox's local proxy certificates, not for verifying third-party signatures we rely on. |
-| `braces@3.0.3` | `@daytona/sdk` → fast-glob → micromatch | GHSA-vfj7-8cjw-p6xm (stack-exhaustion DoS) | High | Low: needs attacker-controlled glob patterns; only reachable if the Daytona provider is used. |
+| `braces@3.0.3` | `@daytona/sdk` → fast-glob → micromatch (until #176) | GHSA-vfj7-8cjw-p6xm (stack-exhaustion DoS) | High | None now: `@daytona/sdk` 0.240.0 (root override) globs with tinyglobby (fdir, picomatch), and bun.lock has no braces, micromatch or fast-glob. |
 | `dompurify@3.4.15` | `monaco-editor` (UI) | GHSA-6688-9rhm-gjv2, GHSA-p98j-92pf-mc4p | Low | Low: specific `IN_PLACE` mode and hook usage. |
 | `katex@0.16.47` | remark-math (UI) | GHSA-238p-pmpm-9mq7 | Low | Low: requires an existing prototype-pollution gadget. |
 
