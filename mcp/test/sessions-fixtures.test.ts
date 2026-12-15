@@ -5,6 +5,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fromSdk, openActions } from "@forge-lab/lib/open-actions";
 import type { Session, SessionEvent, Turn } from "../src/sessions/api";
 import { eventView, sessionSummary, turnSummary } from "../src/sessions/project";
 import type { Snapshot } from "../src/source/snapshot";
@@ -35,13 +36,19 @@ beforeAll(() => {
 describe(`recorded fixtures (${newest}, TrueForge ${rec.version})`, () => {
   test("every Turn state projects, with the detail that explains it", () => {
     const view = Object.fromEntries(Object.entries(rec.turns).map(([k, t]) => [k, turnSummary(t, 100)]));
-    // Recorded before 0.185: the Approval wait is `done`. 0.185+ pauses it instead.
-    expect(view.pending).toMatchObject({ status: "done", waiting_on_user: false });
+    // Recorded on 0.188: the Approval wait pauses the Turn (before 0.185 it was `done`).
+    expect(view.pending).toMatchObject({ status: "paused", waiting_on_user: true });
     expect(view.running).toMatchObject({ status: "running", waiting_on_user: false });
     expect(view["next-turn"]).toMatchObject({ status: "cancelled", detail: "cancelled-for-next-turn" });
     expect(view["client-cancel"]).toMatchObject({ status: "cancelled", detail: "client-cancelled" });
     expect(view["iteration-limit"]?.status).toBe("error");
     expect(view["iteration-limit"]?.detail).toBeTruthy();
+  });
+
+  test("the paused Turn's events name the one Approval it waits on", () => {
+    const open = openActions((rec.events.pending ?? []).map(fromSdk));
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ kind: "approval", threadId: expect.any(String), toolCallId: expect.any(String) });
   });
 
   test("every recorded event projects with a full citation", () => {
