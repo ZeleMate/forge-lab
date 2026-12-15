@@ -1,6 +1,7 @@
 // What a Turn's persisted state means to someone watching it. Pure, so it's tested
 // without a browser or a server.
 
+import { fromSdk, type OpenAction, openActions } from "@forge-lab/lib/open-actions";
 import type { TrueForgeApi } from "@truefoundry/trueforge-sdk";
 
 export type TurnState = TrueForgeApi.TurnState;
@@ -9,30 +10,25 @@ export type TurnPhase = "running" | "waiting" | "done" | "error" | "cancelled" |
 // How often the panel re-reads anything that can still change.
 export const POLL_MS = 1500;
 
-// Open actions on the Turn. An Approval wait is NOT `paused`: the Turn ends as `done`
-// with `requiredActions`, and a new Turn carries the answer.
-export function pendingActions(state: TurnState): number {
-  if (state.status === "done") return state.requiredActions.length;
-  if (state.status === "paused") return state.actionRequiredOnEvents.length;
-  return 0;
+// What a `paused` Turn waits on. Since TrueForge 0.185 a Turn waiting on an
+// Approval, an answer or an MCP sign-in pauses, and its state carries nothing
+// else: the requests and their answers are events on the Turn itself.
+export function pendingActions(events: readonly TrueForgeApi.SessionEvent[]): OpenAction[] {
+  return openActions(events.map(fromSdk));
 }
 
-// A Turn's `requiredActions` stay stored after they're answered, because the answer
-// lives in the next Turn. So the only sign that a pause is over is a Turn continuing
-// from it. (Our write tools refuse to fork from a pending Turn, so that's an answer.)
-export function continuedTurnIds(turns: readonly { previousTurnId?: string | null }[]): Set<string> {
-  return new Set(turns.flatMap((turn) => (turn.previousTurnId ? [turn.previousTurnId] : [])));
-}
-
-export function turnPhase(state: TurnState, continued = false): TurnPhase {
+export function turnPhase(state: TurnState): TurnPhase {
   // A `switch` on a discriminant narrows `state` to one member of the union per case.
   switch (state.status) {
     case "running":
       return "running";
     case "paused":
       return "waiting";
+    // A `done` Turn from before 0.185 may still list `requiredActions`: its answer
+    // was the next Turn. The 0.185 migration made each one nobody answered
+    // `paused`, so any left `done` was answered.
     case "done":
-      return pendingActions(state) > 0 && !continued ? "waiting" : "done";
+      return "done";
     case "error":
       return "error";
     case "cancelled":
@@ -42,8 +38,8 @@ export function turnPhase(state: TurnState, continued = false): TurnPhase {
   }
 }
 
-// Can this Turn's persisted events still change? A Turn waiting on an Approval can't:
-// the answer goes into the next Turn. So `waiting` isn't the same as live.
+// Can this Turn's persisted events still change? A paused Turn's can: the
+// answer lands in it as an event, and the same Turn runs on.
 export function isLive(state: TurnState): boolean {
   return state.status === "running" || state.status === "paused";
 }
@@ -51,4 +47,11 @@ export function isLive(state: TurnState): boolean {
 // The events poll for one Turn: null means read once and stop.
 export function eventsPollMs(state: TurnState): number | null {
   return isLive(state) ? POLL_MS : null;
+}
+
+// Only a Turn from before 0.185 can start with an Approval answer, and that
+// answer's tool call is named in the Turn before it. Every newer Turn starts
+// with user messages, so it needs nothing from its parent.
+export function needsPreviousTurn(input: readonly { type: string }[] | undefined): boolean {
+  return (input ?? []).some((item) => item.type !== "user.message");
 }

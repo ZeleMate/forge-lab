@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { serialization } from "@truefoundry/trueforge-sdk";
 import { type SessionEvent, traceRows } from "./event-rows";
 import { sessionIdFromPath } from "./session-url";
-import { continuedTurnIds, eventsPollMs, isLive, pendingActions, type TurnState, turnPhase } from "./turn-view";
+import { eventsPollMs, isLive, needsPreviousTurn, pendingActions, type TurnState, turnPhase } from "./turn-view";
 
 type Recorded = {
   turns: Record<string, { state: TurnState }>;
@@ -41,18 +41,49 @@ function modelMessage(id: string, inputTokens: number, threadId = "main"): Sessi
   } as SessionEvent;
 }
 
+// A paused Turn as TrueForge 0.185+ stores it: the state says only `paused`, and
+// the request and its answer are events on the Turn. Hand-written from the SDK
+// 0.188.0 types; the recorded fixtures are from 0.184, before pauses existed.
+const approvalRequired = {
+  type: "tool.approval_required",
+  id: "p2",
+  createdAt: CREATED_AT,
+  threadId: "main",
+  toolCalls: [{ id: "c1", sourceEventId: "p1" }],
+} as SessionEvent;
+const pausedUpdate = {
+  type: "turn.update",
+  id: "p3",
+  createdAt: CREATED_AT,
+  threadId: null,
+  state: { status: "paused" },
+} as SessionEvent;
+const approvalAnswer = {
+  type: "user.tool_approval",
+  id: "p4",
+  createdAt: CREATED_AT,
+  threadId: "main",
+  toolCallId: "c1",
+  approval: { status: "allow" },
+} as SessionEvent;
+const resumedUpdate = {
+  type: "turn.update",
+  id: "p5",
+  createdAt: CREATED_AT,
+  threadId: null,
+  state: { status: "running" },
+} as SessionEvent;
+
 describe("turnPhase", () => {
-  test("a recorded Approval wait is `done` on the wire but waiting to a reader", () => {
-    const { state } = must(recorded.turns.pending, "pending Turn");
-    expect(state.status).toBe("done");
-    expect(turnPhase(state)).toBe("waiting");
-    expect(pendingActions(state)).toBe(1);
+  test("a paused Turn is waiting", () => {
+    expect(turnPhase({ status: "paused" } as TurnState)).toBe("waiting");
   });
 
-  test("a done Turn with nothing pending is done", () => {
-    const state = { status: "done", output: null, requiredActions: [], completedAt: CREATED_AT } as TurnState;
+  test("a recorded 0.184 Approval wait (`done` with requiredActions) reads as done", () => {
+    // On 0.185+ the migration made every unanswered one `paused`, so a `done` one was answered.
+    const { state } = must(recorded.turns.pending, "pending Turn");
+    expect(state.status).toBe("done");
     expect(turnPhase(state)).toBe("done");
-    expect(pendingActions(state)).toBe(0);
   });
 
   test("a status the SDK doesn't know isn't reported as finished", () => {
@@ -60,19 +91,16 @@ describe("turnPhase", () => {
   });
 });
 
-describe("an answered Approval (found live: requiredActions stays on the Turn forever)", () => {
-  test("a Turn that another Turn continues from is no longer waiting", () => {
-    const { state } = must(recorded.turns.pending, "pending Turn");
-    expect(pendingActions(state)).toBe(1); // still stored...
-    expect(turnPhase(state, true)).toBe("done"); // ...but nobody's waiting on it
+describe("what a paused Turn waits on comes from its events", () => {
+  test("the request is open until its answer lands in the same Turn", () => {
+    expect(pendingActions([approvalRequired, pausedUpdate]).map((a) => a.toolCallId)).toEqual(["c1"]);
+    expect(pendingActions([approvalRequired, pausedUpdate, approvalAnswer, resumedUpdate])).toEqual([]);
   });
 
-  test("continuedTurnIds collects every Turn something continues from", () => {
-    const turns = [
-      { id: "t1", previousTurnId: null },
-      { id: "t2", previousTurnId: "t1" },
-    ];
-    expect([...continuedTurnIds(turns)]).toEqual(["t1"]);
+  test("only a Turn from before 0.185 that answered an Approval needs its parent's events", () => {
+    expect(needsPreviousTurn([{ type: "user.message" }])).toBe(false);
+    expect(needsPreviousTurn(undefined)).toBe(false);
+    expect(needsPreviousTurn([{ type: "user.tool_approval" }])).toBe(true);
   });
 });
 
@@ -111,7 +139,7 @@ describe("tool names", () => {
     },
   );
 
-  test("an answer in a new Turn is named from the previous Turn's events", () => {
+  test("a 0.184 answer in a new Turn is named from the previous Turn's events", () => {
     const previous = [callingModel("m1", [toolCall("c1", "call_tool", FORK_ARGS)])];
     const events = [
       {
@@ -147,7 +175,13 @@ describe("which Turns get polled", () => {
     expect(eventsPollMs(state)).toBe(1500);
   });
 
-  test("an Approval wait isn't polled: its events can't change, the answer starts a new Turn", () => {
+  test("a paused Turn is polled: its answer and the rest of its run land in it", () => {
+    const state = { status: "paused" } as TurnState;
+    expect(isLive(state)).toBe(true);
+    expect(eventsPollMs(state)).toBe(1500);
+  });
+
+  test("a finished Turn isn't polled, a recorded 0.184 Approval wait included", () => {
     const { state } = must(recorded.turns.pending, "pending Turn");
     expect(isLive(state)).toBe(false);
     expect(eventsPollMs(state)).toBeNull();
@@ -179,7 +213,45 @@ describe("traceRows", () => {
     }
   });
 
-  test("a Turn that carries an Approval answer shows the decision", () => {
+  test("a pause, its answer and the resume are rows of the same Turn", () => {
+    const events = [callingModel("p1", [toolCall("c1", "fork_turn", "{}")]), approvalRequired, pausedUpdate];
+    const rows = traceRows([...events, approvalAnswer, resumedUpdate]);
+    expect(rows.map((row) => row.label)).toEqual([
+      "Model calls fork_turn",
+      "Approval needed: fork_turn",
+      "Turn paused",
+      "Approval: fork_turn",
+      "Turn resumed",
+    ]);
+    expect(rows[1]?.detail).toBe("the Turn pauses here");
+    expect(rows[3]?.detail).toBe("allowed");
+  });
+
+  test("an answered question and an Approval policy show as approval rows", () => {
+    const rows = traceRows([
+      callingModel("q1", [toolCall("c9", "ask_user_question", "{}")]),
+      {
+        type: "user.tool_response",
+        id: "q2",
+        createdAt: CREATED_AT,
+        threadId: "main",
+        toolCallId: "c9",
+        content: "yes",
+      },
+      {
+        type: "user.tool_approval_policy",
+        id: "q3",
+        createdAt: CREATED_AT,
+        policies: [{ serverName: "sessions", name: "get_chat_turn", policy: { type: "allow_session" } }],
+      },
+    ] as SessionEvent[]);
+    expect(rows.slice(1).map((row) => [row.kind, row.label])).toEqual([
+      ["approval", "Answer given: ask_user_question"],
+      ["approval", "Approval policy: sessions/get_chat_turn"],
+    ]);
+  });
+
+  test("a 0.184 Turn that carries an Approval answer shows the decision", () => {
     const created = {
       type: "turn.created",
       id: "e1",

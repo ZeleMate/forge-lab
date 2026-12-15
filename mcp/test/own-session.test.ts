@@ -39,20 +39,34 @@ describe("the own-Session scan", () => {
     expect(await ownSessionFinder(fake, "conn")()).toMatchObject({ sessionId: "own", detected: true });
   });
 
-  test("finds its Session in the Turn that resumes an Approval pause, from the paused Turn's event", async () => {
-    // The resuming Turn reconnects with the Session's stored `Mcp-Session-Id`
-    // (`TurnResourceResolver.ts:212@235518c`); the id is unchanged, so TrueForge
-    // persists no new `mcp.initialize` (`RemoteMCP.ts:364@235518c`).
+  test("finds its Session when a paused Turn resumes: the same Turn, with its own mcp.initialize", async () => {
+    // Since 0.185 the answer resumes the paused Turn itself, so the event that
+    // named this connection is on the Turn that's running again.
     const fake = new FakeSessionsApi();
     fake.addSession("own");
-    fake.addTurn("own", "p1", { status: "done", requiredActions: 1 });
+    fake.addTurn("own", "p1", { status: "running" });
     fake.addMcpInitialize("p1", "conn");
-    fake.addTurn("own", "r1", { status: "running", input: [] });
+    fake.addEvent("p1", {
+      type: "user.tool_approval",
+      id: "p1-answer",
+      createdAt: "x",
+      threadId: "main",
+      toolCallId: "call-0",
+      approval: { status: "allow" },
+    });
 
     expect(await ownSessionFinder(fake, "conn")()).toMatchObject({
       sessionId: "own",
-      runningTurnId: "r1",
+      runningTurnId: "p1",
       detected: true,
     });
+  });
+
+  test("a paused Session isn't the caller: nothing in it is running a tool", async () => {
+    const fake = new FakeSessionsApi();
+    fake.addSession("own");
+    fake.addTurn("own", "p1", { status: "paused" });
+    fake.addMcpInitialize("p1", "conn");
+    expect(await ownSessionFinder(fake, "conn")()).toBeUndefined();
   });
 });

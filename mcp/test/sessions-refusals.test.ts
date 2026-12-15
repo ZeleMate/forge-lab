@@ -16,9 +16,10 @@ beforeAll(() => {
 // The world every test starts from:
 // - `own`: the Session Cartographer is running in (untagged chat unless `ownTags`),
 //   whose first Turn holds the `mcp.initialize` naming this connection;
-// - `chat`: the user's chat (untagged), one Turn waiting on an Approval;
+// - `chat`: the user's chat (untagged), one Turn that waited on an Approval before 0.185;
 // - `long`: a chat with 7 Turns, too many to replay;
-// - `exp`: an inline Experiment Session at depth 1, with a pending and a running Turn;
+// - `exp`: an inline Experiment Session at depth 1, with a paused Turn, a 0.184
+//   Approval wait (`done` with required actions) and a running Turn;
 // - `deep`: an Experiment Session at depth 2;
 // - `named-exp`: an Experiment Session bound to the named Agent, not an inline copy.
 async function world(ownTags: Metadata = {}) {
@@ -36,7 +37,8 @@ async function world(ownTags: Metadata = {}) {
 
   fake.addSession("exp", { metadata: { experiment: "compaction", depth: "1" }, inline: true });
   fake.addTurn("exp", "e1");
-  fake.addTurn("exp", "e2", { requiredActions: 2 });
+  fake.addTurn("exp", "e2", { status: "paused", pending: 2 });
+  fake.addTurn("exp", "e2legacy", { requiredActions: 2 });
   fake.addTurn("exp", "e3", { status: "running" });
 
   fake.addSession("deep", { metadata: { experiment: "deep", depth: "2" }, inline: true });
@@ -67,13 +69,23 @@ async function expectRefused(
 }
 
 describe("fork_turn refuses", () => {
-  test("a source Turn that's waiting on an Approval", async () => {
+  test("a source Turn that's paused on an Approval", async () => {
     const w = await world();
     await expectRefused(
       w,
       "fork_turn",
       { session_id: "exp", from_turn_id: "e2", message: "again" },
-      /waiting on an Approval/,
+      /paused, waiting on an Approval/,
+    );
+  });
+
+  test("a source Turn that ended on an Approval before 0.185", async () => {
+    const w = await world();
+    await expectRefused(
+      w,
+      "fork_turn",
+      { session_id: "exp", from_turn_id: "e2legacy", message: "again" },
+      /waiting on an Approval or answer \(2 pending, from before TrueForge 0\.185\)/,
     );
   });
 
@@ -282,9 +294,9 @@ describe("rerun_turn refuses", () => {
     await expectRefused(w, "rerun_turn", { session_id: "chat", turn_id: "c1" }, /not an Experiment Session/);
   });
 
-  test("a Turn that's waiting on an Approval", async () => {
+  test("a Turn that's paused on an Approval", async () => {
     const w = await world();
-    await expectRefused(w, "rerun_turn", { session_id: "exp", turn_id: "e2" }, /waiting on an Approval/);
+    await expectRefused(w, "rerun_turn", { session_id: "exp", turn_id: "e2" }, /paused, waiting on an Approval/);
   });
 
   test("a Turn that's still running", async () => {

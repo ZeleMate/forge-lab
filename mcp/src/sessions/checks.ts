@@ -7,7 +7,7 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import { refuse } from "../result";
 import type { Turn } from "./api";
 import type { FindOwn, OwnSession } from "./own";
-import { isUnfinished, requiredActions } from "./turns";
+import { isPaused, isRunning, legacyRequiredActions } from "./turns";
 
 // `v is CallToolResult` is a type predicate: where isRefusal returns true,
 // TypeScript narrows the value to a refusal.
@@ -40,12 +40,20 @@ export function checkTurnId(id: string): CallToolResult | undefined {
 
 // 3. The source Turn must be finished, and not waiting on an Approval (#24).
 export function checkSourceTurn(turn: Turn): CallToolResult | undefined {
-  if (isUnfinished(turn))
+  if (isRunning(turn))
     return refuse(`Turn ${turn.id} is still running`, "wait_turn until it finishes, or pick a finished Turn");
-  if (requiredActions(turn) > 0)
+  if (isPaused(turn))
     return refuse(
-      `Turn ${turn.id} is waiting on an Approval or answer (${requiredActions(turn)} pending)`,
-      "pick an earlier Turn, or resolve it in the UI first",
+      `Turn ${turn.id} is paused, waiting on an Approval or answer`,
+      "pick an earlier Turn, or answer it in the UI first: the answer resumes that same Turn",
+    );
+  // A Turn from before 0.185 that ended on an Approval: its answer is the Turn
+  // after it, and a fork from it would leave that call unanswered.
+  const legacy = legacyRequiredActions(turn);
+  if (legacy > 0)
+    return refuse(
+      `Turn ${turn.id} is waiting on an Approval or answer (${legacy} pending, from before TrueForge 0.185)`,
+      "pick an earlier Turn, or the Turn that answered it",
     );
   return undefined;
 }

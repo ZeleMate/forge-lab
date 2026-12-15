@@ -8,7 +8,7 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { guarded, ok, refuse } from "../result";
 import { classify, refusalFor, replayTags } from "./access";
-import type { CreateTurnBody, Session, Turn, TurnInputItem } from "./api";
+import type { CreateTurnBody, Session, Turn, UserMessage } from "./api";
 import { checkSourceTurn, checkTurnId, isRefusal, ownOrRefuse } from "./checks";
 import type { FindOwn } from "./own";
 import { SessionCitation } from "./project";
@@ -78,7 +78,7 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       const loaded = await loadSource(args.session_id, args.from_turn_id, args.caller_session_id);
       if (isRefusal(loaded)) return loaded;
       const { own, session, turns, source } = loaded;
-      const message: TurnInputItem = { type: "user.message", content: args.message };
+      const message: UserMessage = { type: "user.message", content: args.message };
       const target = await classify(api, session);
 
       // An Experiment Session, Replays included, is forked in place.
@@ -159,8 +159,9 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       const target = await classify(api, session);
       const refused = refusalFor(target, { action: "re-run", caller: own, running: turns.some(isUnfinished) });
       if (refused) return refused;
-      const input = source.input ?? [];
-      if (!input.length || input.some((i) => i.type !== "user.message"))
+      // Only a Turn from before TrueForge 0.185 can hold anything else: an Approval answer.
+      const input = userMessagesOf(source);
+      if (!input.length || input.length !== (source.input ?? []).length)
         return refuse(
           `Turn ${source.id} wasn't started by a user message (it answered an Approval)`,
           "re-run the Turn before it",
@@ -177,9 +178,9 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
   server.registerTool(
     "cancel_session",
     {
-      title: "Cancel an Experiment Session's running Turn",
+      title: "Cancel an Experiment Session's running or paused Turn",
       description:
-        "Cancels the running Turn at an Experiment Session's tip (TrueForge cancels per Session, not per Turn). Never the user's chat or this Session. Needs the user's Approval.",
+        "Cancels the running or paused Turn at an Experiment Session's tip (TrueForge cancels per Session, not per Turn). Never the user's chat or this Session. Needs the user's Approval.",
       inputSchema: z.object({ session_id: sessionId, caller_session_id: callerSessionId }),
       outputSchema: WriteResult,
       annotations: DESTRUCTIVE_ANNOTATIONS,
@@ -193,10 +194,11 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       if (refused) return refused;
       const tip = await api.tipTurnId(session.id);
       const tipTurn = tip ? await api.getTurn(session.id, tip) : undefined;
-      if (tipTurn?.state.status !== "running")
+      // A paused Turn waits on an answer nobody may give, so it can be cancelled too.
+      if (!tipTurn || !isUnfinished(tipTurn))
         return refuse(
           `nothing to cancel: the tip Turn ${tip ?? "(none)"} is ${tipTurn?.state.status ?? "missing"}`,
-          "list_sessions to find a running Experiment Session",
+          "list_sessions to find a running or paused Experiment Session",
         );
       await api.cancel(session.id);
       // Cancel returns before the Turn winds down (#21 4.3), so read it once more.

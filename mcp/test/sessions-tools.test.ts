@@ -7,7 +7,7 @@ import { branchTo } from "../src/sessions/replay";
 import { applyConfigPatch, deepMerge } from "../src/sessions/spec";
 import type { Snapshot } from "../src/source/snapshot";
 import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
-import { FakeSessionsApi, SPEC } from "./sessions-fake";
+import { FakeSessionsApi, MODEL_NAME, SPEC } from "./sessions-fake";
 
 let source: Snapshot;
 beforeAll(() => {
@@ -238,14 +238,39 @@ describe("wait_turn", () => {
         : turn;
     };
     const r = await call(client, "wait_turn", { session_id: "own", turn_id: "o2", timeout_s: 30 });
-    expect(r.data).toMatchObject({ still_running: false, waited_ms: 4_000 });
+    expect(r.data).toMatchObject({ still_running: false, needs_action: false, waited_ms: 4_000 });
     expect(clock.slept).toEqual([2_000, 2_000]);
+  });
+
+  test("returns at once with needs_action and what it waits on when the Turn is paused", async () => {
+    const { fake, clock, client } = await setup();
+    fake.addTurn("exp", "p1", { status: "paused", pending: 2 });
+    const r = await call(client, "wait_turn", { session_id: "exp", turn_id: "p1", timeout_s: 60 });
+    expect(r.data).toMatchObject({
+      still_running: false,
+      needs_action: true,
+      waited_ms: 0,
+      pending: [
+        { kind: "approval", tool_call_id: "call-0", thread_id: "main" },
+        { kind: "approval", tool_call_id: "call-1", thread_id: "main" },
+      ],
+      turn: { status: "paused", waiting_on_user: true },
+    });
+    expect(clock.slept).toEqual([]);
+  });
+
+  test("a paused chat Turn says it needs action, but not which calls", async () => {
+    const { fake, client } = await setup();
+    fake.addTurn("chat", "cp", { status: "paused" });
+    const r = await call(client, "wait_turn", { session_id: "chat", turn_id: "cp", timeout_s: 60 });
+    expect(r.data).toMatchObject({ needs_action: true });
+    expect(r.data.pending).toBeUndefined();
   });
 
   test("gives up at timeout_s and says still_running", async () => {
     const { clock, client } = await setup();
     const r = await call(client, "wait_turn", { session_id: "own", turn_id: "o2", timeout_s: 5 });
-    expect(r.data).toMatchObject({ still_running: true, waited_ms: 5_000 });
+    expect(r.data).toMatchObject({ still_running: true, needs_action: false, waited_ms: 5_000 });
     expect(clock.slept).toEqual([2_000, 2_000, 1_000]);
   });
 });
@@ -361,6 +386,14 @@ describe("writes", () => {
     expect(fake.mutations()).toEqual([{ method: "cancel", args: ["exp"] }]);
   });
 
+  test("cancel_session cancels an Experiment Session whose tip is paused", async () => {
+    const { fake, client } = await setup();
+    fake.addTurn("exp", "ep", { status: "paused" });
+    const r = await call(client, "cancel_session", { session_id: "exp" });
+    expect(r.data).toMatchObject({ mode: "cancel", citation: { session_id: "exp", turn_id: "ep" } });
+    expect(fake.mutations()).toEqual([{ method: "cancel", args: ["exp"] }]);
+  });
+
   test("caller_session_id counts only when the Session can't be detected", async () => {
     const fake = new FakeSessionsApi();
     const { client } = await connect(testDeps(source, { api: fake }), "sessions");
@@ -401,7 +434,7 @@ describe("config_patch merge", () => {
   test("model.params lands on the model, the rest under config", () => {
     const patched = applyConfigPatch(SPEC, { model: { params: { max_tokens: 1_024 } }, sandbox: { enabled: false } });
     if (!patched.ok) throw new Error(patched.reason);
-    expect(patched.spec.model).toEqual({ name: SPEC.model.name, params: { maxTokens: 1_024 } });
+    expect(patched.spec.model).toEqual({ type: "fixed", name: MODEL_NAME, params: { maxTokens: 1_024 } });
     expect(patched.spec.config?.sandbox?.enabled).toBe(false);
     expect(patched.spec.config?.iterationLimit).toBe(40);
     // Still a spec the SDK can send.

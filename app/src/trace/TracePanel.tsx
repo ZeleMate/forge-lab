@@ -3,9 +3,9 @@
 
 import { useState } from "react";
 import { listTurnEvents, listTurns, type Turn } from "./client";
-import { type RowKind, shortId, type TraceRow, traceRows } from "./event-rows";
+import { type RowKind, type SessionEvent, shortId, type TraceRow, traceRows } from "./event-rows";
 import { useOpenSessionId, usePolling } from "./hooks";
-import { continuedTurnIds, eventsPollMs, POLL_MS, pendingActions, type TurnPhase, turnPhase } from "./turn-view";
+import { eventsPollMs, needsPreviousTurn, POLL_MS, pendingActions, type TurnPhase, turnPhase } from "./turn-view";
 
 // `Record<RowKind, string>` makes the compiler insist on an entry for every kind.
 const ROW_STYLE: Record<RowKind, string> = {
@@ -49,7 +49,6 @@ function SessionTrace({ sessionId }: { sessionId: string }) {
   // Always polled: a new Turn can start at any time, including while none is live.
   const turns = usePolling((signal) => listTurns(sessionId, signal), POLL_MS, sessionId);
   const list = turns.value;
-  const continued = continuedTurnIds(list ?? []);
   return (
     <div className="space-y-3">
       {turns.error ? <p className="text-rose-600 text-xs">Can't read Turns: {turns.error}</p> : null}
@@ -61,7 +60,6 @@ function SessionTrace({ sessionId }: { sessionId: string }) {
           sessionId={sessionId}
           turn={turn}
           position={index + 1}
-          continued={continued.has(turn.id)}
           startOpen={index === list.length - 1}
         />
       ))}
@@ -73,19 +71,17 @@ function TurnBlock({
   sessionId,
   turn,
   position,
-  continued,
   startOpen,
 }: {
   sessionId: string;
   turn: Turn;
   position: number;
-  continued: boolean;
   startOpen: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
-  const phase = turnPhase(turn.state, continued);
-  const pending = pendingActions(turn.state);
-  const previousTurnId = turn.previousTurnId;
+  const phase = turnPhase(turn.state);
+  // Only a Turn from before 0.185 that answered an Approval needs its parent's events.
+  const previousTurnId = needsPreviousTurn(turn.input) ? turn.previousTurnId : null;
   // The status in the key forces one last read when a running Turn ends, because its
   // final events land after the previous poll. After that a finished Turn isn't re-read.
   const events = usePolling(
@@ -93,7 +89,7 @@ function TurnBlock({
     eventsPollMs(turn.state),
     turn.state.status,
   );
-  // Read once for tool names: a Turn can only continue from one that has finished.
+  // Read once for tool names: the answered call was made in the Turn before.
   const previous = usePolling(
     open && previousTurnId ? (signal) => listTurnEvents(sessionId, previousTurnId, signal) : null,
     null,
@@ -115,11 +111,7 @@ function TurnBlock({
           <span className="font-mono text-[10px] text-zinc-500">continues from {shortId(turn.previousTurnId)}</span>
         ) : null}
       </button>
-      {phase === "waiting" ? (
-        <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
-          Waiting on {pending} {pending === 1 ? "action" : "actions"}. The answer starts a new Turn.
-        </p>
-      ) : null}
+      {phase === "waiting" ? <WaitingNote events={events.value} /> : null}
       {turn.state.status === "error" ? <p className="mt-1 text-[11px] text-rose-600">{turn.state.message}</p> : null}
       {open ? (
         <div className="mt-2">
@@ -128,6 +120,17 @@ function TurnBlock({
         </div>
       ) : null}
     </section>
+  );
+}
+
+// The requests are counted from the events, so the count shows once they're read.
+function WaitingNote({ events }: { events: SessionEvent[] | null }) {
+  const pending = events ? pendingActions(events).length : null;
+  const what = pending === null ? "the user" : `${pending} ${pending === 1 ? "action" : "actions"}`;
+  return (
+    <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+      Paused, waiting on {what}. The answer resumes this same Turn.
+    </p>
   );
 }
 

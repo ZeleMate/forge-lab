@@ -2,10 +2,11 @@
 // section 3.2): the model never sees a raw page, only these shapes, each with a
 // `{session_id, turn_id, event_id}` citation.
 
+import type { OpenAction } from "@forge-lab/lib/open-actions";
 import { z } from "zod";
 import { isExperiment, mayHoldChat } from "./access";
 import type { Session, SessionEvent, Turn } from "./api";
-import { recordedMetrics, requiredActions } from "./turns";
+import { isPaused, recordedMetrics } from "./turns";
 
 export const SessionCitation = z.object({
   session_id: z.string(),
@@ -98,8 +99,9 @@ export const TurnSummary = z.object({
   status: z.string(),
   // Why it stopped: the cancel reason, or the error message.
   detail: z.string().optional(),
-  // Pending Approvals or answers: a `done` Turn with these is waiting on the user (#24).
-  required_actions: z.number().int(),
+  // Paused on an Approval, an answer or an MCP sign-in. The answer resumes this
+  // same Turn (TrueForge 0.185+); get_turn lists what it waits on.
+  waiting_on_user: z.boolean(),
   created_at: z.string(),
   completed_at: z.string().optional(),
   input: z.string(),
@@ -124,7 +126,7 @@ export function turnSummary(t: Turn, inputChars: number, { detail: showDetail = 
     previous_turn_id: t.previousTurnId,
     status: s.status,
     ...(detail ? { detail } : {}),
-    required_actions: requiredActions(t),
+    waiting_on_user: isPaused(t),
     created_at: t.createdAt,
     // `in` narrows a union by asking whether a property exists on this member.
     ...("completedAt" in s ? { completed_at: s.completedAt } : {}),
@@ -136,6 +138,20 @@ export function turnSummary(t: Turn, inputChars: number, { detail: showDetail = 
 // What started the Turn: its user messages, or the kind of input it was.
 export function inputText(t: Turn): string {
   return (t.input ?? []).map((i) => (i.type === "user.message" ? textOf(i.content) : `[${i.type}]`)).join("\n");
+}
+
+// One request a paused Turn waits on, in the tools' snake_case.
+export const PendingView = z.object({
+  kind: z.enum(["approval", "answer", "mcp_auth"]),
+  tool_call_id: z.string().optional(),
+  thread_id: z.string().optional(),
+});
+export function pendingView(a: OpenAction): z.infer<typeof PendingView> {
+  return {
+    kind: a.kind,
+    ...(a.toolCallId ? { tool_call_id: a.toolCallId } : {}),
+    ...(a.threadId ? { thread_id: a.threadId } : {}),
+  };
 }
 
 export const EventView = z.object({
@@ -150,6 +166,9 @@ export const EventView = z.object({
   // the `model.message` that made them.
   pending_tool_call_ids: z.array(z.string()).optional(),
   content_chars: z.number().int().optional(),
+  // A user's Approval answer, or the state a `turn.update` moved the Turn to.
+  decision: z.string().optional(),
+  status: z.string().optional(),
   usage: z.object({ input_tokens: z.number(), output_tokens: z.number() }).optional(),
   servers: z.array(z.string()).optional(),
 });
@@ -192,7 +211,16 @@ export function eventView(sessionId: string, turnId: string, e: SessionEvent, te
     case "mcp.initialize":
       return { ...base, servers: e.mcpServers.map((s) => s.name) };
     case "tool.approval_required":
+    case "tool.response_required":
       return { ...base, pending_tool_call_ids: e.toolCalls.map((c) => c.id) };
+    // Since 0.185 the answers are events on the paused Turn, and `turn.update`
+    // marks the pause and the resume.
+    case "user.tool_approval":
+      return { ...base, tool_call_id: e.toolCallId, decision: e.approval.status };
+    case "user.tool_response":
+      return { ...base, tool_call_id: e.toolCallId, content_chars: e.content.length };
+    case "turn.update":
+      return { ...base, status: e.state.status };
     default:
       return base;
   }

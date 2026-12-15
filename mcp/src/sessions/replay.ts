@@ -4,8 +4,8 @@
 
 import { withReplay } from "@forge-lab/lib/experiment-tags";
 import type { Clock } from "../clock";
-import type { Metadata, SessionsApi, Turn, TurnInputItem } from "./api";
-import { isUnfinished, requiredActions, waitForTurn } from "./turns";
+import type { Metadata, SessionsApi, Turn, UserMessage } from "./api";
+import { isPaused, isUnfinished, waitForTurn } from "./turns";
 
 // A replayed Turn may take a while on Opus; TrueForge itself stops a Turn at 600 s.
 const REPLAY_TURN_TIMEOUT_MS = 660_000;
@@ -13,7 +13,7 @@ const REPLAY_TURN_TIMEOUT_MS = 660_000;
 export function replayRunner(api: SessionsApi, clock: Clock) {
   // Runs the replayed Turns one after another: each must finish before the next
   // chains on it, or creating the next would cancel it (#21 6.2).
-  return async function replay(newSessionId: string, tags: Metadata, inputs: TurnInputItem[][]) {
+  return async function replay(newSessionId: string, tags: Metadata, inputs: UserMessage[][]) {
     const markFailed = (reason: string) =>
       api.updateSession(newSessionId, { metadata: withReplay(tags, { status: "failed", reason }) });
     // Set once a Turn has failed, so an error while writing that down can't
@@ -24,15 +24,15 @@ export function replayRunner(api: SessionsApi, clock: Clock) {
       for (const [index, input] of inputs.entries()) {
         const created = await api.createTurn(newSessionId, { input, previousTurnId: previous });
         const { turn } = await waitForTurn(api, clock, newSessionId, created.id, REPLAY_TURN_TIMEOUT_MS);
-        const failed =
-          turn.state.status !== "done"
+        const failed = isPaused(turn)
+          ? `turn ${index + 1} wants an Approval or answer`
+          : turn.state.status !== "done"
             ? `turn ${index + 1} ended ${turn.state.status}`
-            : requiredActions(turn) > 0
-              ? `turn ${index + 1} wants an Approval`
-              : undefined;
+            : undefined;
         if (failed) {
           turnFailure = failed;
-          // A Turn that timed out is still running; stop it so it isn't left unattended.
+          // A Turn that timed out is still running, and a paused one would wait
+          // for an answer nobody gives; stop it so it isn't left unattended.
           if (isUnfinished(turn)) await api.cancel(newSessionId).catch(() => undefined);
           await markFailed(failed);
           return;
@@ -59,8 +59,10 @@ export function branchTo(turns: Turn[], turnId: string): Turn[] {
   return path;
 }
 
-// Only a Turn's user messages are replayed; Approval answers belong to the
-// original Turn's pending calls, which the replay doesn't have.
-export function userMessagesOf(t: Turn): TurnInputItem[] {
-  return (t.input ?? []).filter((i) => i.type === "user.message");
+// Only a Turn's user messages are replayed. A Turn from before 0.185 could
+// also carry Approval answers, which belong to the original Turn's pending
+// calls; the replay doesn't have those, and a new Turn takes only messages.
+export function userMessagesOf(t: Turn): UserMessage[] {
+  // `i is UserMessage` is a type predicate: `filter` then returns only that member's type.
+  return (t.input ?? []).filter((i): i is UserMessage => i.type === "user.message");
 }

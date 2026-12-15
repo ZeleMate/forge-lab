@@ -11,9 +11,10 @@ import { call, connect, testDeps } from "./helpers";
 const pin = readPin();
 const SHA7 = pin.sha.slice(0, 7);
 const AGENT_THREAD = "packages/trueforge-core/src/core/runtime/AgentThread.ts";
-// Facts at 0.184.2 / 235518c2 (0.180.0 / d15fbad7 had 423 files and line 509).
-const FILES_INDEXED = 490;
-const AGENT_THREAD_LINE = 512;
+// Facts at 0.188.0 / a1c61cd9 (0.184.2 / 235518c2 had 490 files and line 512;
+// 0.180.0 / d15fbad7 had 423 files and line 509).
+const FILES_INDEXED = 570;
+const AGENT_THREAD_LINE = 474;
 let client: Client;
 
 // Building the index takes about 0.3 s warm, a few seconds on a cold disk.
