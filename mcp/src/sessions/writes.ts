@@ -15,7 +15,7 @@ import { SessionCitation } from "./project";
 import { branchTo, replayRunner, userMessagesOf } from "./replay";
 import { DESTRUCTIVE_ANNOTATIONS, type SessionsDeps, sessionId, sum, WRITE_ANNOTATIONS } from "./shared";
 import { applyConfigPatch, ConfigPatch } from "./spec";
-import { costOf, isUnfinished } from "./turns";
+import { costOf, isPaused, isRunning, isUnfinished } from "./turns";
 
 export const MAX_REPLAY = 5;
 // A replay's cost estimate may be rough, but not hide most of the real cost.
@@ -86,7 +86,8 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
         const refused = refusalFor(target, {
           action: "fork in place",
           caller: own,
-          running: turns.some(isUnfinished),
+          running: turns.some(isRunning),
+          paused: turns.some(isPaused),
         });
         if (refused) return refused;
         return startInPlace(
@@ -157,7 +158,12 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       if (isRefusal(loaded)) return loaded;
       const { own, session, turns, source } = loaded;
       const target = await classify(api, session);
-      const refused = refusalFor(target, { action: "re-run", caller: own, running: turns.some(isUnfinished) });
+      const refused = refusalFor(target, {
+        action: "re-run",
+        caller: own,
+        running: turns.some(isRunning),
+        paused: turns.some(isPaused),
+      });
       if (refused) return refused;
       // Only a Turn from before TrueForge 0.185 can hold anything else: an Approval answer.
       const input = userMessagesOf(source);

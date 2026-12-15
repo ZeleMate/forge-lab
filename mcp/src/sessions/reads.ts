@@ -104,7 +104,12 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
     outputSchema: z.object({
       provenance: z.literal("observed"),
       session: SessionSummary,
-      turn: TurnSummary.extend({ output: z.string().optional(), pending: z.array(PendingView).optional() }),
+      turn: TurnSummary.extend({
+        output: z.string().optional(),
+        pending: z.array(PendingView).optional(),
+        // Set when the Turn had more events than were read, so `pending` may be off.
+        pending_cut: z.literal(true).optional(),
+      }),
       turns: z.array(TurnSummary),
       ...listCut,
     }),
@@ -127,11 +132,13 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
       );
     const output = turn.state.status === "done" && turn.state.output ? textOf(turn.state.output.content) : "";
     // A paused Turn's state names nothing it waits on; its events do.
-    const pending = isPaused(turn) ? (await pendingOf(api, args.session_id, turn.id)).items.map(pendingView) : [];
+    const read = isPaused(turn) ? await pendingOf(api, args.session_id, turn.id) : { items: [], cut: false };
+    const pending = read.items.map(pendingView);
     const detail = {
       ...turnSummary(turn, 2_000),
       ...(output ? { output: excerpt(output, 4_000) } : {}),
       ...(pending.length ? { pending } : {}),
+      ...(read.cut ? { pending_cut: true as const } : {}),
     };
     return ok(
       fitList(
@@ -333,6 +340,7 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
         // Paused on the user: the Turn won't move until someone answers it.
         needs_action: z.boolean(),
         pending: z.array(PendingView).optional(),
+        pending_cut: z.literal(true).optional(),
         waited_ms: z.number(),
         turn: TurnSummary,
       }),
@@ -346,13 +354,15 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
       const waited = await waitForTurn(api, clock, args.session_id, args.turn_id, args.timeout_s * 1000);
       const { turn } = waited;
       // Status only for a chat: which calls wait is the chat's business.
-      const pending =
-        isPaused(turn) && !statusOnly ? (await pendingOf(api, args.session_id, turn.id)).items.map(pendingView) : [];
+      const read =
+        isPaused(turn) && !statusOnly ? await pendingOf(api, args.session_id, turn.id) : { items: [], cut: false };
+      const pending = read.items.map(pendingView);
       return ok({
         provenance: "observed" as const,
         still_running: turn.state.status === "running",
         needs_action: isPaused(turn),
         ...(pending.length ? { pending } : {}),
+        ...(read.cut ? { pending_cut: true as const } : {}),
         waited_ms: waited.waitedMs,
         turn: turnSummary(waited.turn, statusOnly ? 0 : 500, { detail: !statusOnly }),
       });

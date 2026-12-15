@@ -70,6 +70,18 @@ describe("answerPause", () => {
     expect(outcome.events.map((e) => e.tool_call_id)).toEqual(["b"]);
   });
 
+  test("a paused Turn with every request answered throws instead of posting no answers", () => {
+    const answered = {
+      ...paused,
+      persisted: [
+        ...paused.persisted,
+        { type: "user.tool_approval", id: "e10", tool_call_id: "a" },
+        { type: "user.tool_approval", id: "e11", tool_call_id: "b" },
+      ],
+    };
+    expect(() => answerPause(answered, plan)).toThrow(/nothing open/);
+  });
+
   // A Turn that asked the user a question alongside a gated write, in one model message.
   const asked = {
     turnId: "t2",

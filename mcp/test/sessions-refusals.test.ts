@@ -207,6 +207,24 @@ describe("fork_turn refuses", () => {
     await expectRefused(w, "cancel_session", { session_id: "busy", caller_session_id: "caller" }, /could be mine/);
   });
 
+  test("a fork beside a paused Turn names the pause, even when the caller is unverified", async () => {
+    const fake = new FakeSessionsApi();
+    const { client } = await connect(testDeps(source, { api: fake }), "sessions");
+    // A paused Turn waits on the user, so it can't be the caller; the fork is
+    // refused for leaving it behind, not as a possible caller.
+    fake.addSession("held", { metadata: { experiment: "x", depth: "0" }, inline: true });
+    fake.addTurn("held", "h1");
+    fake.addTurn("held", "h2", { status: "paused", pending: 1 });
+    fake.addSession("caller");
+    fake.addTurn("caller", "k1", { status: "running" });
+    await expectRefused(
+      { fake, client },
+      "fork_turn",
+      { session_id: "held", from_turn_id: "h1", message: "x", caller_session_id: "caller" },
+      /^refused: Session held has a paused Turn waiting on the user; a fork in place would leave it where cancel_session can't reach\. Try: answer it in the UI, or cancel_session it first$/,
+    );
+  });
+
   test("a replay when the caller is unverified (it counts as depth 1)", async () => {
     const fake = new FakeSessionsApi();
     const { client } = await connect(testDeps(source, { api: fake }), "sessions");

@@ -420,6 +420,10 @@ export function answerPause(
 ): PauseOutcome {
   if (run.state.status !== "paused") return { kind: "none" };
   const pending = openActions(run.persisted.map(fromWire));
+  // Answered but not yet resumed: the stored Turn reads `paused` until TrueForge's
+  // drain picks the answers up. Callers wait that out (resumedTurn), so reaching
+  // here means a pause this fold can't read; posting no answers would only fail.
+  if (pending.length === 0) throw new Error(`Turn ${run.turnId} is paused, but its events show nothing open`);
   // Paused calls are named by the record reader, deferred ones by their real tool.
   const calls = wireCalls([run]);
   const events: PauseInput[] = [];
@@ -561,10 +565,10 @@ async function followTurn(sessionId: string, paused: TurnRun, started: number, t
     headers: { accept: "text/event-stream" },
     signal: AbortSignal.any([stop.signal, AbortSignal.timeout(timeoutMs)]),
   });
-  // A paused Turn TrueForge offloaded may have no live stream left; its
-  // persisted events still say what happened, read once it settles.
+  // A paused Turn TrueForge offloaded may have no live stream left, or not the
+  // cursor (a 400); its persisted events still say what happened, read once it settles.
   const streamed = res.ok ? await readTurnStream(res, started, stop) : [];
-  const turn = await settledTurn(sessionId, paused.turnId, res.ok ? 10_000 : timeoutMs);
+  const turn = await resumedTurn(sessionId, paused.turnId, res.ok ? 10_000 : timeoutMs);
   return {
     turnId: paused.turnId,
     previousTurnId: paused.previousTurnId,
@@ -586,6 +590,23 @@ async function settledTurn(sessionId: string, turnId: string, timeoutMs = 10_000
   }
 }
 
+// The Turn once its answers have been taken up: not `running`, and not `paused`
+// with every request answered. TrueForge accepts answers (201) before its drain
+// resumes the Turn, so for a moment the stored Turn still reads `paused`
+// (`trueforge/src/apis/turns.ts:1431-1433, 1495`). A pause with a request open
+// is a new pause, and that's returned.
+async function resumedTurn(sessionId: string, turnId: string, timeoutMs: number) {
+  const started = Date.now();
+  for (;;) {
+    const turn = await settledTurn(sessionId, turnId, timeoutMs);
+    const settling =
+      turn.state.status === "paused" &&
+      openActions((await persistedEvents(sessionId, turnId)).map(fromWire)).length === 0;
+    if (!settling || Date.now() - started > timeoutMs) return turn;
+    await Bun.sleep(500);
+  }
+}
+
 // Waits for the person at the TrueForge UI to answer the paused Turn `paused`
 // (every segment of it so far), then for the Turn to stop running: it ends, or
 // pauses again. The segment holds only the events since `paused`.
@@ -597,9 +618,12 @@ async function waitForUser(sessionId: string, paused: readonly TurnRun[]): Promi
   for (;;) {
     const state = TurnSchema.parse((await api<unknown>("GET", `/sessions/${sessionId}/turns/${turn.turnId}`)).data);
     const fresh = (await persistedEvents(sessionId, turn.turnId)).filter((e) => !e.id || !seen.has(e.id));
-    // The person's answer is a `user.*` event on the Turn itself.
+    // The person's answer is a `user.*` event on the Turn itself. Right after it,
+    // the Turn can still read `paused` with nothing open (see resumedTurn).
     const answered = fresh.some((e) => e.type.startsWith("user."));
-    if (answered && state.state.status !== "running") {
+    const settling =
+      state.state.status === "paused" && openActions([...turn.persisted, ...fresh].map(fromWire)).length === 0;
+    if (answered && state.state.status !== "running" && !settling) {
       console.log(`Got it: Turn ${turn.turnId} is ${state.state.status}.`);
       return {
         turnId: turn.turnId,

@@ -126,12 +126,13 @@ function TurnBlock({
 // The requests are counted from the events, so the count shows once they're read.
 function WaitingNote({ events }: { events: SessionEvent[] | null }) {
   const pending = events ? pendingActions(events).length : null;
-  const what = pending === null ? "the user" : `${pending} ${pending === 1 ? "action" : "actions"}`;
-  return (
-    <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
-      Paused, waiting on {what}. The answer resumes this same Turn.
-    </p>
-  );
+  // Answered but not yet picked up: TrueForge resumes the Turn a moment after
+  // the answer lands, and until then it still reads `paused`.
+  const text =
+    pending === 0
+      ? "Answered, resuming this Turn."
+      : `Paused, waiting on ${pending === null ? "the user" : `${pending} ${pending === 1 ? "action" : "actions"}`}. The answer resumes this same Turn.`;
+  return <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">{text}</p>;
 }
 
 function EventList({ rows }: { rows: TraceRow[] }) {
