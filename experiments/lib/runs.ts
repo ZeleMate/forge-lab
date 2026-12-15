@@ -8,6 +8,7 @@
 // TrueForge sends untyped. A field that's missing or of the wrong type reads as
 // an empty default (`""`, `0`, `[]`), and no event is ever dropped.
 
+import { fromWire, openActions } from "@forge-lab/lib/open-actions";
 import { z } from "zod";
 import type { Decision } from "./expected";
 // `import type` is erased at runtime, so experiment.ts can import this module
@@ -21,8 +22,9 @@ export type RecordedRun = {
   readonly persisted: readonly WireEvent[];
   readonly streamed?: readonly Pick<TurnRun["streamed"][number], "event">[];
   readonly state?: {
+    readonly status?: string;
     readonly metrics?: Readonly<Record<string, number>>;
-    readonly required_actions?: readonly unknown[];
+    readonly required_actions?: readonly unknown[]; // only in Records from before TrueForge 0.185
   };
 };
 
@@ -52,7 +54,7 @@ export type RunsReading = {
   calls: ToolCall[]; // every tool call, in order
   tools: string[]; // the same calls, by name only
   answer: string; // the content of the last model message
-  approvals: ApprovalRecord[]; // answered (as the next Turn's input carried them), then any left pending
+  approvals: ApprovalRecord[]; // answered (in the paused Turn, or before 0.185 in the next Turn's input), then any left pending
   deltas: { reasoning: string }[]; // streamed model.message.delta events
   mcpServers: string[]; // names, from every mcp.initialize
   reasoningTokens: number; // summed over the Turns' metrics
@@ -96,13 +98,14 @@ const McpInitializeSchema = z.looseObject({
   type: z.literal("mcp.initialize"),
   mcp_servers: z.array(z.looseObject({ name: z.string().catch("") }).catch({ name: "" })).catch([]),
 });
-// What runToEnd sends to answer a pause, as the next Turn's turn.created records it.
+// An Approval answer: since 0.185 an event on the paused Turn itself; before,
+// an item of the next Turn's input, as its turn.created records it.
 const ApprovalInputSchema = z.looseObject({
   type: z.literal("user.tool_approval"),
   tool_call_id: z.string(),
   approval: z.looseObject({ status: z.enum(["allow", "deny"]) }),
 });
-// A gated call a Turn ended waiting on (its state's `required_actions`).
+// A gated call a Turn from before 0.185 ended waiting on (its state's `required_actions`).
 const ApprovalRequiredSchema = z.looseObject({
   type: z.literal("tool.approval_required"),
   tool_calls: z.array(z.looseObject({ id: z.string() })).catch([]),
@@ -160,7 +163,7 @@ export function readRuns(runs: readonly RecordedRun[]): RunsReading {
     answer: messages.at(-1)?.content ?? "",
     approvals: withPending(
       runs,
-      persisted.flatMap((e) => approvalsIn(e, toolOf)),
+      runs.flatMap((run) => run.persisted.flatMap((e) => approvalsIn(e, run.turnId ?? "", toolOf))),
       toolOf,
     ),
     deltas: streamed.flatMap((e) => {
@@ -272,44 +275,62 @@ function toolName(call: z.output<typeof ToolCallSchema>): string {
 }
 
 // The answered Approvals, plus a `pending` record for each gated call that
-// no later input answered: a question stopped the run with it still waiting.
+// nothing answered: a question or a `user` decision stopped the run with it
+// still waiting. Since 0.185 that's a Turn whose last segment is `paused`, with
+// the call open in its events; before, a `done` Turn's `required_actions`.
 function withPending(
   runs: readonly RecordedRun[],
   answered: ApprovalRecord[],
   toolOf: Map<string, string>,
 ): ApprovalRecord[] {
   const done = new Set(answered.map((a) => a.toolCallId));
-  const pending = runs.flatMap((run) =>
+  const record = (turnId: string, id: string): ApprovalRecord => ({
+    pausedTurnId: turnId,
+    toolCallId: id,
+    tool: toolOf.get(id) ?? "<unknown call>",
+    decision: "pending",
+  });
+  const legacy = runs.flatMap((run) =>
     (run.state?.required_actions ?? []).flatMap((raw) =>
-      (parsed(ApprovalRequiredSchema, raw)?.tool_calls ?? [])
-        .filter(({ id }) => !done.has(id))
-        .map(
-          ({ id }): ApprovalRecord => ({
-            pausedTurnId: run.turnId ?? "",
-            toolCallId: id,
-            tool: toolOf.get(id) ?? "<unknown call>",
-            decision: "pending",
-          }),
-        ),
+      (parsed(ApprovalRequiredSchema, raw)?.tool_calls ?? []).map(({ id }) => record(run.turnId ?? "", id)),
     ),
   );
-  return [...answered, ...pending];
+  const paused = [...lastSegments(runs)].flatMap(([turnId, last]) => {
+    if (last.state?.status !== "paused") return [];
+    const events = runs.filter((r) => r.turnId === turnId).flatMap((r) => r.persisted);
+    return openActions(events.map(fromWire)).flatMap((a) =>
+      a.kind === "approval" && a.toolCallId ? [record(turnId, a.toolCallId)] : [],
+    );
+  });
+  return [...answered, ...[...legacy, ...paused].filter((a) => !done.has(a.toolCallId))];
 }
 
-function approvalsIn(event: WireEvent, toolOf: Map<string, string>): ApprovalRecord[] {
-  const created = parsed(TurnCreatedSchema, event);
-  if (!created) return [];
-  return created.input.flatMap((raw) => {
+// Each Turn's last segment, by Turn id (a `Map` keeps the first-seen order).
+function lastSegments(runs: readonly RecordedRun[]): Map<string, RecordedRun> {
+  const last = new Map<string, RecordedRun>();
+  for (const run of runs) if (run.turnId) last.set(run.turnId, run);
+  return last;
+}
+
+// The Approval answers an event carries. `turnId` is the run the event was
+// persisted in: since 0.185 the answer is a `user.tool_approval` event in the
+// paused Turn itself; before, the next Turn's turn.created carried it as input.
+function approvalsIn(event: WireEvent, turnId: string, toolOf: Map<string, string>): ApprovalRecord[] {
+  const answer = (pausedTurnId: string, raw: unknown): ApprovalRecord[] => {
     const input = parsed(ApprovalInputSchema, raw);
     if (!input) return [];
     const decision: Decision = input.approval.status;
     return [
       {
-        pausedTurnId: created.previous_turn_id ?? "",
+        pausedTurnId,
         toolCallId: input.tool_call_id,
         tool: toolOf.get(input.tool_call_id) ?? "<unknown call>",
         decision,
       },
     ];
-  });
+  };
+  if (event.type === "user.tool_approval") return answer(turnId, event);
+  const created = parsed(TurnCreatedSchema, event);
+  if (!created) return [];
+  return created.input.flatMap((raw) => answer(created.previous_turn_id ?? "", raw));
 }

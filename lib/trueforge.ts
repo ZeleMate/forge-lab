@@ -143,9 +143,16 @@ export async function openInlineExperimentSession(spec: Record<string, unknown>,
 export const SMOKE_MODEL = "openrouter/glm-5-3-flash";
 export const SLOW_PROMPT = "Write a 600-word essay about how maps changed navigation. No tools.";
 
-// The parts of a snake_case spec the scripts change.
+// The spec's model since TrueForge 0.188: one fixed model, or `auto`, which
+// routes among candidate models. A spec saved earlier has no `type`, and the
+// 0.188 migration rewrote saved Agents to `fixed` (agentSpec `ModelDefinition`).
+export type FixedWireModel = { type?: "fixed"; name: string; params?: Record<string, unknown> };
+export type WireModel = FixedWireModel | { type: "auto"; candidate_models: unknown[] };
+
+// The parts of a snake_case spec the scripts change. Every copy the scripts run
+// is on one fixed model (`onModel`), so its model always has a name.
 export type WireSpec = {
-  model: { name: string; params?: Record<string, unknown> };
+  model: FixedWireModel;
   instructions?: string;
   mcp_servers?: { name: string; require_approval_for_tools?: string[] }[];
   // Skills registered under /settings/skills, attached by name (agentSpec.ts SkillSchema).
@@ -153,12 +160,22 @@ export type WireSpec = {
   config?: Record<string, unknown>;
 };
 
+// A copy of a registered spec on one fixed model, keeping its params. An `auto`
+// spec has none to keep: the copy runs on `name` alone.
+export function onModel(manifest: Record<string, unknown>, name: string): WireSpec {
+  // `Omit<T, K> & {...}` is WireSpec with its model widened to any saved shape.
+  const spec = structuredClone(manifest) as Omit<WireSpec, "model"> & { model: WireModel };
+  // `"params" in` narrows the union to the fixed member, the only one with params.
+  const params = "params" in spec.model ? spec.model.params : undefined;
+  return { ...spec, model: { type: "fixed", name, ...(params ? { params } : {}) } };
+}
+
 // A copy of a registered spec on the smoke model. GLM rejects reasoning_effort
 // (its provider manifest declares no reasoning_efforts), so that param is dropped.
 export function onSmokeModel(manifest: Record<string, unknown>): WireSpec {
-  const spec = structuredClone(manifest) as WireSpec;
+  const spec = onModel(manifest, SMOKE_MODEL);
   const { reasoning_effort: _dropped, ...params } = spec.model.params ?? {};
-  return { ...spec, model: { ...spec.model, name: SMOKE_MODEL, params } };
+  return { ...spec, model: { type: "fixed", name: SMOKE_MODEL, params } };
 }
 
 // ---------- running turns ----------
