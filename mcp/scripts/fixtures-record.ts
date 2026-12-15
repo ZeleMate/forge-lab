@@ -5,8 +5,9 @@
 //
 //   bun run --filter @forge-lab/mcp fixtures:record     (needs `bun run dev`)
 //
-// Expected states, written before the first run:
-//   pending          done, with 1 required action (an Approval on source_status)
+// Expected states, written before the first run (pending was `done` with 1
+// required action until TrueForge 0.185 made an Approval wait `paused`):
+//   pending          paused, waiting on an Approval on source_status
 //   running          running, read right after it was created
 //   next-turn        cancelled, reason cancelled-for-next-turn
 //   after-next       done
@@ -68,6 +69,7 @@ async function settle(sessionId: string, turnId: string): Promise<Turn> {
 // Session A: the main line.
 const a = await openInlineExperimentSession(gated, EXPERIMENT);
 
+// A new root (`"none"`) below doesn't freeze this paused Turn; only a Turn chained on it would.
 const pending = await createTurn(a, "Call the source_status tool once and tell me the TrueForge version.", "none");
 turns.pending = await settle(a, pending.id);
 
@@ -97,7 +99,7 @@ for (const [label, turn] of Object.entries(turns))
   events[label] = (await sessions.listTurnEvents(turn.sessionId, turn.id, { limit: 100 })).items;
 
 const expected: Record<string, string> = {
-  pending: "done+1",
+  pending: "paused",
   running: "running",
   "next-turn": "cancelled:cancelled-for-next-turn",
   "after-next": "done+0",

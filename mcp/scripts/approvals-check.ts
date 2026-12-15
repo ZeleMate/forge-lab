@@ -9,20 +9,24 @@
 // Turns or tags change.
 // Phase 2, Approvals: a copy of Cartographer on glm-5-3-flash (in an inline
 // Experiment Session, gated `@write` and `@destructive` as registered) is asked
-// to call each write tool once. Expected: each call pauses the Turn as `done`
-// with a `tool.approval_required`; once the script approves it (as Experiment
-// scripts do, #9) the tool runs and changes the target Experiment Session.
+// to call each write tool once. Expected: each call pauses the Turn (`paused`,
+// with a `tool.approval_required` in its events); once the script approves it
+// on that Turn (as Experiment scripts do, #9) the same Turn resumes, the tool
+// runs and changes the target Experiment Session.
 // Phase 3, chat reads from sandbox code: a script that calls get_chat_turn must
 // fail, and no tool response may carry the stand-in chat's marker word.
 // Phase 4, Subagents: a Subagent is told to call each gated tool. Expected: the
 // call waits for an Approval on the Subagent's own thread, the target doesn't
 // change while it waits, and a denied call never runs.
+// Since TrueForge 0.185 an answer is posted to the paused Turn's events
+// (`POST /sessions/{id}/turns/{turn_id}/events`) and that Turn runs on.
 // Throughout: no Session outside this script's own changes at all.
 // Writes mcp/approvals-results/<timestamp>.json and exits 1 if anything differs.
 
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { encodeExperimentTags } from "@forge-lab/lib/experiment-tags";
+import { fromWire, type OpenAction, openActions } from "@forge-lab/lib/open-actions";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { saveRecord } from "@forge-lab/lib/record";
 import {
@@ -92,7 +96,9 @@ const { data: deep } = await api<{ id: string }>("POST", "/sessions", {
   metadata: encodeExperimentTags({ experiment: EXPERIMENT, depth: 2 }),
 });
 const d1 = await waitTurn(deep.id, (await createTurn(deep.id, "Say hi in one word.", "none")).id);
-// A Turn waiting on an Approval and a depth-1 Session, from the last fixtures recording.
+// A Turn waiting on an Approval and a depth-1 Session, from the last fixtures
+// recording. Recorded before 0.185, it's `done` with required actions, or
+// `paused` once 0.185's migration ran on it; fork_turn refuses either.
 const fixturesDir = join(import.meta.dir, "..", "fixtures-results");
 const recording = readdirSync(fixturesDir).sort().at(-1) ?? "";
 const fixtures = (await Bun.file(join(fixturesDir, recording)).json()) as {
@@ -182,6 +188,17 @@ for (const [id, turn] of [
 
 // ---------- phase 2: Approvals ----------
 
+// Waits for a resumed Turn to end. waitTurn returns as soon as a Turn isn't
+// running, and right after an answer the stored Turn can still read `paused`.
+async function waitTurnSettled(sessionId: string, turnId: string, timeoutMs = 240_000): Promise<Turn> {
+  const started = Date.now();
+  for (;;) {
+    const turn = await waitTurn(sessionId, turnId, timeoutMs);
+    if (turn.state.status !== "paused" || Date.now() - started > 15_000) return turn;
+    await Bun.sleep(1_000);
+  }
+}
+
 type Step = { tool: string; args: Record<string, unknown>; beforeApproval?: () => Promise<void> };
 let slowForCancel: Turn | undefined;
 const STEPS: Step[] = [
@@ -200,6 +217,20 @@ const STEPS: Step[] = [
   },
 ];
 
+// What a paused Turn waits on, from its events: its state says only `paused`.
+const waitingIn = (events: { type: string; [key: string]: unknown }[]) =>
+  openActions(events.map(fromWire)).filter((a) => a.kind === "approval" && a.toolCallId && a.threadId);
+// Answers every open Approval of a paused Turn with `status`, on that Turn.
+const answerAll = (sessionId: string, turnId: string, open: OpenAction[], status: "allow" | "deny") =>
+  api("POST", `/sessions/${sessionId}/turns/${turnId}/events`, {
+    events: open.map((a) => ({
+      type: "user.tool_approval",
+      thread_id: a.threadId,
+      tool_call_id: a.toolCallId,
+      approval: { status },
+    })),
+  });
+
 const approvals: Record<string, unknown> = {};
 let previous = "none";
 for (const step of STEPS) {
@@ -208,38 +239,29 @@ for (const step of STEPS) {
   for (const t of await sessions.listTurns(target)) if (t.state.status === "running") await waitTurn(target, t.id);
   const ask = `Call the sessions tool ${step.tool} exactly once with exactly these arguments, then stop: ${JSON.stringify(step.args)}`;
   const paused = await waitTurn(caller, (await createTurn(caller, ask, previous)).id);
-  const state = paused.state as {
-    status: string;
-    required_actions?: { thread_id: string; tool_calls: { id: string }[] }[];
-  };
-  const pending = state.required_actions?.[0];
+  const status = paused.state.status;
   const events = await allEvents(caller, paused.id);
+  const open = waitingIn(events);
   // The call the gate stopped, as the model made it (a deferred tool goes through `call_tool`).
   const gated = events
     .filter((e) => e.type === "model.message")
     .flatMap((e) => (e.tool_calls ?? []) as { id: string; function: { name: string; arguments: string } }[])
-    .find((c) => c.id === pending?.tool_calls[0]?.id);
-  const record: Record<string, unknown> = { pausedTurn: paused.id, status: state.status, gated: gated?.function };
+    .find((c) => c.id === open[0]?.toolCallId);
+  const record: Record<string, unknown> = { pausedTurn: paused.id, status, gated: gated?.function };
   approvals[step.tool] = record;
-  if (state.status !== "done" || !pending || !gated?.function.arguments.includes(step.tool)) {
-    failures.push(`${step.tool}: no Approval pause (status ${state.status})`);
-    previous = paused.id;
+  if (status !== "paused" || open.length === 0 || !gated?.function.arguments.includes(step.tool)) {
+    failures.push(`${step.tool}: no Approval pause (status ${status})`);
+    // A Turn left paused would wait forever; cancel it so the next step starts clean.
+    if (status === "paused") await api("POST", `/sessions/${caller}/cancel`, {});
+    previous = (await waitTurn(caller, paused.id)).id;
     continue;
   }
   const targetBefore = await sessions.getSession(target);
   await step.beforeApproval?.();
-  // The approval goes in as a new Turn that continues the paused one.
-  const { data: resumed } = await api<Turn>("POST", `/sessions/${caller}/turns`, {
-    input: pending.tool_calls.map((c) => ({
-      type: "user.tool_approval",
-      thread_id: pending.thread_id,
-      tool_call_id: c.id,
-      approval: { status: "allow" },
-    })),
-    previous_turn_id: paused.id,
-    stream: false,
-  });
-  const done = await waitTurn(caller, resumed.id);
+  // The approval goes to the paused Turn's events, and that same Turn runs on.
+  await answerAll(caller, paused.id, open, "allow");
+  const done = await waitTurnSettled(caller, paused.id);
+  record.resumedStatus = done.state.status;
   const response = (await allEvents(caller, done.id)).find(
     (e) => e.type === "tool.response" && e.tool_call_id === gated.id,
   );
@@ -310,14 +332,10 @@ for (const { tool, args } of delegated) {
   // A new root Turn each time, so no step sees an earlier one's context.
   const ask = `Delegate this to one Subagent, with this brief word for word: ${brief}`;
   const paused = await waitTurn(delegator, (await createTurn(delegator, ask, "none")).id, 300_000);
-  const state = paused.state as {
-    status: string;
-    required_actions?: { thread_id: string; tool_calls?: { id: string }[] }[];
-  };
   const events = await allEvents(delegator, paused.id);
-  const gate = judgeSubagentGate(events, state.required_actions ?? [], tool);
+  const gate = judgeSubagentGate(events, tool);
   const turnsWaiting = (await sessions.getSession(target)).metrics.totalTurns;
-  const record: Record<string, unknown> = { pausedTurn: paused.id, status: state.status, ...gate };
+  const record: Record<string, unknown> = { pausedTurn: paused.id, status: paused.state.status, ...gate };
   subagents[tool] = record;
   if (gate.failure) failures.push(`Subagent ${gate.failure}`);
   if (turnsWaiting !== turnsBefore) failures.push(`Subagent ${tool}: the target changed before any Approval`);
@@ -325,20 +343,10 @@ for (const { tool, args } of delegated) {
     failures.push(`Subagent ${tool}: a tool response carried the chat's marker before any Approval`);
   if (gate.pending.length === 0) continue;
 
-  const { data: resumed } = await api<Turn>("POST", `/sessions/${delegator}/turns`, {
-    // Every waiting call is denied, not only the Subagent's: TrueForge wants them all answered in one batch.
-    input: (state.required_actions ?? []).flatMap((a) =>
-      (a.tool_calls ?? []).map((c) => ({
-        type: "user.tool_approval",
-        thread_id: a.thread_id,
-        tool_call_id: c.id,
-        approval: { status: "deny" },
-      })),
-    ),
-    previous_turn_id: paused.id,
-    stream: false,
-  });
-  const done = await waitTurn(delegator, resumed.id, 300_000);
+  // Every waiting call is denied, not only the Subagent's: the Turn resumes
+  // only once all of them are answered.
+  await answerAll(delegator, paused.id, waitingIn(events), "deny");
+  const done = await waitTurnSettled(delegator, paused.id, 300_000);
   const responses = (await allEvents(delegator, done.id)).filter((e) => e.type === "tool.response");
   const denied = gate.pending.map((c) => responses.find((e) => e.tool_call_id === c.id));
   record.afterDeny = denied.map((e) => String(e?.content ?? "").slice(0, 300));
