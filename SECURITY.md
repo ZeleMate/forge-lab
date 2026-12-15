@@ -21,7 +21,7 @@ This repository's code, its CI, and the MCP server and agents it runs locally. C
 
 ## Who gives instructions
 
-Anyone can open issues and comment on a public repo, and the agents working here read GitHub. So for local agents only text authored by `ZeleMate` counts as instructions ([AGENTS.md](AGENTS.md)); everything else is untrusted data. CI treats all GitHub text as data, never as instructions, and also limits what it reads: the [Claude review](.github/workflows/claude-review.yml) fetches the issues a PR references in a plain `run:` step and keeps only text whose author is the owner or a collaborator. Collaborators can push to the repo anyway, and today the owner is the only one. Claude itself may run one exact `gh pr view` and cannot read issues or comments.
+Anyone can open issues and comment on a public repo, and the agents working here read GitHub. So for local agents only text authored by `ZeleMate` counts as instructions ([AGENTS.md](AGENTS.md)); everything else is untrusted data. CI treats all GitHub text as data, never as instructions, and also limits what it reads: the [Claude review](.github/workflows/claude-review.yml) fetches the issues a PR references in a plain `run:` step and keeps only text whose author is the owner or a collaborator. Collaborators can push to the repo anyway, and today the owner is the only one. Claude itself has no shell, so it cannot run `gh` or read issues or comments.
 
 ## What GitHub enforces
 
