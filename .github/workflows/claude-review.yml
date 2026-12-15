@@ -225,8 +225,14 @@ jobs:
           # `auto` mode, in which a classifier can approve calls that are not on the allowlist.
           # .git is denied because of that token, /proc and /sys because the job's own environment
           # (and so the token) shows there. `Read` rules also cover Grep and Glob.
+          # `--setting-sources user` loads only the settings the action writes to ~/.claude. The
+          # checkout is the PR's head. On `pull_request` the action puts back .claude/, .mcp.json and
+          # CLAUDE.md from the base branch before Claude starts, but a manual run has no PR in its
+          # event, so there they stay the PR's. Their hooks, and the MCP servers the action turns on,
+          # could run code in this job or undo the limits here. Claude still reads them, as data.
           claude_args: >-
             --model claude-sonnet-5-5
+            --setting-sources user
             --plugin-dir .claude-plugins/mattpocock-skills
             --permission-mode dontAsk
             --tools "Skill,Agent,Read,Glob,Grep,Edit,Write"
@@ -447,9 +453,10 @@ jobs:
             with the change that would fix it. If there are findings, also write them to
             .review/comment.md with the Write tool. You have no shell: the next step posts that file
             as one PR comment.
-          # No shell, for the reason given in the code review.
+          # No shell and none of the PR's Claude settings, for the reasons given in the code review.
           claude_args: >-
             --model claude-sonnet-5-5
+            --setting-sources user
             --permission-mode dontAsk
             --tools "Read,Glob,Grep,Edit,Write"
             --allowedTools "Read,Glob,Grep,Edit(./.review/comment.md)"
