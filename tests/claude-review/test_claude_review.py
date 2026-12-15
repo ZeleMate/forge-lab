@@ -10,6 +10,7 @@ run them as the jobs do. No test calls Claude or GitHub: the session log is writ
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,21 @@ def script(step):
 
 SPLIT = script("Split the diff into readable parts")
 CHECK = script("Check that the whole diff was read")
+
+
+def claude_args(job):
+    """The flags this job passes to Claude, each with its value as one string."""
+    args = re.search(r"^          claude_args: >-\n((?:            .*\n)+)", job, re.M)[1]
+    words, flags = shlex.split(" ".join(args.split("\n"))), {}
+    for flag, value in zip(words[::2], words[1::2]):
+        assert flag.startswith("--") and flag not in flags, flag
+        flags[flag] = value
+    return flags
+
+
+def jobs():
+    code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
+    return {"code review": code, "security review": security}
 
 
 class ReviewTest(unittest.TestCase):
@@ -115,6 +131,39 @@ class Workflow(unittest.TestCase):
         # A sub-agent in the background is cut off when Claude's turn ends, mid-read.
         code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
         self.assertIn('CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"\n', code)
+
+    def test_neither_review_has_a_shell(self):
+        # The action writes the job token into .git/config's origin URL, and Claude Code runs
+        # read-only commands such as `git remote -v` without an allow rule, even in dontAsk mode.
+        for name, job in jobs().items():
+            with self.subTest(name):
+                args = claude_args(job)
+                self.assertEqual(args["--permission-mode"], "dontAsk")
+                tools = args["--tools"].split(",")
+                self.assertNotIn("Bash", tools)
+                self.assertNotIn("default", tools)
+                self.assertNotIn("Bash", args["--allowedTools"])
+                denied = args["--disallowedTools"].split(",")
+                for rule in ("Bash", "Read(./.git/**)", "Edit(./.git/**)", "Read(//proc/**)"):
+                    self.assertIn(rule, denied)
+
+    def test_each_review_has_only_the_tools_it_needs(self):
+        # The code review's Skill and Agent are for the code-review skill and its Standards and
+        # Spec sub-agents, which get the same tools and read with Read, Glob and Grep.
+        expected = {"code review": "Skill,Agent,Read,Glob,Grep,Edit,Write",
+                    "security review": "Read,Glob,Grep,Edit,Write"}
+        for name, job in jobs().items():
+            with self.subTest(name):
+                self.assertEqual(claude_args(job)["--tools"], expected[name])
+
+    def test_a_plain_step_posts_what_claude_wrote(self):
+        post = 'gh pr comment "$PR" --repo "$REPO" --body-file .review/comment.md\n'
+        for name, job in jobs().items():
+            with self.subTest(name):
+                self.assertEqual(job.count(post), 1)
+                prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", job, re.M)[1]
+                self.assertNotRegex(prompt, r"\bgh ")  # no command for Claude to run
+                self.assertIn("You have no shell", " ".join(prompt.split()))
 
     def test_claude_can_write_its_comment_but_not_the_diff_parts(self):
         text = WORKFLOW.read_text(encoding="utf-8")
