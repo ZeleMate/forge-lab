@@ -101,4 +101,22 @@ describe("redactSplitHome", () => {
     expect(replaced).toBe(1);
     expect(out.map((e) => e.tool_calls[0]?.function.arguments).join("")).toBe('{"path":"/Users/<user>/notes"}');
   });
+
+  test("joins deltas with no message id, and tool-call fragments by their index, not their position", () => {
+    const call = (index: number, args: string) => ({
+      type: "model.message.delta",
+      tool_calls: [{ index, function: { arguments: args } }],
+    });
+    // Two calls interleaved, each fragment at position 0: by position they'd scramble each other.
+    const stream = [call(0, `${u}jan`), call(1, "{"), call(0, "edoe/a"), call(1, "}")];
+    const { value: out, replaced } = redactSplitHome(stream, home);
+    expect(replaced).toBe(1);
+    const args = (i: number) =>
+      out
+        .filter((e) => e.tool_calls[0]?.index === i)
+        .map((e) => e.tool_calls[0]?.function.arguments)
+        .join("");
+    expect(args(0)).toBe("/Users/<user>/a");
+    expect(args(1)).toBe("{}");
+  });
 });

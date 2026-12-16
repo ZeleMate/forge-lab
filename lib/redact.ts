@@ -121,17 +121,28 @@ const USERS = "/Users/";
 const PLACEHOLDER = "/Users/<user>";
 
 export function redactHome(text: string, home = homedir()): string {
-  // A one-character home ("/") would match every path, so only a real folder is replaced.
-  let out = home.length > 1 ? replacePath(text, escapeRegExp(home)) : text;
-  const user = basename(home);
-  for (let k = user.length; k >= 4; k--) out = replacePath(out, `${USERS}${escapeRegExp(user.slice(0, k))}`);
+  let out = text;
+  for (const pattern of homePatterns(home)) out = replacePath(out, pattern);
   return out;
 }
+
+// What counts as the home folder, longest first: the exact folder, then
+// `/Users/<name>` cut short to 4 or more characters. A one-character home ("/")
+// would match every path, so only a real folder counts.
+function homePatterns(home: string): string[] {
+  const user = basename(home);
+  const patterns = home.length > 1 ? [escapeRegExp(home)] : [];
+  for (let k = user.length; k >= 4; k--) patterns.push(`${USERS}${escapeRegExp(user.slice(0, k))}`);
+  return patterns;
+}
+
+// Not where the pattern is only the start of a longer name.
+const NOT_LONGER = "(?![A-Za-z0-9._-])";
 
 // Replaces every match of `pattern`, but not where it's only the start of a
 // longer name: the lookahead leaves `/Users/<name>x` (a different user) alone.
 function replacePath(text: string, pattern: string): string {
-  return text.replace(new RegExp(`${pattern}(?![A-Za-z0-9._-])`, "g"), PLACEHOLDER);
+  return text.replace(new RegExp(`${pattern}${NOT_LONGER}`, "g"), PLACEHOLDER);
 }
 
 function escapeRegExp(s: string): string {
@@ -157,7 +168,8 @@ export function redactSplitHome<T>(value: T, home = homedir()): { value: T; repl
         const event = deltaEvent(item);
         if (event) {
           eachString(event, "", (path, slot) => {
-            const key = `${event.id}\u0000${path}`;
+            // Deltas with no message id are joined with each other, so none is skipped.
+            const key = `${typeof event.id === "string" ? event.id : ""}\u0000${path}`;
             const run = runs.get(key) ?? [];
             run.push(slot);
             runs.set(key, run);
@@ -182,18 +194,20 @@ function isObject(node: unknown): node is Json {
 }
 
 // A delta event, bare or wrapped as `{ seq, atMs, event }` the way Records keep a stream.
-function deltaEvent(item: unknown): (Json & { id: string }) | undefined {
+function deltaEvent(item: unknown): Json | undefined {
   const event = isObject(item) && isObject(item.event) ? item.event : item;
-  if (!isObject(event) || typeof event.type !== "string" || !event.type.endsWith(".delta")) return undefined;
-  return typeof event.id === "string" ? (event as Json & { id: string }) : undefined;
+  return isObject(event) && typeof event.type === "string" && event.type.endsWith(".delta") ? event : undefined;
 }
 
 // Every string in the event but its `type` and `id`, with a path that names
-// the field (`/reasoning_content`, `/tool_calls/0/function/arguments`).
+// the field (`/reasoning_content`, `/tool_calls/0/function/arguments`). An array
+// item with a numeric `index` (a streamed tool call) is named by that index, not
+// its position, since one delta can carry a later call at position 0.
 function eachString(node: Json | unknown[], path: string, found: (path: string, slot: Slot) => void): void {
   for (const [key, child] of Object.entries(node)) {
     if (path === "" && (key === "type" || key === "id")) continue;
-    const here = `${path}/${key}`;
+    const named = Array.isArray(node) && isObject(child) && typeof child.index === "number" ? `#${child.index}` : key;
+    const here = `${path}/${named}`;
     if (typeof child === "string") {
       const holder = node as Record<string, string>;
       found(here, { get: () => holder[key] ?? "", set: (text) => (holder[key] = text) });
@@ -231,12 +245,9 @@ function redactRun(run: Slot[], home: string): number {
 // The earliest home folder in `text` under redactHome's rules, the longest one
 // where two start at the same place.
 function firstHomeMatch(text: string, home: string): { start: number; end: number } | undefined {
-  const user = basename(home);
-  const patterns = home.length > 1 ? [escapeRegExp(home)] : [];
-  for (let k = user.length; k >= 4; k--) patterns.push(`${USERS}${escapeRegExp(user.slice(0, k))}`);
   let best: { start: number; end: number } | undefined;
-  for (const pattern of patterns) {
-    const found = new RegExp(`${pattern}(?![A-Za-z0-9._-])`).exec(text);
+  for (const pattern of homePatterns(home)) {
+    const found = new RegExp(`${pattern}${NOT_LONGER}`).exec(text);
     if (!found) continue;
     const candidate = { start: found.index, end: found.index + found[0].length };
     if (!best || candidate.start < best.start || (candidate.start === best.start && candidate.end > best.end)) {
