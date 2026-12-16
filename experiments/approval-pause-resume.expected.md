@@ -26,7 +26,7 @@ Then, in order:
 - **E5** In `T1` the call runs: our server answers it, and **target** gains a Turn whose `previous_turn_id` is `x1`.
 - **E6** `T1` carries on the loop after the tool response: a `turn.update` to `running` comes after the answer, the model replies in the same Turn, and `T1` ends `done` with no `required_actions`.
 - **E7** It is one Turn throughout: `T1`'s events run `tool.approval_required`, `turn.update` (`paused`), `user.tool_approval`, `turn.update` (`running`), `tool.response`, `turn.done`, in that order, and **main** has exactly one Turn at the end.
-- **E8** A finished Turn takes no more answers: the second answer (`deny`, posted after `T1` ended) is refused with a 409, "Turn is in terminal state, cannot apply events" (`trueforge/src/apis/turns.ts:1843-1851@a1c61cd`), and **target** gains no further Turn. Under 0.184 the Approval belonged to a branch of the Session tree and could be answered twice; now it belongs to its Turn.
+- **E8** A finished Turn takes no more answers: the second answer (`deny`, posted after `T1` ended) is refused with a 409, "Turn is in terminal state, cannot apply events" (`trueforge/src/apis/turns.ts:1843-1851@a1c61cd`), and **target** gains no further Turn. Under 0.184 the Approval belonged to a branch of the Session tree and could be answered twice; now it belongs to its Turn. *(Corrected 2026-12-16, after the first 0.188 run: that wording is the path for a Turn forwarded to a peer server. A Turn this server owns gets the same terminal-state 409 worded "Turn is not accepting events" (`trueforge/src/apis/turns.ts:1756-1762@a1c61cd`), and the run got that. The check now asks only for the 409 and an unchanged **target**.)*
 
 ## Approvals
 

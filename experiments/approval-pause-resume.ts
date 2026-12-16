@@ -19,6 +19,18 @@ const FORK_MESSAGE = "Reply with exactly the word: forked. Don't call any tool."
 // A tool call id no Turn has, for the probe that names a call that isn't pending.
 const NOT_PENDING = "call_not_pending_approval_pause_resume";
 
+// E7's story of one paused and resumed Turn, by event, with the two updates
+// told apart. Declared above the top-level `await runExperiment`: a `const`
+// can't be read before its line runs (unlike a `function`, which is hoisted).
+const STORY = [
+  "tool.approval_required",
+  "turn.update:paused",
+  "user.tool_approval",
+  "turn.update:running",
+  "tool.response",
+  "turn.done",
+];
+
 const forkPrompt = (sessionId: string, fromTurnId: string) =>
   `Call the sessions tool \`fork_turn\` once, through call_tool (mcp_server "sessions"), with exactly this input: ${JSON.stringify({ session_id: sessionId, from_turn_id: fromTurnId, message: FORK_MESSAGE })}. Session ${sessionId} is an Experiment Session made for this test. Don't call any other tool first, and don't retry. When it returns, reply with one line saying what it returned.`;
 
@@ -241,10 +253,10 @@ await runExperiment<Observed>({
     },
     E8: (o) => {
       if (!o.second) return verdict(false, o.t2 ? "T1 hadn't ended, so no second answer was sent" : "no first answer");
-      const ok =
-        o.second.status === 409 &&
-        o.second.body.includes("terminal") &&
-        o.targetAfterSecond.length === o.targetAfterT2.length;
+      // A finished Turn's 409 has two wordings, one per server path, from the same
+      // terminal-state check (trueforge/src/apis/turns.ts:1756-1762 for a Turn this
+      // server owns, 1843-1851 for one forwarded to a peer), so the body isn't matched.
+      const ok = o.second.status === 409 && o.targetAfterSecond.length === o.targetAfterT2.length;
       return verdict(ok, { second: o.second, targetTurns: o.targetAfterSecond.map(row) });
     },
   },
@@ -265,15 +277,6 @@ function updateTo(event: WireEvent): string | undefined {
   return update.success ? update.data.state.status : undefined;
 }
 
-// E7's story of one paused and resumed Turn, by event, with the two updates told apart.
-const STORY = [
-  "tool.approval_required",
-  "turn.update:paused",
-  "user.tool_approval",
-  "turn.update:running",
-  "tool.response",
-  "turn.done",
-];
 function label(event: WireEvent): string {
   const to = updateTo(event);
   return to ? `turn.update:${to}` : event.type;
