@@ -121,19 +121,138 @@ const USERS = "/Users/";
 const PLACEHOLDER = "/Users/<user>";
 
 export function redactHome(text: string, home = homedir()): string {
-  // A one-character home ("/") would match every path, so only a real folder is replaced.
-  let out = home.length > 1 ? replacePath(text, escapeRegExp(home)) : text;
-  const user = basename(home);
-  for (let k = user.length; k >= 4; k--) out = replacePath(out, `${USERS}${escapeRegExp(user.slice(0, k))}`);
+  let out = text;
+  for (const pattern of homePatterns(home)) out = replacePath(out, pattern);
   return out;
 }
+
+// What counts as the home folder, longest first: the exact folder, then
+// `/Users/<name>` cut short to 4 or more characters. A one-character home ("/")
+// would match every path, so only a real folder counts.
+function homePatterns(home: string): string[] {
+  const user = basename(home);
+  const patterns = home.length > 1 ? [escapeRegExp(home)] : [];
+  for (let k = user.length; k >= 4; k--) patterns.push(`${USERS}${escapeRegExp(user.slice(0, k))}`);
+  return patterns;
+}
+
+// Not where the pattern is only the start of a longer name.
+const NOT_LONGER = "(?![A-Za-z0-9._-])";
 
 // Replaces every match of `pattern`, but not where it's only the start of a
 // longer name: the lookahead leaves `/Users/<name>x` (a different user) alone.
 function replacePath(text: string, pattern: string): string {
-  return text.replace(new RegExp(`${pattern}(?![A-Za-z0-9._-])`, "g"), PLACEHOLDER);
+  return text.replace(new RegExp(`${pattern}${NOT_LONGER}`, "g"), PLACEHOLDER);
 }
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// A streamed message arrives as many `*.delta` events, and a model can spell the
+// home folder across two of them (`"Users/jane"`, `"doe/Library"`, seen on
+// #191). No single string holds it, so redactHome can't see it. This joins
+// each message's fragments field by field, finds the home folder in the joined
+// text with redactHome's rules, and rewrites the fragments so the joined text
+// reads `/Users/<user>`. It works on a copy; `replaced` counts the home folders
+// it found split across fragments (one inside a single string is redactHome's).
+export function redactSplitHome<T>(value: T, home = homedir()): { value: T; replaced: number } {
+  if (value === undefined) return { value, replaced: 0 };
+  const copy = JSON.parse(JSON.stringify(value)) as T;
+  let replaced = 0;
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      // One message's fragments, per field, in stream order.
+      const runs = new Map<string, Slot[]>();
+      for (const item of node) {
+        const event = deltaEvent(item);
+        if (event) {
+          eachString(event, "", (path, slot) => {
+            // Deltas with no message id are joined with each other, so none is skipped.
+            const key = `${typeof event.id === "string" ? event.id : ""}\u0000${path}`;
+            const run = runs.get(key) ?? [];
+            run.push(slot);
+            runs.set(key, run);
+          });
+        }
+        visit(item);
+      }
+      for (const run of runs.values()) replaced += redactRun(run, home);
+    } else if (isObject(node)) {
+      for (const child of Object.values(node)) visit(child);
+    }
+  };
+  visit(copy);
+  return { value: copy, replaced };
+}
+
+type Slot = { get: () => string; set: (text: string) => void };
+type Json = Record<string, unknown>;
+
+function isObject(node: unknown): node is Json {
+  return typeof node === "object" && node !== null && !Array.isArray(node);
+}
+
+// A delta event, bare or wrapped as `{ seq, atMs, event }` the way Records keep a stream.
+function deltaEvent(item: unknown): Json | undefined {
+  const event = isObject(item) && isObject(item.event) ? item.event : item;
+  return isObject(event) && typeof event.type === "string" && event.type.endsWith(".delta") ? event : undefined;
+}
+
+// Every string in the event but its `type` and `id`, with a path that names
+// the field (`/reasoning_content`, `/tool_calls/0/function/arguments`). An array
+// item with a numeric `index` (a streamed tool call) is named by that index, not
+// its position, since one delta can carry a later call at position 0.
+function eachString(node: Json | unknown[], path: string, found: (path: string, slot: Slot) => void): void {
+  for (const [key, child] of Object.entries(node)) {
+    if (path === "" && (key === "type" || key === "id")) continue;
+    const named = Array.isArray(node) && isObject(child) && typeof child.index === "number" ? `#${child.index}` : key;
+    const here = `${path}/${named}`;
+    if (typeof child === "string") {
+      const holder = node as Record<string, string>;
+      found(here, { get: () => holder[key] ?? "", set: (text) => (holder[key] = text) });
+    } else if (Array.isArray(child) || isObject(child)) {
+      eachString(child, here, found);
+    }
+  }
+}
+
+// Replaces each home folder in the run's joined text, one at a time: the
+// fragment where it starts gets the placeholder, and the rest of its characters
+// are cut from the fragments they sat in.
+function redactRun(run: Slot[], home: string): number {
+  let count = 0;
+  for (;;) {
+    const texts = run.map((slot) => slot.get());
+    const match = firstHomeMatch(texts.join(""), home);
+    if (!match) return count;
+    let start = 0;
+    let touched = 0;
+    texts.forEach((text, i) => {
+      const end = start + text.length;
+      if (end > match.start && start < match.end) {
+        const head = text.slice(0, Math.max(0, match.start - start));
+        const tail = text.slice(Math.max(0, match.end - start));
+        run[i]?.set(head + (match.start >= start ? PLACEHOLDER : "") + tail);
+        touched++;
+      }
+      start = end;
+    });
+    if (touched > 1) count++;
+  }
+}
+
+// The earliest home folder in `text` under redactHome's rules, the longest one
+// where two start at the same place.
+function firstHomeMatch(text: string, home: string): { start: number; end: number } | undefined {
+  let best: { start: number; end: number } | undefined;
+  for (const pattern of homePatterns(home)) {
+    const found = new RegExp(`${pattern}${NOT_LONGER}`).exec(text);
+    if (!found) continue;
+    const candidate = { start: found.index, end: found.index + found[0].length };
+    if (!best || candidate.start < best.start || (candidate.start === best.start && candidate.end > best.end)) {
+      best = candidate;
+    }
+  }
+  return best;
 }
