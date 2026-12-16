@@ -1,6 +1,7 @@
 // The only way a script writes a Record (ADR 0005). The repo is public, so
 // every write formats the JSON one way, swaps the home folder for
-// `/Users/<user>`, and takes out the titles of the user's chats (#43); no
+// `/Users/<user>` (also where a streamed message spells it across deltas), and
+// takes out the titles of the user's chats (#43); no
 // parameter turns either off. Titles come from the running TrueForge server;
 // if they can't be fetched, nothing is written under the repo (fail closed).
 //
@@ -9,12 +10,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { chatTitles, type Redaction, redactHome, redactTitles } from "./redact";
+import { chatTitles, type Redaction, redactHome, redactSplitHome, redactTitles } from "./redact";
 
 // Writes `value` to `file`, a fixed path (an Experiment's `observed.json`).
 // Returns the path, so a script can print where its Record went.
 export async function writeRecord(file: string, value: unknown): Promise<string> {
-  const text = redactHome(format(value));
+  const text = redactHome(format(redactSplitHome(value).value));
   let redacted: Redaction;
   try {
     redacted = await redactChats(text);
@@ -41,10 +42,11 @@ export async function saveRecord(dir: string, value: unknown): Promise<string> {
 
 // Redacts a file in place: a Record another tool wrote (promptfoo's
 // `promptfoo.json`), or an old one written before this module. Its text is kept
-// as it is otherwise. If the titles can't be fetched, the file is moved out of
+// as it is otherwise, unless a streamed message in it spells the home folder
+// across deltas: then it's re-written in the shared format. If the titles can't be fetched, the file is moved out of
 // the repo, as writeRecord's text is, since it may already hold chat titles.
 export async function rewriteRecord(file: string): Promise<Redaction> {
-  const text = redactHome(await Bun.file(file).text());
+  const text = redactHome(redactSplitText(await Bun.file(file).text()));
   let redacted: Redaction;
   try {
     redacted = await redactChats(text);
@@ -68,6 +70,19 @@ async function keepOutside(file: string, text: string): Promise<string> {
   const copy = join(mkdtempSync(join(tmpdir(), "forge-lab-unredacted-")), basename(file));
   await Bun.write(copy, text);
   return copy;
+}
+
+// JSON text with any home folder split across deltas redacted; anything else
+// (not JSON, or nothing split) comes back unchanged.
+function redactSplitText(text: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  const { value, replaced } = redactSplitHome(parsed);
+  return replaced > 0 ? format(value) : text;
 }
 
 // The format every committed Record already has: two-space JSON, no trailing newline.

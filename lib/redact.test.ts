@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { redactHome, redactTitles } from "./redact";
+import { redactHome, redactSplitHome, redactTitles } from "./redact";
 
 const chat = { id: "01chat", title: 'Fix my "deploy" script please' };
 
@@ -55,5 +55,50 @@ describe("redactHome", () => {
     expect(redactHome("/home/janedoe/x and /home/janedoes", "/home/janedoe")).toBe(
       "/Users/<user>/x and /home/janedoes",
     );
+  });
+});
+
+describe("redactSplitHome", () => {
+  const u = "/Users/";
+  const home = `${u}janedoe`;
+  // A stream as Records keep it: `{ seq, atMs, event }`, one message's deltas sharing an id.
+  const delta = (id: string, reasoning_content: string) => ({
+    seq: null,
+    atMs: 1,
+    event: { type: "model.message.delta", id, reasoning_content },
+  });
+  const joined = (streamed: { event: { reasoning_content: string } }[]) =>
+    streamed.map((s) => s.event.reasoning_content).join("");
+
+  test("redacts a home folder split across a message's deltas, the way #191 found it", () => {
+    const value = { streamed: [delta("m1", "root: /"), delta("m1", "Users/jane"), delta("m1", "doe/Library")] };
+    const { value: out, replaced } = redactSplitHome(value, home);
+    expect(replaced).toBe(1);
+    expect(joined(out.streamed)).toBe("root: /Users/<user>/Library");
+    expect(JSON.stringify(out)).not.toContain("jane");
+    // A copy: the caller's value is untouched.
+    expect(joined(value.streamed)).toBe(`root: ${home}/Library`);
+  });
+
+  test("leaves another user's folder, other messages and non-delta strings alone", () => {
+    const value = {
+      note: `${u}jane`,
+      // m1 and m2 would spell the home folder only if two messages were joined; m3 spells another user.
+      streamed: [delta("m1", `${u}ja`), delta("m2", "nedoe/x"), delta("m3", `${u}ja`), delta("m3", "nedoes/x")],
+    };
+    const { value: out, replaced } = redactSplitHome(value, home);
+    expect(replaced).toBe(0);
+    expect(out).toEqual(value);
+  });
+
+  test("finds the split in any field of a delta, such as streamed tool-call arguments", () => {
+    const call = (args: string) => ({
+      type: "model.message.delta",
+      id: "m1",
+      tool_calls: [{ index: 0, function: { arguments: args } }],
+    });
+    const { value: out, replaced } = redactSplitHome([call(`{"path":"${u}jan`), call('edoe/notes"}')], home);
+    expect(replaced).toBe(1);
+    expect(out.map((e) => e.tool_calls[0]?.function.arguments).join("")).toBe('{"path":"/Users/<user>/notes"}');
   });
 });

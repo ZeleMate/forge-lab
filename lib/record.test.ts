@@ -63,6 +63,16 @@ test("rewriteRecord redacts a file another tool wrote, in place, and reports wha
   expectRedacted(readFileSync(file, "utf8"));
 });
 
+test("writeRecord redacts a home folder a streamed message split across two deltas", async () => {
+  const home = homedir();
+  const cut = home.length - 3;
+  const delta = (reasoning_content: string) => ({ type: "model.message.delta", id: "m1", reasoning_content });
+  const file = join(dir, "observed.json");
+  await writeRecord(file, { streamed: [delta(home.slice(0, cut)), delta(`${home.slice(cut)}/Library`)] });
+  const saved = JSON.parse(readFileSync(file, "utf8")) as { streamed: { reasoning_content: string }[] };
+  expect(saved.streamed.map((d) => d.reasoning_content).join("")).toBe("/Users/<user>/Library");
+});
+
 test("with TrueForge down, writeRecord writes nothing under the repo and keeps a copy elsewhere", async () => {
   // What `fetch` throws when nothing listens on the port.
   fetchSpy.mockRejectedValue(new TypeError("Unable to connect"));
