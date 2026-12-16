@@ -31,6 +31,15 @@ function must<T>(value: T | undefined, what: string): T {
 
 const CREATED_AT = "2026-11-08T10:00:00.000Z";
 
+// A Turn that waited on an Approval before TrueForge 0.185: `done`, with the
+// request in `requiredActions`, and answered by the Turn after it. Written by
+// hand from the 0.184 recordings, since new recordings pause instead.
+const LEGACY_WAIT = {
+  status: "done",
+  completedAt: CREATED_AT,
+  requiredActions: [{ type: "tool.approval_required", id: "r1" }],
+} as unknown as TurnState;
+
 function modelMessage(id: string, inputTokens: number, threadId = "main"): SessionEvent {
   return {
     type: "model.message",
@@ -43,7 +52,7 @@ function modelMessage(id: string, inputTokens: number, threadId = "main"): Sessi
 
 // A paused Turn as TrueForge 0.185+ stores it: the state says only `paused`, and
 // the request and its answer are events on the Turn. Hand-written from the SDK
-// 0.188.0 types; the recorded fixtures are from 0.184, before pauses existed.
+// 0.188.0 types; the recorded fixtures cover a real pause, these the steps around it.
 const approvalRequired = {
   type: "tool.approval_required",
   id: "p2",
@@ -79,11 +88,16 @@ describe("turnPhase", () => {
     expect(turnPhase({ status: "paused" } as TurnState)).toBe("waiting");
   });
 
-  test("a recorded 0.184 Approval wait (`done` with requiredActions) reads as done", () => {
-    // On 0.185+ the migration made every unanswered one `paused`, so a `done` one was answered.
+  test("the recorded Approval wait (TrueForge 0.188) is paused, waiting on its one request", () => {
     const { state } = must(recorded.turns.pending, "pending Turn");
-    expect(state.status).toBe("done");
-    expect(turnPhase(state)).toBe("done");
+    expect(state.status).toBe("paused");
+    expect(turnPhase(state)).toBe("waiting");
+    expect(pendingActions(must(recorded.events.pending, "pending events"))).toHaveLength(1);
+  });
+
+  test("a 0.184 Approval wait (`done` with requiredActions) reads as done", () => {
+    // On 0.185+ the migration made every unanswered one `paused`, so a `done` one was answered.
+    expect(turnPhase(LEGACY_WAIT)).toBe("done");
   });
 
   test("a status the SDK doesn't know isn't reported as finished", () => {
@@ -181,10 +195,13 @@ describe("which Turns get polled", () => {
     expect(eventsPollMs(state)).toBe(1500);
   });
 
-  test("a finished Turn isn't polled, a recorded 0.184 Approval wait included", () => {
-    const { state } = must(recorded.turns.pending, "pending Turn");
-    expect(isLive(state)).toBe(false);
-    expect(eventsPollMs(state)).toBeNull();
+  test("a finished Turn isn't polled, a 0.184 Approval wait included", () => {
+    expect(isLive(LEGACY_WAIT)).toBe(false);
+    expect(eventsPollMs(LEGACY_WAIT)).toBeNull();
+  });
+
+  test("the recorded paused Turn is polled", () => {
+    expect(isLive(must(recorded.turns.pending, "pending Turn").state)).toBe(true);
   });
 
   test.each(["error", "cancelled"])("a %s Turn isn't polled", (status) => {

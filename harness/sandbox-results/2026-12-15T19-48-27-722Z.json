@@ -1,0 +1,83 @@
+{
+  "session": "01m9xkxskn98kk0td0f6qe7pba",
+  "exec": {
+    "status": "done",
+    "wallMs": 8024,
+    "metrics": {
+      "total_input_tokens": 7555,
+      "total_output_tokens": 335,
+      "total_tokens": 7890,
+      "total_cache_read_tokens": 512,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 139
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "sandbox.created": 1,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 512,
+    "answer": "The script ran successfully (exit code 0). Here are the three lines exactly as printed:\n\n```\n3.13.18 (main, Oct 25 2026, 18:31:23) [Clang 21.0.0 (clang-2100.3.34.2)]\nmacOS-27.3-arm64-arm-64bit\n500000500000\n```\n\n- Line 1: `sys.version` — Python 3.13.18\n- Line 2: `platform.platform()` — macOS on arm64\n- Line 3: `sum(range(1_000_001))` — 500000500000"
+  },
+  "codeMode": {
+    "status": "done",
+    "wallMs": 40122,
+    "metrics": {
+      "total_input_tokens": 18325,
+      "total_output_tokens": 934,
+      "total_tokens": 19259,
+      "total_cache_read_tokens": 16928,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 396
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 4,
+      "mcp.initialize": 1,
+      "tool.response": 3,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "list_tools",
+      "get_tool_info",
+      "exec"
+    ],
+    "usedMetaTools": true,
+    "usedSubagent": false,
+    "cacheReadTokens": 16928,
+    "answer": "The script ran once and made two deepwiki calls. Here is exactly what it printed:\n\n```\n--- Answer 1 (first 200 chars) ---\nContext compaction is checked before an LLM call and before a model switch; it runs only if compaction is enabled. \n\nThe trigger is the estimated context usage—prompt plus completion tokens—reaching t\n--- Answer 2 (first 200 chars) ---\nA gated tool call first emits `tool.approval_required`, then the turn emits `turn.update` with `state.status: \"paused\"`. The turn remains open, and the gated tool does not run while it waits for appro\n```\n\n**What happened:** The script (`deepwiki_code_mode.py`) called `ask_wiki_question` on `truefoundry/trueforge` twice in sequence — first asking how context compaction is triggered, then how tool approvals pause a turn — and printed the first 200 characters of each `result`. Both calls succeeded."
+  },
+  "trueforgeUpFromHost": true,
+  "isolation": {
+    "status": "done",
+    "wallMs": 10036,
+    "metrics": {
+      "total_input_tokens": 12837,
+      "total_output_tokens": 1313,
+      "total_tokens": 14150,
+      "total_cache_read_tokens": 10880,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 775
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 10880,
+    "answer": "Ran the snippet exactly as given (exit code 0). Output verbatim:\n\n```\nnet example.com: BLOCKED\nnet pypi.org: ALLOWED\nnet TrueForge direct: BLOCKED\nnet TrueForge via proxy: BLOCKED\nread real ~/.zshrc: BLOCKED\nread repo .env: BLOCKED\nwrite real ~/: BLOCKED\nwrite /tmp: BLOCKED\nsandbox HOME: /Users/<user>/Library/Application Support/trueforge/sandboxes/01m9xkxskn98kk0td0f6qe7pba/01m9xkxthn79byn58bd8jspk97/.home\n```"
+  }
+}

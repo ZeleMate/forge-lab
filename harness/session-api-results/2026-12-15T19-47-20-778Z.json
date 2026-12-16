@@ -1,0 +1,893 @@
+{
+  "mode": "full",
+  "startedAt": "2026-12-15T19:46:26.362Z",
+  "E10_healthz": {
+    "status": "ok",
+    "version": "0.188.0"
+  },
+  "register_probe_mcp": {
+    "status": 200,
+    "body": "{\"data\":{\"name\":\"session-probe\",\"manifest\":{\"type\":\"remote\",\"name\":\"session-probe\",\"url\":\"http://127.0.0.1:8799/mcp\",\"description\":\"Throwaway probe server for the session API live check.\"},\"auth_status\":{\"status\":\"not_required\"}}}"
+  },
+  "E1_E3_whoami": {
+    "turns": {
+      "a1": {
+        "id": "01m9xkvvy1etf3p9ksck2xq53v",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 3033,
+          "total_output_tokens": 30,
+          "total_tokens": 3063,
+          "total_cache_read_tokens": 0,
+          "total_cache_write_tokens": 0,
+          "total_reasoning_tokens": 22
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "mcp.initialize": 1,
+          "model.message": 2,
+          "tool.response": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [
+          "whoami"
+        ],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 0,
+        "mcpInit": [
+          {
+            "name": "session-probe",
+            "id": "session-probe",
+            "session_id": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda",
+            "transport_type": "streamable-http"
+          }
+        ]
+      },
+      "a2": {
+        "id": "01m9xkvxwwx9wmj6kqx1433ahy",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 3123,
+          "total_output_tokens": 9,
+          "total_tokens": 3132,
+          "total_cache_read_tokens": 2944,
+          "total_cache_write_tokens": 0,
+          "total_reasoning_tokens": 0
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "model.message": 2,
+          "tool.response": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [
+          "whoami"
+        ],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 2944,
+        "mcpInit": []
+      },
+      "b1": {
+        "id": "01m9xkvzw0tzcnv6yvb93rn71d",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 3041,
+          "total_output_tokens": 38,
+          "total_tokens": 3079,
+          "total_cache_read_tokens": 1408,
+          "total_cache_write_tokens": 0,
+          "total_reasoning_tokens": 30
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "mcp.initialize": 1,
+          "model.message": 2,
+          "tool.response": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [
+          "whoami"
+        ],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 1408,
+        "mcpInit": [
+          {
+            "name": "session-probe",
+            "id": "session-probe",
+            "session_id": "f01e01c3-5c24-4c21-b544-1fa4c090afed",
+            "transport_type": "streamable-http"
+          }
+        ]
+      }
+    },
+    "sessions": {
+      "A": "01m9xkvvy0ytd7p9g9yvqcf7vc",
+      "B": "01m9xkvzvxfgz171gr4x3ks3mr"
+    },
+    "calls": [
+      {
+        "driverSession": "01m9xkvvy0ytd7p9g9yvqcf7vc",
+        "driverTurn": "01m9xkvvy1etf3p9ksck2xq53v",
+        "mcpSessionId": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda",
+        "meta": null,
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "connection": "keep-alive",
+          "content-length": "88",
+          "content-type": "application/json",
+          "host": "127.0.0.1:8799",
+          "mcp-protocol-version": "2025-11-25",
+          "mcp-session-id": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda",
+          "sec-fetch-mode": "cors",
+          "user-agent": "trueforge/0.188.0",
+          "x-tfg-session-id": "01m9xkvvy0ytd7p9g9yvqcf7vc"
+        },
+        "correlation": {
+          "matches": [
+            {
+              "session": "01m9xkvvy0ytd7p9g9yvqcf7vc",
+              "turn": "01m9xkvvy1etf3p9ksck2xq53v"
+            }
+          ],
+          "scannedSessions": 19
+        },
+        "inFlight": [
+          {
+            "turn": "01m9xkvvy1etf3p9ksck2xq53v",
+            "isDriversTurn": true,
+            "status": "running",
+            "hasMetrics": false,
+            "eventTypes": [
+              "turn.created",
+              "mcp.initialize",
+              "model.message"
+            ],
+            "toolCallNames": [
+              "whoami"
+            ],
+            "hasToolResponse": false
+          }
+        ]
+      },
+      {
+        "driverSession": "01m9xkvvy0ytd7p9g9yvqcf7vc",
+        "driverTurn": "01m9xkvxwwx9wmj6kqx1433ahy",
+        "mcpSessionId": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda",
+        "meta": null,
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "connection": "keep-alive",
+          "content-length": "88",
+          "content-type": "application/json",
+          "host": "127.0.0.1:8799",
+          "mcp-session-id": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda",
+          "sec-fetch-mode": "cors",
+          "user-agent": "trueforge/0.188.0",
+          "x-tfg-session-id": "01m9xkvvy0ytd7p9g9yvqcf7vc"
+        },
+        "correlation": {
+          "matches": [
+            {
+              "session": "01m9xkvvy0ytd7p9g9yvqcf7vc",
+              "turn": "01m9xkvvy1etf3p9ksck2xq53v"
+            }
+          ],
+          "scannedSessions": 19
+        },
+        "inFlight": [
+          {
+            "turn": "01m9xkvxwwx9wmj6kqx1433ahy",
+            "isDriversTurn": true,
+            "status": "running",
+            "hasMetrics": false,
+            "eventTypes": [
+              "turn.created",
+              "model.message"
+            ],
+            "toolCallNames": [
+              "whoami"
+            ],
+            "hasToolResponse": false
+          }
+        ]
+      },
+      {
+        "driverSession": "01m9xkvzvxfgz171gr4x3ks3mr",
+        "driverTurn": "01m9xkvzw0tzcnv6yvb93rn71d",
+        "mcpSessionId": "f01e01c3-5c24-4c21-b544-1fa4c090afed",
+        "meta": null,
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "connection": "keep-alive",
+          "content-length": "88",
+          "content-type": "application/json",
+          "host": "127.0.0.1:8799",
+          "mcp-protocol-version": "2025-11-25",
+          "mcp-session-id": "f01e01c3-5c24-4c21-b544-1fa4c090afed",
+          "sec-fetch-mode": "cors",
+          "user-agent": "trueforge/0.188.0",
+          "x-tfg-session-id": "01m9xkvzvxfgz171gr4x3ks3mr"
+        },
+        "correlation": {
+          "matches": [
+            {
+              "session": "01m9xkvzvxfgz171gr4x3ks3mr",
+              "turn": "01m9xkvzw0tzcnv6yvb93rn71d"
+            }
+          ],
+          "scannedSessions": 20
+        },
+        "inFlight": [
+          {
+            "turn": "01m9xkvzw0tzcnv6yvb93rn71d",
+            "isDriversTurn": true,
+            "status": "running",
+            "hasMetrics": false,
+            "eventTypes": [
+              "turn.created",
+              "mcp.initialize",
+              "model.message"
+            ],
+            "toolCallNames": [
+              "whoami"
+            ],
+            "hasToolResponse": false
+          }
+        ]
+      },
+      {
+        "driverSession": "01m9xkwxbepk6yt3x69bcq0rvk",
+        "driverTurn": "01m9xkxd2h15yf0696kas6zmc6",
+        "mcpSessionId": "27058cac-2be4-4980-93b1-55766f6158fe",
+        "meta": null,
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "connection": "keep-alive",
+          "content-length": "88",
+          "content-type": "application/json",
+          "host": "127.0.0.1:8799",
+          "mcp-session-id": "27058cac-2be4-4980-93b1-55766f6158fe",
+          "sec-fetch-mode": "cors",
+          "user-agent": "trueforge/0.188.0",
+          "x-tfg-session-id": "01m9xkwxbepk6yt3x69bcq0rvk"
+        },
+        "correlation": {
+          "matches": [
+            {
+              "session": "01m9xkwxbepk6yt3x69bcq0rvk",
+              "turn": "01m9xkwxbg22d6fzfvx9m7ye1v"
+            }
+          ],
+          "scannedSessions": 24
+        },
+        "inFlight": [
+          {
+            "turn": "01m9xkxd2h15yf0696kas6zmc6",
+            "isDriversTurn": true,
+            "status": "running",
+            "hasMetrics": false,
+            "eventTypes": [
+              "turn.created",
+              "model.message"
+            ],
+            "toolCallNames": [
+              "whoami"
+            ],
+            "hasToolResponse": false
+          }
+        ]
+      }
+    ],
+    "probeLog": [
+      {
+        "at": "2026-12-15T19:46:26.371Z",
+        "httpMethod": "POST",
+        "rpcMethod": "initialize",
+        "mcpSessionId": null
+      },
+      {
+        "at": "2026-12-15T19:46:26.371Z",
+        "httpMethod": "POST",
+        "rpcMethod": "notifications/initialized",
+        "mcpSessionId": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda"
+      },
+      {
+        "at": "2026-12-15T19:46:26.372Z",
+        "httpMethod": "GET",
+        "mcpSessionId": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda"
+      },
+      {
+        "at": "2026-12-15T19:46:26.372Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/list",
+        "mcpSessionId": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda"
+      },
+      {
+        "at": "2026-12-15T19:46:26.997Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "mcpSessionId": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda"
+      },
+      {
+        "at": "2026-12-15T19:46:28.387Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/list",
+        "mcpSessionId": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda"
+      },
+      {
+        "at": "2026-12-15T19:46:28.968Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "mcpSessionId": "7e0ff14e-acd0-4f22-b68b-7bc7e4e46eda"
+      },
+      {
+        "at": "2026-12-15T19:46:30.404Z",
+        "httpMethod": "POST",
+        "rpcMethod": "initialize",
+        "mcpSessionId": null
+      },
+      {
+        "at": "2026-12-15T19:46:30.406Z",
+        "httpMethod": "POST",
+        "rpcMethod": "notifications/initialized",
+        "mcpSessionId": "f01e01c3-5c24-4c21-b544-1fa4c090afed"
+      },
+      {
+        "at": "2026-12-15T19:46:30.407Z",
+        "httpMethod": "GET",
+        "mcpSessionId": "f01e01c3-5c24-4c21-b544-1fa4c090afed"
+      },
+      {
+        "at": "2026-12-15T19:46:30.407Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/list",
+        "mcpSessionId": "f01e01c3-5c24-4c21-b544-1fa4c090afed"
+      },
+      {
+        "at": "2026-12-15T19:46:31.259Z",
+        "httpMethod": "POST",
+        "rpcMethod": "tools/call",
+        "mcpSessionId": "f01e01c3-5c24-4c21-b544-1fa4c090afed"
+      }
+    ],
+    "headerNamesSeen": [
+      "accept",
+      "accept-encoding",
+      "accept-language",
+      "connection",
+      "content-length",
+      "content-type",
+      "host",
+      "mcp-protocol-version",
+      "mcp-session-id",
+      "sec-fetch-mode",
+      "user-agent",
+      "x-tfg-session-id"
+    ]
+  },
+  "E4_self_cancel": {
+    "caller": {
+      "id": "01m9xkw1v0r66ngm3722z3q3n2",
+      "state": {
+        "status": "cancelled",
+        "reason": "cancelled-for-next-turn",
+        "completed_at": "2026-12-15T19:46:33.184Z"
+      },
+      "eventTypes": [
+        "turn.created",
+        "model.message",
+        "turn.done"
+      ]
+    },
+    "toolSaw": {
+      "createStatus": 200,
+      "newTurn": "01m9xkw2jzky6a9mj0hmgd4bpr",
+      "newTurnPrevious": "01m9xkw1v0r66ngm3722z3q3n2",
+      "callerStateSeenByToolAfter4s": {
+        "status": "cancelled",
+        "reason": "cancelled-for-next-turn",
+        "completed_at": "2026-12-15T19:46:33.184Z"
+      }
+    },
+    "forked": {
+      "id": "01m9xkw2jzky6a9mj0hmgd4bpr",
+      "previous_turn_id": "01m9xkw1v0r66ngm3722z3q3n2",
+      "status": "done",
+      "answer": "forked"
+    }
+  },
+  "E6_fork_from_cancelled": {
+    "cancelledForNextTurn": {
+      "from": {
+        "id": "01m9xkw1v0r66ngm3722z3q3n2",
+        "state": {
+          "status": "cancelled",
+          "reason": "cancelled-for-next-turn",
+          "completed_at": "2026-12-15T19:46:33.184Z"
+        }
+      },
+      "fork": {
+        "id": "01m9xkw6r5ejnkekhw42pr7yds",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 1616,
+          "total_output_tokens": 10,
+          "total_tokens": 1626,
+          "total_cache_read_tokens": 1536,
+          "total_cache_write_tokens": 0,
+          "total_reasoning_tokens": 7
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "model.message": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 1536
+      },
+      "answer": "ok"
+    },
+    "clientCancelled": {
+      "cancelCall": {
+        "status": 200,
+        "body": "{}"
+      },
+      "from": {
+        "id": "01m9xkw8q8atmz76r8p81bvcj8",
+        "state": {
+          "status": "done",
+          "output": {
+            "reasoning_content": "The user asks to write numbers 1-300 as English words, one per line. That's a lot of text but I can do it. It's just text output. Should I use openui? No, just markdown. I'll write them out. That's long but fine.\n\nLet me generate carefully.",
+            "content": "One, two, three, ..., three hundred:\n\n```\none\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve\nthirteen\nfourteen\nfifteen\nsixteen\nseventeen\neighteen\nnineteen\ntwenty\ntwenty-one\ntwenty-two\ntwenty-three\ntwenty-four\ntwenty-five\ntwenty-six\ntwenty-seven\ntwenty-eight\ntwenty-nine\nthirty\nthirty-one\nthirty-two\nthirty-three\nthirty-four\nthirty-five\nthirty-six\nthirty-seven\nthirty-eight\nthirty-nine\nforty\nforty-one\nforty-two\nforty-three\nforty-four\nforty-five\nforty-six\nforty-seven\nforty-eight\nforty-nine\nfifty\nfifty-one\nfifty-two\nfifty-three\nfifty-four\nfifty-five\nfifty-six\nfifty-seven\nfifty-eight\nfifty-nine\nsixty\nsixty-one\nsixty-two\nsixty-three\nsixty-four\nsixty-five\nsixty-six\nsixty-seven\nsixty-eight\nsixty-nine\nseventy\nseventy-one\nseventy-two\nseventy-three\nseventy-four\nseventy-five\nseventy-six\nseventy-seven\nseventy-eight\nseventy-nine\neighty\neighty-one\neighty-two\neighty-three\neighty-four\neighty-five\neighty-six\neighty-seven\neighty-eight\neighty-nine\nninety\nninety-one\nninety-two\nninety-three\nninety-four\nninety-five\nninety-six\nninety-seven\nninety-eight\nninety-nine\none hundred\none hundred one\none hundred two\none hundred three\none hundred four\none hundred five\none hundred six\none hundred seven\none hundred eight\none hundred nine\none hundred ten\none hundred eleven\none hundred twelve\none hundred thirteen\none hundred fourteen\none hundred fifteen\none hundred sixteen\none hundred seventeen\none hundred eighteen\none hundred nineteen\none hundred twenty\none hundred twenty-one\none hundred twenty-two\none hundred twenty-three\none hundred twenty-four\none hundred twenty-five\none hundred twenty-six\none hundred twenty-seven\none hundred twenty-eight\none hundred twenty-nine\none hundred thirty\none hundred thirty-one\none hundred thirty-two\none hundred thirty-three\none hundred thirty-four\none hundred thirty-five\none hundred thirty-six\none hundred thirty-seven\none hundred thirty-eight\none hundred thirty-nine\none hundred forty\none hundred forty-one\none hundred forty-two\none hundred forty-three\none hundred forty-four\none hundred forty-five\none hundred forty-six\none hundred forty-seven\none hundred forty-eight\none hundred forty-nine\none hundred fifty\none hundred fifty-one\none hundred fifty-two\none hundred fifty-three\none hundred fifty-four\none hundred fifty-five\none hundred fifty-six\none hundred fifty-seven\none hundred fifty-eight\none hundred fifty-nine\none hundred sixty\none hundred sixty-one\none hundred sixty-two\none hundred sixty-three\none hundred sixty-four\none hundred sixty-five\none hundred sixty-six\none hundred sixty-seven\none hundred sixty-eight\none hundred sixty-nine\none hundred seventy\none hundred seventy-one\none hundred seventy-two\none hundred seventy-three\none hundred seventy-four\none hundred seventy-five\none hundred seventy-six\none hundred seventy-seven\none hundred seventy-eight\none hundred seventy-nine\none hundred eighty\none hundred eighty-one\none hundred eighty-two\none hundred eighty-three\none hundred eighty-four\none hundred eighty-five\none hundred eighty-six\none hundred eighty-seven\none hundred eighty-eight\none hundred eighty-nine\none hundred ninety\none hundred ninety-one\none hundred ninety-two\none hundred ninety-three\none hundred ninety-four\none hundred ninety-five\none hundred ninety-six\none hundred ninety-seven\none hundred ninety-eight\none hundred ninety-nine\ntwo hundred\ntwo hundred one\ntwo hundred two\ntwo hundred three\ntwo hundred four\ntwo hundred five\ntwo hundred six\ntwo hundred seven\ntwo hundred eight\ntwo hundred nine\ntwo hundred ten\ntwo hundred eleven\ntwo hundred twelve\ntwo hundred thirteen\ntwo hundred fourteen\ntwo hundred fifteen\ntwo hundred sixteen\ntwo hundred seventeen\ntwo hundred eighteen\ntwo hundred nineteen\ntwo hundred twenty\ntwo hundred twenty-one\ntwo hundred twenty-two\ntwo hundred twenty-three\ntwo hundred twenty-four\ntwo hundred twenty-five\ntwo hundred twenty-six\ntwo hundred twenty-seven\ntwo hundred twenty-eight\ntwo hundred twenty-nine\ntwo hundred thirty\ntwo hundred thirty-one\ntwo hundred thirty-two\ntwo hundred thirty-three\ntwo hundred thirty-four\ntwo hundred thirty-five\ntwo hundred thirty-six\ntwo hundred thirty-seven\ntwo hundred thirty-eight\ntwo hundred thirty-nine\ntwo hundred forty\ntwo hundred forty-one\ntwo hundred forty-two\ntwo hundred forty-three\ntwo hundred forty-four\ntwo hundred forty-five\ntwo hundred forty-six\ntwo hundred forty-seven\ntwo hundred forty-eight\ntwo hundred forty-nine\ntwo hundred fifty\ntwo hundred fifty-one\ntwo hundred fifty-two\ntwo hundred fifty-three\ntwo hundred fifty-four\ntwo hundred fifty-five\ntwo hundred fifty-six\ntwo hundred fifty-seven\ntwo hundred fifty-eight\ntwo hundred fifty-nine\ntwo hundred sixty\ntwo hundred sixty-one\ntwo hundred sixty-two\ntwo hundred sixty-three\ntwo hundred sixty-four\ntwo hundred sixty-five\ntwo hundred sixty-six\ntwo hundred sixty-seven\ntwo hundred sixty-eight\ntwo hundred sixty-nine\ntwo hundred seventy\ntwo hundred seventy-one\ntwo hundred seventy-two\ntwo hundred seventy-three\ntwo hundred seventy-four\ntwo hundred seventy-five\ntwo hundred seventy-six\ntwo hundred seventy-seven\ntwo hundred seventy-eight\ntwo hundred seventy-nine\ntwo hundred eighty\ntwo hundred eighty-one\ntwo hundred eighty-two\ntwo hundred eighty-three\ntwo hundred eighty-four\ntwo hundred eighty-five\ntwo hundred eighty-six\ntwo hundred eighty-seven\ntwo hundred eighty-eight\ntwo hundred eighty-nine\ntwo hundred ninety\ntwo hundred ninety-one\ntwo hundred ninety-two\ntwo hundred ninety-three\ntwo hundred ninety-four\ntwo hundred ninety-five\ntwo hundred ninety-six\ntwo hundred ninety-seven\ntwo hundred ninety-eight\ntwo hundred ninety-nine\nthree hundred\n```\n\nThat's all three hundred numbers, one per line.",
+            "type": "model.message",
+            "id": "01m9xkw8qhfhs5q3k0r5a107tt",
+            "created_at": "2026-12-15T19:46:43.283Z",
+            "thread_id": "main",
+            "finish_reason": "stop",
+            "usage": {
+              "input_tokens": 1499,
+              "output_tokens": 1399,
+              "cache_read_tokens": 1408,
+              "cache_write_tokens": 0,
+              "input_tokens_breakdown": {
+                "harness": 1302,
+                "skills": 0,
+                "instructions": 44,
+                "tool_definitions": 156,
+                "messages": 0
+              }
+            },
+            "model": {
+              "name": "openrouter/glm-5-3-flash",
+              "params": {
+                "max_tokens": 16384
+              }
+            }
+          },
+          "required_actions": [],
+          "completed_at": "2026-12-15T19:46:43.285Z",
+          "metrics": {
+            "total_input_tokens": 1499,
+            "total_output_tokens": 1399,
+            "total_tokens": 2898,
+            "total_cache_read_tokens": 1408,
+            "total_cache_write_tokens": 0,
+            "total_reasoning_tokens": 65
+          }
+        }
+      },
+      "fork": {
+        "id": "01m9xkwdkzmh4g3qvr48a9btrs",
+        "status": "done",
+        "metrics": {
+          "total_input_tokens": 2906,
+          "total_output_tokens": 3,
+          "total_tokens": 2909,
+          "total_cache_read_tokens": 1408,
+          "total_cache_write_tokens": 0,
+          "total_reasoning_tokens": 0
+        },
+        "eventCounts": {
+          "turn.created": 1,
+          "model.message": 1,
+          "turn.done": 1
+        },
+        "toolCalls": [],
+        "usedMetaTools": false,
+        "usedSubagent": false,
+        "cacheReadTokens": 1408
+      },
+      "answer": "ok"
+    }
+  },
+  "E5_fork_from_paused": {
+    "paused": {
+      "id": "01m9xkwfk3385j8mtwx6pxgrf3",
+      "state": {
+        "status": "paused",
+        "metrics": {
+          "total_input_tokens": 1492,
+          "total_output_tokens": 30,
+          "total_tokens": 1522,
+          "total_cache_read_tokens": 0,
+          "total_cache_write_tokens": 0,
+          "total_reasoning_tokens": 25
+        }
+      },
+      "eventTypes": [
+        "turn.created",
+        "mcp.initialize",
+        "model.message",
+        "tool.approval_required",
+        "turn.update"
+      ]
+    },
+    "forkAttempt": {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"01m9xkwkgmxe80kfyj18z90c8y\",\"session_id\":\"01m9xkwfk0yse4yx0e58sef8q9\",\"previous_turn_id\":\"01m9xkwfk3385j8mtwx6pxgrf3\",\"input\":[{\"type\":\"user.message\",\"content\":\"Reply with the word ok.\"}],\"state\":{\"status\":\"running\"},\"created_at\":\"2026-12-15T19:46:50.519Z\"}}"
+    },
+    "after": {
+      "status": "cancelled",
+      "reason": "cancelled-for-next-turn",
+      "completed_at": "2026-12-15T19:46:50.517Z",
+      "metrics": {
+        "total_input_tokens": 1492,
+        "total_output_tokens": 30,
+        "total_tokens": 1522,
+        "total_reasoning_tokens": 25
+      }
+    }
+  },
+  "E11_replay": {
+    "source": "01m9xkwkgx0vt2kvf0zafznfwh",
+    "specCopySource": "GET /agents/{id} manifest",
+    "createInline": {
+      "status": 201,
+      "agent": {
+        "type": "inline",
+        "spec": {
+          "model": {
+            "type": "fixed",
+            "name": "openrouter/glm-5-3-flash",
+            "params": {
+              "max_tokens": 16384
+            }
+          },
+          "instructions": "You are a fixture for harness experiments. Do exactly what the user asks and nothing more. When asked to call a tool, call it exactly once, then answer in one short sentence.",
+          "mcp_servers": [
+            {
+              "name": "session-probe",
+              "enable_tools": [
+                "@all"
+              ],
+              "disable_tools": [],
+              "preload_tools": [],
+              "require_approval_for_tools": [
+                "@write",
+                "@destructive"
+              ],
+              "preload": true
+            }
+          ],
+          "config": {
+            "iteration_limit": 6,
+            "sandbox": {
+              "enabled": false,
+              "file_downloads": true
+            },
+            "dynamic_sub_agents": {
+              "enabled": true
+            },
+            "context_management": {
+              "compaction": {
+                "enabled": true
+              },
+              "large_tool_response": {
+                "enabled": true
+              }
+            },
+            "generative_ui": {
+              "enabled": true
+            },
+            "ask_user_questions": {
+              "enabled": true
+            },
+            "web_search": {
+              "enabled": false
+            },
+            "memory": {
+              "enabled": false
+            }
+          }
+        }
+      }
+    },
+    "inline": "01m9xkwxbepk6yt3x69bcq0rvk",
+    "replayedInputs": 3,
+    "turns": [
+      {
+        "id": "01m9xkwxbg22d6fzfvx9m7ye1v",
+        "previous": null,
+        "status": "done",
+        "inputTokens": [
+          1499
+        ]
+      },
+      {
+        "id": "01m9xkx191g30e5xacp96t1w20",
+        "previous": "01m9xkwxbg22d6fzfvx9m7ye1v",
+        "status": "done",
+        "inputTokens": [
+          1697
+        ]
+      },
+      {
+        "id": "01m9xkx382q0n1qtfnaaenp5g9",
+        "previous": "01m9xkx191g30e5xacp96t1w20",
+        "status": "done",
+        "inputTokens": [
+          1918
+        ]
+      }
+    ]
+  },
+  "E13_E14_patch_refusals": {
+    "partialSpecOnInline": {
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"✖ Invalid input\\n  → at agent.spec.model\"}}"
+    },
+    "inlineConfigAfter": {
+      "iteration_limit": 6,
+      "sandbox": {
+        "enabled": false,
+        "file_downloads": true
+      },
+      "dynamic_sub_agents": {
+        "enabled": true
+      },
+      "context_management": {
+        "compaction": {
+          "enabled": true
+        },
+        "large_tool_response": {
+          "enabled": true
+        }
+      },
+      "generative_ui": {
+        "enabled": true
+      },
+      "ask_user_questions": {
+        "enabled": true
+      },
+      "web_search": {
+        "enabled": false
+      },
+      "memory": {
+        "enabled": false
+      }
+    },
+    "fullSpecOnNamed": {
+      "status": 422,
+      "body": "{\"error\":{\"message\":\"Session 01m9xkvvy0ytd7p9g9yvqcf7vc is named; agent cannot be updated\"}}"
+    }
+  },
+  "E12a_patch_compaction": {
+    "patch": {
+      "status": 200,
+      "body": "{\"data\":{\"id\":\"01m9xkwxbepk6yt3x69bcq0rvk\",\"agent\":{\"type\":\"inline\",\"spec\":{\"model\":{\"type\":\"fixed\",\"name\":\"openrouter/glm-5-3-flash\",\"params\":{\"max_tokens\":16384}},\"instructions\":\"You are a fixture for harness experiments. Do exactly what the user asks and nothing more. When asked to call a tool, c"
+    },
+    "trigger": 2641,
+    "before": {
+      "lastInputTokens": 1918,
+      "messagesTokens": 416,
+      "fixedTokens": 1502
+    },
+    "after": {
+      "id": "01m9xkx57fhc3erv6gxtb9aatd",
+      "status": "done",
+      "inputTokensPerCall": [
+        2374
+      ],
+      "messagesTokensPerCall": [
+        872
+      ],
+      "turnTotalInputTokens": 3845,
+      "sumOfModelMessageInputTokens": 2374,
+      "answer": "We discussed how a lighthouse lens concentrates light, how a sourdough starter makes bread rise, and how a bicycle's derailleur changes gear."
+    }
+  },
+  "E12b_E7_iteration_limit_and_error_fork": {
+    "patch": {
+      "status": 200
+    },
+    "limited": {
+      "id": "01m9xkxd2h15yf0696kas6zmc6",
+      "state": {
+        "status": "error",
+        "message": "You have reached iteration limit of 1, please request again",
+        "completed_at": "2026-12-15T19:47:17.438Z",
+        "metrics": {
+          "total_input_tokens": 2453,
+          "total_output_tokens": 6,
+          "total_tokens": 2459,
+          "total_cache_read_tokens": 2368,
+          "total_cache_write_tokens": 0,
+          "total_reasoning_tokens": 0
+        }
+      },
+      "status": "error",
+      "metrics": {
+        "total_input_tokens": 2453,
+        "total_output_tokens": 6,
+        "total_tokens": 2459,
+        "total_cache_read_tokens": 2368,
+        "total_cache_write_tokens": 0,
+        "total_reasoning_tokens": 0
+      },
+      "eventCounts": {
+        "turn.created": 1,
+        "model.message": 1,
+        "tool.response": 1,
+        "turn.done": 1
+      },
+      "toolCalls": [
+        "whoami"
+      ],
+      "usedMetaTools": false,
+      "usedSubagent": false,
+      "cacheReadTokens": 2368
+    },
+    "restore": {
+      "status": 200
+    },
+    "forkFromError": {
+      "id": "01m9xkxf1jfqndt5hzvz3n8xzk",
+      "status": "done",
+      "metrics": {
+        "total_input_tokens": 2475,
+        "total_output_tokens": 3,
+        "total_tokens": 2478,
+        "total_cache_read_tokens": 2452,
+        "total_cache_write_tokens": 0,
+        "total_reasoning_tokens": 0
+      },
+      "eventCounts": {
+        "turn.created": 1,
+        "model.message": 1,
+        "turn.done": 1
+      },
+      "toolCalls": [],
+      "usedMetaTools": false,
+      "usedSubagent": false,
+      "cacheReadTokens": 2452,
+      "answer": "ok"
+    }
+  },
+  "E9_sdk": {
+    "getSessionKeys": [
+      "id",
+      "agent",
+      "title",
+      "createdBySubject",
+      "createdAt",
+      "updatedAt",
+      "metrics",
+      "metadata",
+      "source",
+      "lastTurnDetails"
+    ],
+    "firstTurnKeys": [
+      "id",
+      "sessionId",
+      "previousTurnId",
+      "input",
+      "state",
+      "createdAt"
+    ],
+    "turnsIterated": 5,
+    "firstEventPage": [
+      "turn.created",
+      "mcp.initialize",
+      "model.message",
+      "tool.response",
+      "model.message",
+      "turn.done"
+    ],
+    "ok": true
+  },
+  "E8_payload_bytes": {
+    "getSession": {
+      "n": 6,
+      "max": 1408,
+      "mean": 736
+    },
+    "listTurnsPage": {
+      "n": 6,
+      "max": 8607,
+      "mean": 4975
+    },
+    "getTurn": {
+      "n": 19,
+      "max": 7131,
+      "mean": 1568
+    },
+    "eventsPage": {
+      "n": 19,
+      "max": 14192,
+      "mean": 3225
+    },
+    "sessionEventsPage": {
+      "n": 6,
+      "max": 17788,
+      "mean": 10414
+    },
+    "eventByType": {
+      "turn.created": {
+        "count": 19,
+        "max": 345,
+        "mean": 324
+      },
+      "mcp.initialize": {
+        "count": 6,
+        "max": 267,
+        "mean": 267
+      },
+      "model.message": {
+        "count": 22,
+        "max": 6586,
+        "mean": 1092
+      },
+      "tool.response": {
+        "count": 4,
+        "max": 197,
+        "mean": 192
+      },
+      "turn.done": {
+        "count": 19,
+        "max": 6970,
+        "mean": 1410
+      },
+      "tool.approval_required": {
+        "count": 1,
+        "max": 235,
+        "mean": 235
+      },
+      "turn.update": {
+        "count": 1,
+        "max": 309,
+        "mean": 309
+      },
+      "thread.context_compaction_started": {
+        "count": 1,
+        "max": 231,
+        "mean": 231
+      },
+      "thread.context_compaction_finished": {
+        "count": 1,
+        "max": 390,
+        "mean": 390
+      }
+    }
+  },
+  "sessions": {
+    "A": "01m9xkvvy0ytd7p9g9yvqcf7vc",
+    "B": "01m9xkvzvxfgz171gr4x3ks3mr",
+    "C": "01m9xkwfk0yse4yx0e58sef8q9",
+    "D": "01m9xkw8q6hx1s01hfr8stdxyg",
+    "source": "01m9xkwkgx0vt2kvf0zafznfwh",
+    "inline": "01m9xkwxbepk6yt3x69bcq0rvk"
+  }
+}

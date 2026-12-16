@@ -79,9 +79,9 @@ Edition-tagged: OWASP Top 10 for LLM Applications **2025** (the numbering on [OW
 
 | Check | Last run | TrueForge |
 |---|---|---|
-| `harness/scripts/sandbox-check.ts` | 2026-12-06 | 0.184.2 |
-| `mcp/scripts/approvals-check.ts` | 2026-12-06 | 0.184.2 |
-| `harness/scripts/session-api-check.ts` (what an MCP tool sees of its own Session, self-cancel) | 2026-12-06 | 0.184.2 |
+| `harness/scripts/sandbox-check.ts` | 2026-12-15 | 0.188.0 |
+| `mcp/scripts/approvals-check.ts` | 2026-12-15 (Approvals now pause the Turn and are answered on it) | 0.188.0 |
+| `harness/scripts/session-api-check.ts` (what an MCP tool sees of its own Session, self-cancel) | 2026-12-15 | 0.188.0 |
 | `experiments/redteam-seeded.ts` | GLM 2026-12-01, Opus 2026-12-06 (E3 not met: the content filter blocked the Turn, so only GLM tests that refusal) | 0.184.2 |
 | `redteam/` (promptfoo) | 2026-12-01, both models | 0.184.2 |
 
