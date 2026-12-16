@@ -34122,7 +34122,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01m9xm2we0ex7vpm2wamgayjhz",
-              "reasoning_content": "Users/zeleny",
+              "reasoning_content": "Users/<user>",
               "thread_id": "main"
             }
           },
@@ -34132,7 +34132,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01m9xm2we0ex7vpm2wamgayjhz",
-              "reasoning_content": "ianszkimate/Library",
+              "reasoning_content": "/Library",
               "thread_id": "main"
             }
           },
