@@ -7,14 +7,14 @@ Report only findings you can point to in the diff. Prefer a concrete suggested c
 ## 1. Does it do what was asked?
 
 - Find the linked issue, ADR or spec (PR body, branch name, commit message). List each requirement and whether the diff meets it.
-- Flag scope creep: changes not asked for.
+- Flag scope creep, meaning changes nobody asked for.
 
 ## 2. Correctness
 
 - Logic errors, off-by-one, wrong conditions, unhandled `None`/`undefined`/`Err`.
 - Error handling: failures surfaced, not swallowed; retries bounded.
 - Concurrency and async: missing `await`, races, shared mutable state.
-- Tests: do they test the behaviour, including failure paths, or just the happy path?
+- Do the tests cover the behaviour, including failure paths, or only the happy path?
 
 ## 3. Security
 

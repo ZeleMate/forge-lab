@@ -1,4 +1,4 @@
-# Threat model — forge-lab
+# Threat model for forge-lab
 
 Living document. Update it when a new entry point, data store, external service or agent tool is added. Last reviewed: 2026-12-07. The detailed review of TrueForge itself is [research/security-review.md](research/security-review.md).
 
