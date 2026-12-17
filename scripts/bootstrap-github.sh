@@ -224,7 +224,7 @@ secrets_step() {
   say "Secrets the workflows need"
   if [ ! -f "$SECRETS" ]; then unknown "no $SECRETS: run copier update to get it"; return 0; fi
   if [ "$MODE" = dry-run ]; then
-    jq -r '.secrets[] | select(.store == "actions") | "  [dry-run] check that \(.name) is set"' "$SECRETS"; return 0
+    jq -r '.secrets[] | select(.store == "actions") | "  [dry-run] check that \(.name) is set\(if .only_if == "template_private" then " (only if the template repo is private)" else "" end)"' "$SECRETS"; return 0
   fi
   gh_read "repos/$FULL/actions/secrets?per_page=100"
   if [ "$GH_STATUS" != ok ]; then unknown "cannot list secrets (needs admin)"; return 0; fi

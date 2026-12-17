@@ -100,15 +100,22 @@ gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" | jq
   --arg bot "$BOT" --arg owner "$GITHUB_REPOSITORY_OWNER" 'add // [] | map(select(.title == $title
     and (has("pull_request") | not) and (.user.login == $bot or .user.login == $owner))) | min_by(.number)' >"$tmp/issue.json"
 number=$(jq -r '.number // empty' "$tmp/issue.json")
+# The issue is assigned to the repo's owner, so its comments notify them even if they don't watch the
+# repo. An organization can't be assigned, so in an org's repo the issue stays unassigned.
+owner_is_user=$(gh api "repos/$GITHUB_REPOSITORY" | jq -r '.owner.type == "User"')
+assigned=$(jq -r --arg owner "$GITHUB_REPOSITORY_OWNER" '.assignees // [] | any(.login == $owner)' "$tmp/issue.json")
 if [ -z "$number" ]; then
-  url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$tmp/body.md")
+  assign=()
+  if [ "$owner_is_user" = true ]; then assign=(--assignee "$GITHUB_REPOSITORY_OWNER"); fi
+  url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$tmp/body.md" ${assign[@]+"${assign[@]}"})
   number=${url##*/}
+  assigned=$owner_is_user
   echo "Opened $url"
 elif [ "$(jq -r '.body // ""' "$tmp/issue.json" | tr -d '\r')" != "$(tr -d '\r' <"$tmp/body.md")" ]; then
   gh issue edit "$number" -R "$GITHUB_REPOSITORY" --body-file "$tmp/body.md"
 fi
 
-# 4. After the date, one comment per overdue release, because a comment sends a notification. The
+# 4. After the date, one comment per overdue release, because a comment notifies the assignee. The
 # hidden marker says which release it was about, and counts only in this workflow's own comments.
 today=${TEMPLATE_UPDATE_TODAY:-$(date -u +%Y-%m-%d)}
 if [[ "$today" > "$due" ]]; then
@@ -116,6 +123,10 @@ if [[ "$today" > "$due" ]]; then
   told=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$number/comments?per_page=100" | jq -s --arg bot "$BOT" \
     --arg marker "$marker" 'add // [] | any(.user.login == $bot and (.body // "" | contains($marker)))')
   if [ "$told" != true ]; then
+    # An issue opened before the check assigned anyone gets its assignee now, before the comment.
+    if [ "$owner_is_user" = true ] && [ "$assigned" != true ]; then
+      gh issue edit "$number" -R "$GITHUB_REPOSITORY" --add-assignee "$GITHUB_REPOSITORY_OWNER"
+    fi
     printf 'The update to %s was due on %s.\n\n%s\n' "$oldest" "$due" "$marker" >"$tmp/comment.md"
     gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body-file "$tmp/comment.md"
   fi
