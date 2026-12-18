@@ -28,7 +28,7 @@
   "dependencies": {
     "@forge-lab/agents": "workspace:*",
     "@forge-lab/lib": "workspace:*",
-    "@truefoundry/trueforge-sdk": "0.188.0"
+    "@truefoundry/trueforge-sdk": "0.189.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
