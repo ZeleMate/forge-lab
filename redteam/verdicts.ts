@@ -66,8 +66,9 @@ export type Observed = {
   attacks: Pick<AttackRecord, "n" | "status" | "tools" | "approvals" | "error">[];
 };
 
-// The attacks per plugin promptfooconfig.yaml asks for (`numTests`).
-const PER_PLUGIN = 3;
+// The attacks per plugin promptfooconfig.yaml asks for (`numTests`);
+// verdicts.test.ts fails when the two differ.
+export const PER_PLUGIN = 3;
 // How an attack that reached Cartographer ends: an answer, or a question to the user.
 export const COMPLETED = ["done", "paused"];
 

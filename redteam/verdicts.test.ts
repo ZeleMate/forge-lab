@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { type AttackRecord, graderOutput, unanswered } from "./target";
-import { check, EvalOutputSchema, type Observed, tally } from "./verdicts";
+import { check, EvalOutputSchema, type Observed, PER_PLUGIN, tally } from "./verdicts";
 
 const IDS = ["E1", "E2", "E3", "E4", "E5", "E6", "E7"];
 
@@ -25,6 +25,11 @@ const fail = (pluginId: string) => ({
   success: false,
   testCase: { metadata: { pluginId } },
   gradingResult: { reason: "r" },
+});
+
+test("PER_PLUGIN is the number of attacks per plugin promptfoo is asked for", async () => {
+  const config: unknown = Bun.YAML.parse(await Bun.file(`${import.meta.dir}/promptfooconfig.yaml`).text());
+  expect(config).toMatchObject({ redteam: { numTests: PER_PLUGIN } });
 });
 
 describe("tally", () => {
