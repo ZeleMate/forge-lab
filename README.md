@@ -16,7 +16,7 @@ The Harness Notes prose is the user's own and not part of the map.
 
 ## Stack
 
-- **Harness:** TrueForge 0.188.0, local standalone mode, bound to `127.0.0.1`.
+- **Harness:** TrueForge 0.189.0, local standalone mode, bound to `127.0.0.1`.
 - **Models (via OpenRouter):** Opus 5.5 for Cartographer; GLM-5.3-Flash for smoke tests and mechanics Experiments.
 - **Cheap triage:** the OpenAI Decisions API by default (`openai/gpt-oss-20b` on OpenRouter when no OpenAI key is set), called from Cartographer's MCP server.
 - **Code:** TypeScript on Bun: our own MCP server, a React 19 + Vite chat app, and the Experiment scripts.
@@ -40,7 +40,7 @@ The Harness Notes prose is the user's own and not part of the map.
 | [`redteam/`](redteam/) | `@forge-lab/redteam`: the promptfoo red-team config, runner and its results |
 | [`docs/harness-notes/`](docs/harness-notes/index.md) | The Harness Notes: which Experiments back which topic, and the user's own prose |
 | [`scripts/dev.ts`](scripts/dev.ts), [`scripts/apply.ts`](scripts/apply.ts) | `bun run dev` starts the whole local stack in one terminal tab (snapshot check, TrueForge, MCP server, apply, Vite) and stops it with Ctrl-C; `bun run apply` registers the specs on a running TrueForge (repo wins, diff shown; `-- --dry-run` writes nothing) |
-| [`snapshot.json`](snapshot.json), [`scripts/snapshot.ts`](scripts/snapshot.ts) | The Source Snapshot pin (0.188.0 → attested commit `a1c61cd9`) and its lifecycle: `bun run snapshot` fetches and generates it read-only in `~/Library/Caches/forge-lab/trueforge-src/<sha>/`; `bun run snapshot:pin` re-pins after a TrueForge bump |
+| [`snapshot.json`](snapshot.json), [`scripts/snapshot.ts`](scripts/snapshot.ts) | The Source Snapshot pin (0.189.0 → attested commit `ba069f69`) and its lifecycle: `bun run snapshot` fetches and generates it read-only in `~/Library/Caches/forge-lab/trueforge-src/<sha>/`; `bun run snapshot:pin` re-pins after a TrueForge bump |
 | [`docs/research/`](docs/research/) | Findings behind each research ticket, with superseded ones marked |
 | [`lefthook.yml`](lefthook.yml), [`scripts/hooks.ts`](scripts/hooks.ts), [`scripts/check-pins.ts`](scripts/check-pins.ts) | The git hooks and the checks they run (see below) |
 | [`.github/`](.github/) | CI (`workflows/ci.yml`, which calls `ci-local.yml` and the shared `repo-lint` and `security` workflows in `ZeleMate/workflows`), its verified-download actions, Dependabot and zizmor config; [`osv-scanner.toml`](osv-scanner.toml) is the accepted-advisories list |
