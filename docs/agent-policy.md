@@ -52,7 +52,9 @@ Follow the MCP Security Best Practices: no token passthrough, minimal scopes, lo
 | Provider spend cap | the dedicated OpenRouter key's credit limit |
 | Iterations per Turn | 40 (`iterationLimit`) |
 | Output tokens per model call | 16,384 (`maxTokens`) |
-| Triage judge | $0.50 a day (soft when calls run at once) |
+| Triage judge | $0.50 a day; each call's estimate is set aside before it's sent, and a failed call that may have been billed counts |
+| Time per judge call | 30 s; `check_events` starts no new one after 80 s |
+| Writes | one at a time per Session |
 | Replay from the user's chat | 5 user Turns |
 | Experiment depth for writes | stops at 2 |
 | Cost per task | no cap of its own; the key's credit limit is the backstop |

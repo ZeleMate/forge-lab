@@ -25,4 +25,4 @@ Options: `bun run dev -- --execution-timeout 90` cuts every Turn after 90 s (Exp
 | `dev: apply failed: no "openrouter" model provider` | A fresh TrueForge database has no provider. Do step 2 of Start, then `bun run dev` again |
 | `dev: apply failed` with `has no model`, or HTTP 422 on `reasoning_effort` | The registered provider is older than `harness/scripts/apply-provider.ts`: a model is missing, or wasn't registered with `reasoning_efforts`. Do step 2 of Start again |
 | A port is already in use | A previous run is still up. Find it with the `lsof` line above and stop it |
-| Triage tools say the budget is spent | The $0.50 daily cap was reached ([agent-policy.md](../agent-policy.md)). It resets at midnight UTC, and restarting the MCP server doesn't reset it |
+| Triage tools say the budget is spent | The $0.50 daily cap was reached ([agent-policy.md](../agent-policy.md)); failed calls that may have been billed count too. It resets at midnight UTC, and restarting the MCP server doesn't reset it |
