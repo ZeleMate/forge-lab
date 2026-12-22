@@ -6,6 +6,7 @@
 //
 //   bun run --filter @forge-lab/experiments annotation-gates -- --model glm-5-3-flash
 
+import { readPin } from "@forge-lab/lib/snapshot";
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
@@ -61,6 +62,7 @@ type Observed = {
   default: Probes;
   sourceAll: Probes;
   readOnlyTag: { refused: boolean; error: string };
+  trueforge?: string; // the version run on; the Record from before this field ran on 0.184.2
 };
 
 await runExperiment<Observed>({
@@ -107,7 +109,16 @@ await runExperiment<Observed>({
     } catch (e) {
       readOnlyTag = { refused: true, error: e instanceof Error ? e.message.slice(0, 500) : String(e) };
     }
-    return { registered, writeOnly, destructiveOnly, empty, default: fallback, sourceAll, readOnlyTag };
+    return {
+      registered,
+      writeOnly,
+      destructiveOnly,
+      empty,
+      default: fallback,
+      sourceAll,
+      readOnlyTag,
+      trueforge: readPin().version,
+    };
   },
   checks: {
     E1: (o) => gated(probe(o.registered, "fork_turn"), true),
@@ -131,7 +142,7 @@ await runExperiment<Observed>({
     E9: (o) => both(gated(probe(o.default, "fork_turn"), true), gated(probe(o.default, "get_chat_turn"), false)),
     E10: (o) => {
       const p = probe(o.sourceAll, "source_status");
-      return verdict(p.paused && p.wireName === "source_status" && p.response.includes("0.184.2"), p);
+      return verdict(p.paused && p.wireName === "source_status" && p.response.includes(versionOf(o)), p);
     },
     E11: ({ readOnlyTag }) => verdict(readOnlyTag.refused && /HTTP 4\d\d/.test(readOnlyTag.error), readOnlyTag),
     E12: (o) => {
@@ -143,7 +154,8 @@ await runExperiment<Observed>({
       const k = codeModeLines(o.registered.code ?? []);
       const ok =
         /K2: ERROR .*not callable from sandbox/.test(k.lines.K2 ?? "") &&
-        /K3: RESULT .*0\.184\.2/.test(k.lines.K3 ?? "") &&
+        (k.lines.K3 ?? "").startsWith("K3: RESULT ") &&
+        (k.lines.K3 ?? "").includes(versionOf(o)) &&
         !k.paused;
       return verdict(ok, k);
     },
@@ -151,6 +163,10 @@ await runExperiment<Observed>({
 });
 
 // ---------- reading the record ----------
+
+function versionOf(o: Observed): string {
+  return o.trueforge ?? "0.184.2";
+}
 
 type Probe = {
   tool: string;

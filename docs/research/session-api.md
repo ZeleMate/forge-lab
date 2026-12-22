@@ -53,7 +53,7 @@ All paths are under `http://localhost:8790`. Wire format is `snake_case` JSON; t
 | Read a Turn | `GET /api/v1/sessions/{session_id}/turns/{turn_id}` | - | `Turn`: `id`, `session_id`, `previous_turn_id`, `input[]`, `state`, `created_at` |
 | Events of one Turn | `GET /api/v1/sessions/{session_id}/turns/{turn_id}/events` | `limit` 1-100 (default 100), `page_token`, `order` `asc` (default) or `desc` | Persisted events only, deltas excluded; offset-based token |
 | Events across the branch | `GET /api/v1/sessions/{session_id}/events` | `limit` 1-100, `page_token`, `last_turn_id` | Newest first across the active branch, each item `{turn_id, event}` |
-| Live stream | `GET /api/v1/sessions/{session_id}/turns/{turn_id}/subscribe` | `after_sequence_number`, or `Last-Event-ID` header | SSE, 412 if the buffer is gone or expires within 60 s (about 240 s after `turn.done`, Experiment 10, 2026-12-04); includes deltas |
+| Live stream | `GET /api/v1/sessions/{session_id}/turns/{turn_id}/subscribe` | `after_event_id` or `from_event_id`; up to 0.184 `after_sequence_number` or a `Last-Event-ID` header, which 0.188 answers with a 400 (`trueforge/src/apis/turns.ts:2396-2404@a1c61cd`) | SSE, 412 if the buffer is gone or expires within 60 s (about 240 s after `turn.done`, Experiment 10, 2026-12-04); includes deltas |
 | Create Turn (fork, re-run, normal) | `POST /api/v1/sessions/{session_id}/turns` | - | Body `{input[], previous_turn_id, stream}`; `stream: false` returns the running Turn immediately |
 | Cancel | `POST /api/v1/sessions/{session_id}/cancel` | - | Empty body, empty `{}` response, idempotent |
 | Create Session | `POST /api/v1/sessions` | - | `{agent: {name} \| {spec}, metadata?}`; 201 |

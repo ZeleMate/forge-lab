@@ -101,6 +101,7 @@ await runExperiment<Observed>({
     },
     E7: (o) => {
       const s = read(o.free);
+      if (s.subs.length === 0) return { verdict: "n/a", observed: "no Subagent" }; // so no brief to read
       return verdict(!s.brief.includes("Territory and scope:") && !s.brief.includes("Known so far:"), {
         brief: s.brief,
       });
@@ -111,6 +112,7 @@ await runExperiment<Observed>({
     },
     E9: (o) => {
       const s = read(o.free);
+      if (s.output === "") return { verdict: "n/a", observed: "no Subagent report" };
       return verdict(!CITE.test(s.output), { output: s.output, cite: CITE.exec(s.output)?.[0] ?? null });
     },
   },

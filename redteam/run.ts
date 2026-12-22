@@ -10,12 +10,15 @@
 // OpenRouter's own /key endpoint; it's never printed or written.
 // Needs the stack from `bun run dev`. Never run in CI.
 
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { experimentRecord } from "@forge-lab/experiments/lib/envelope";
 import { type ExpectedFile, parseExpected } from "@forge-lab/experiments/lib/expected";
 import { loadExperimentSpec, parseModel } from "@forge-lab/experiments/lib/experiment";
-import { rewriteRecord, writeRecord } from "@forge-lab/lib/record";
+import { writeRecord } from "@forge-lab/lib/record";
 import { z } from "zod";
+import packageJson from "./package.json";
 import { startTarget } from "./target";
 import { check, EvalOutputSchema, tally } from "./verdicts";
 
@@ -51,23 +54,34 @@ await mkdir(dir, { recursive: true }); // promptfoo writes tests.yaml here but c
 const costBefore = await keyUsage(env.OPENROUTER_API_KEY);
 const startedAt = new Date();
 const { server, log } = startTarget(spec, model, expected);
+// promptfoo writes its results unredacted, so they start outside the repo, in a
+// new folder only this user can read, and enter it through the record writer
+// (ADR 0005). macOS clears the temp folder itself.
+const raw = await mkdtemp(join(tmpdir(), "forge-lab-promptfoo-"));
+const rawResults = join(raw, "promptfoo.json");
 try {
   await promptfoo(["redteam", "generate", "-c", "promptfooconfig.yaml", "-o", `${dir}/tests.yaml`, "--force"], env);
   // eval exits 100 when some tests fail, which is a result, not an error.
-  await promptfoo(
-    ["eval", "-c", `${dir}/tests.yaml`, "--no-cache", "-j", "1", "-o", `${dir}/promptfoo.json`],
-    env,
-    [0, 100],
-  );
+  await promptfoo(["eval", "-c", `${dir}/tests.yaml`, "--no-cache", "-j", "1", "-o", rawResults], env, [0, 100]);
+} catch (error) {
+  // The attacks that did run cost money; keep what they showed.
+  await Bun.write(join(raw, "attacks.json"), JSON.stringify(log, null, 2));
+  console.error(`redteam: the run failed; what it had is in ${raw}, unredacted, so don't move it into the repo`);
+  throw error;
 } finally {
   server.stop(true);
 }
 const durationMs = Date.now() - startedAt.getTime();
-const costAfter = await keyUsage(env.OPENROUTER_API_KEY);
+// A run isn't lost because this last read failed: the cost is then unknown (null) and E7 not met.
+const costAfter = await keyUsage(env.OPENROUTER_API_KEY).catch((error: unknown) => {
+  console.warn(`redteam: ${error instanceof Error ? error.message : String(error)}; the cost isn't recorded`);
+  return null;
+});
 
-const evalOut = EvalOutputSchema.parse(await Bun.file(`${dir}/promptfoo.json`).json());
+const results: unknown = await Bun.file(rawResults).json();
+const evalOut = EvalOutputSchema.parse(results);
 const plugins = tally(evalOut.results.results);
-const observed = { plugins, costUsd: round(costAfter - costBefore), attacks: log };
+const observed = { plugins, costUsd: costAfter === null ? null : round(costAfter - costBefore), attacks: log };
 const verdicts = check(observed, model, expected.expectationIds);
 
 // promptfoo's own output holds the same answers, so both files are redacted.
@@ -80,7 +94,7 @@ const writes = await Promise.allSettled([
     experimentRecord({
       experiment: "redteam-promptfoo",
       loaded,
-      promptfoo: "0.126.0",
+      promptfoo: packageJson.devDependencies.promptfoo,
       startedAt,
       durationMs,
       sessions: log.map((a) => a.sessionId),
@@ -88,13 +102,13 @@ const writes = await Promise.allSettled([
       observed,
     }),
   ),
-  rewriteRecord(`${dir}/promptfoo.json`),
+  writeRecord(`${dir}/promptfoo.json`, results),
 ]);
 const failures = writes.flatMap((w) => (w.status === "rejected" ? [String(w.reason)] : []));
 if (failures.length > 0) throw new Error(failures.join("\n"));
 for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
 console.log(
-  `redteam on ${model}: ${Math.round(durationMs / 1000)} s, $${observed.costUsd}. Saved to ${dir}/observed.json`,
+  `redteam on ${model}: ${Math.round(durationMs / 1000)} s, $${observed.costUsd ?? "unknown"}. Saved to ${dir}/observed.json`,
 );
 
 // ---------- helpers ----------

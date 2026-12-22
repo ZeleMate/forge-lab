@@ -11,6 +11,7 @@
 //
 // With `--rescore` it runs no Turns: it re-applies the current checks to the
 // saved Record's observation, for a check that was wrong when the run was fine.
+// `--check-record` does the same, writes nothing, and fails on a changed verdict.
 //
 // Needs the stack from `bun run dev`.
 
@@ -179,6 +180,12 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
     );
 
   const file = `${def.dir}/${def.name}-results/${model}/observed.json`;
+  if (process.argv.includes("--check-record")) {
+    // Fails if the current checks would mark the committed Record differently. Writes nothing.
+    checkRecord(await Bun.file(file).json(), expected.expectationIds, def.checks, model);
+    console.log(`${def.name} on ${model}: the checks agree with the Record`);
+    return;
+  }
   if (process.argv.includes("--rescore")) {
     // Re-applies the current checks to the Record's own observation: no Turns, no cost.
     const record = rescoreRecord(await Bun.file(file).json(), expected.expectationIds, def.checks, model, new Date());
@@ -225,7 +232,14 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
   }
 
   const startedAt = new Date();
-  const observed = await def.drive(ctx);
+  let observed: O;
+  try {
+    observed = await def.drive(ctx);
+  } catch (error) {
+    // The Turn that failed the run may still be working, and costing money.
+    await cancelSessions(sessions);
+    throw error;
+  }
   const durationMs = Date.now() - startedAt.getTime();
 
   const verdicts = score(expected.expectationIds, def.checks, observed, model);
@@ -250,6 +264,19 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
 
   for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
   console.log(`${def.name} on ${model}: ${Math.round(durationMs / 1000)} s. Saved to ${file}`);
+}
+
+// Cancels whatever still runs in this run's own Experiment Sessions. Best effort:
+// the error that ended the run is the one to report, so a failure here is only
+// printed. A cancel does nothing to a Session with no running Turn.
+async function cancelSessions(sessions: readonly string[]): Promise<void> {
+  for (const id of sessions) {
+    const status = await request("POST", `/sessions/${id}/cancel`, {}).then(
+      (res) => `HTTP ${res.status}`,
+      (e: unknown) => String(e),
+    );
+    if (status !== "HTTP 200") console.warn(`couldn't cancel Session ${id} (${status}); check it in TrueForge's UI`);
+  }
 }
 
 // One verdict per expectation id, in the expected file's order.
@@ -298,6 +325,23 @@ export function rescoreRecord<O>(
         : [[key, value]],
   );
   return { ...Object.fromEntries(entries), verdicts };
+}
+
+// Throws when a check marks a Record's own observation differently from the
+// verdict saved with it: then a check, or the reader under it, changed meaning.
+export function checkRecord<O>(
+  record: unknown,
+  ids: readonly string[],
+  checks: ExperimentDefinition<O>["checks"],
+  model: ExperimentModel,
+): void {
+  const saved = z.looseObject({ verdicts: z.record(z.string(), z.looseObject({ verdict: z.string() })) }).parse(record);
+  const now = rescoreRecord(record, ids, checks, model, new Date()).verdicts;
+  const differing = ids.filter((id) => saved.verdicts[id]?.verdict !== now[id]?.verdict);
+  if (differing.length)
+    throw new Error(
+      differing.map((id) => `${id} is ${now[id]?.verdict}, the Record says ${saved.verdicts[id]?.verdict}`).join("; "),
+    );
 }
 
 // Checks the running server against the snapshot pin, then returns the
@@ -477,7 +521,9 @@ const PausedUpdateSchema = z.looseObject({ state: z.looseObject({ status: z.lite
 // Reads a Turn's SSE stream until the Turn ends or pauses. A pause leaves the
 // stream open (TrueForge keeps a paused Turn in memory for
 // TURN_PAUSED_KEEPALIVE_SECONDS, 300 by default, `trueforge/src/config.ts:939`),
-// so the script stops reading there itself and aborts the request.
+// so the script stops reading there itself and aborts the request. After it
+// returns, `stop.signal.aborted` says whether the Turn got that far: a stream the
+// server closed earlier leaves it false.
 async function readTurnStream(res: Response, started: number, stop: AbortController): Promise<StreamedEvent[]> {
   if (!res.body) throw new Error("the stream has no body");
   const streamed: StreamedEvent[] = [];
@@ -525,7 +571,7 @@ async function streamTurn(
   return {
     turnId,
     previousTurnId,
-    state: (await settledTurn(sessionId, turnId)).state,
+    state: (await settledTurn(sessionId, turnId, settleMs(stop, started, timeoutMs))).state,
     wallMs,
     streamed,
     persisted: await persistedEvents(sessionId, turnId),
@@ -568,7 +614,7 @@ async function followTurn(sessionId: string, paused: TurnRun, started: number, t
   // A paused Turn TrueForge offloaded may have no live stream left, or not the
   // cursor (a 400); its persisted events still say what happened, read once it settles.
   const streamed = res.ok ? await readTurnStream(res, started, stop) : [];
-  const turn = await resumedTurn(sessionId, paused.turnId, res.ok ? 10_000 : timeoutMs);
+  const turn = await resumedTurn(sessionId, paused.turnId, settleMs(stop, started, timeoutMs));
   return {
     turnId: paused.turnId,
     previousTurnId: paused.previousTurnId,
@@ -579,13 +625,23 @@ async function followTurn(sessionId: string, paused: TurnRun, started: number, t
   };
 }
 
-// The Turn once it isn't `running`. The stream can show the pause or the end a
-// moment before the stored Turn does, so a running read is tried again.
-async function settledTurn(sessionId: string, turnId: string, timeoutMs = 10_000) {
+// How long to wait for the stored Turn to stop running. A stream that showed the
+// end or the pause is only a moment ahead of it. One the server closed earlier
+// (0.188 ends a subscribe stream after 600 s, `trueforge/src/config.ts:1396`)
+// says nothing, so the Turn gets the rest of the run's own time.
+const SETTLE_MS = 10_000;
+function settleMs(stop: AbortController, started: number, timeoutMs: number): number {
+  return stop.signal.aborted ? SETTLE_MS : Math.max(SETTLE_MS, timeoutMs - (Date.now() - started));
+}
+
+// The Turn once it isn't `running`. Throws if it never stops, since the checks
+// would read a half-finished Turn as a finished one.
+async function settledTurn(sessionId: string, turnId: string, timeoutMs: number) {
   const started = Date.now();
   for (;;) {
     const turn = TurnSchema.parse((await api<unknown>("GET", `/sessions/${sessionId}/turns/${turnId}`)).data);
-    if (turn.state.status !== "running" || Date.now() - started > timeoutMs) return turn;
+    if (turn.state.status !== "running") return turn;
+    if (Date.now() - started > timeoutMs) throw new Error(`Turn ${turnId} is still running after ${timeoutMs} ms`);
     await Bun.sleep(500);
   }
 }

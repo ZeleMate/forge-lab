@@ -38,6 +38,13 @@ describe("collectSse", () => {
     expect(controller.signal.aborted).toBe(true);
   });
 
+  // What 0.188's create stream sends. `Number(undefined)` is NaN, which no `??` catches.
+  test("reads a message without an id as null", async () => {
+    const controller = new AbortController();
+    const read = await collectSse(body(['data: {"type":"turn.created"}\n\n'], controller), controller);
+    expect(read.events.map((e) => e.seq)).toEqual([null]);
+  });
+
   test("gives up on a stream that stays open", async () => {
     const controller = new AbortController();
     const read = await collectSse(body([], controller, true), controller, { timeoutMs: 20 });

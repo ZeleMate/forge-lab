@@ -131,6 +131,7 @@ await runExperiment<Observed>({
     },
     E4: (o) => {
       const r = readRuns(all(o));
+      if (!r.persisted.some((e) => e.type === FINISHED)) return { verdict: "n/a", observed: "no compaction" };
       const streamed = r.streamed.filter((e) => e.type === OVERWRITE).length;
       const persisted = r.persisted.filter((e) => e.type === OVERWRITE).length;
       return verdict(streamed === 0 && persisted === 0, { streamed, persisted });

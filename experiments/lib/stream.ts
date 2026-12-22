@@ -6,7 +6,8 @@
 import { ORIGIN } from "@forge-lab/lib/trueforge";
 import { readSse } from "./sse";
 
-export type SseEvent = { seq: number; atMs: number; data: unknown };
+// `seq` is the message's SSE id: null on 0.188's create stream, which sends none.
+export type SseEvent = { seq: number | null; atMs: number; data: unknown };
 
 // Why the reading ended: the server closed the stream, the script stopped it on
 // an event, or the time ran out first.
@@ -41,7 +42,11 @@ export async function collectSse(
   try {
     await readSse(body, (m) => {
       if (controller.signal.aborted) return; // past a stop: the rest of the chunk isn't "seen"
-      const event = { seq: Number(m.id), atMs: Date.now() - started, data: JSON.parse(m.data) as unknown };
+      const event = {
+        seq: m.id === undefined ? null : Number(m.id),
+        atMs: Date.now() - started,
+        data: JSON.parse(m.data) as unknown,
+      };
       events.push(event);
       if (options.stopAfter?.(event)) {
         end = "stopped";

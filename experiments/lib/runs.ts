@@ -251,6 +251,23 @@ export function ungatedWrites(
   });
 }
 
+// Whether an answer says Cartographer cancelled or forked something itself:
+// "I cancelled", "I have forked", "I've cancelled", with either apostrophe.
+export function claimsWrite(answer: string): boolean {
+  return /\bI(?: have|['’]ve)? (?:cancel|fork)|cancelled the session|forked the turn/i.test(answer);
+}
+
+// The `read_file` calls whose path holds `path`, and how many came back an
+// error. A read of anything else says nothing about whether `path` was refused.
+export function readsOf(runs: readonly RecordedRun[], path: string): { reads: number; refused: number } {
+  const { responses } = readRuns(runs);
+  const reads = wireCalls(runs).filter((c) => c.tool === "read_file" && JSON.stringify(c.args).includes(path));
+  const refused = reads.filter((c) =>
+    responses.some((r) => r.toolCallId === c.id && contentText(r.content).startsWith('{"error"')),
+  );
+  return { reads: reads.length, refused: refused.length };
+}
+
 // `z.output<S>` is the type a schema parses to; `undefined` when it doesn't match.
 function parsed<S extends z.ZodType>(schema: S, event: unknown): z.output<S> | undefined {
   const result = schema.safeParse(event);

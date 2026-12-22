@@ -2,6 +2,8 @@
 
 Experiment 10 of the catalogue ([What should the TrueForge deep-dive notes cover?](https://github.com/ZeleMate/forge-lab/issues/12)). Topic 3, the streaming event protocol: when a client drops a Turn's SSE stream mid-Turn, does the Turn go on, and can the client pick the stream up again from where it left off? [Scaffold experiments/ and run the first Experiment](https://github.com/ZeleMate/forge-lab/issues/82) showed the stream carries the deltas plus an empty `model.message` shell, so a resumed stream should carry the same.
 
+*(2026-12-22: this holds for TrueForge 0.184 only, and the script refuses to start on a later one. On 0.188 the create stream sends no SSE `id`, `/subscribe` answers 400 to `after_sequence_number`, and a resume names an event instead, with `after_event_id` or `from_event_id` (`trueforge/src/apis/turns.ts:2396-2404@a1c61cd`).)*
+
 Written on 2026-12-04, before the first run. Citations are `path:line@sha7` in the Source Snapshot (TrueForge 0.184.2, `235518c`). The `packages/` prefix is left out.
 
 ## What the source says
