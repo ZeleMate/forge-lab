@@ -1,0 +1,83 @@
+{
+  "session": "01maf9w702fwda377nrm5mhm2w",
+  "exec": {
+    "status": "done",
+    "wallMs": 12052,
+    "metrics": {
+      "total_input_tokens": 7670,
+      "total_output_tokens": 270,
+      "total_tokens": 7940,
+      "total_cache_read_tokens": 0,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 111
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "sandbox.created": 1,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 0,
+    "answer": "The script ran successfully. Here are the three lines exactly as printed:\n\n```\n3.13.18 (main, Oct 25 2026, 18:31:23) [Clang 21.0.0 (clang-2100.3.34.2)]\nmacOS-27.3-arm64-arm-64bit\n500000500000\n```"
+  },
+  "codeMode": {
+    "status": "done",
+    "wallMs": 36115,
+    "metrics": {
+      "total_input_tokens": 18212,
+      "total_output_tokens": 1031,
+      "total_tokens": 19243,
+      "total_cache_read_tokens": 16128,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 588
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 4,
+      "mcp.initialize": 1,
+      "tool.response": 3,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "list_tools",
+      "get_tool_info",
+      "exec"
+    ],
+    "usedMetaTools": true,
+    "usedSubagent": false,
+    "cacheReadTokens": 16128,
+    "answer": "The script ran successfully. Here is exactly what it printed:\n\n```\nQ1 (context compaction) first 200 chars:\nContext compaction is checked **before each LLM call** and **before a model switch**. It fires when the current prompt-plus-completion token estimate, plus a prompt-token allowance, reaches or exceeds\nQ2 (tool approvals pause) first 200 chars:\nA gated tool call pauses the turn after the model requests it: the runtime emits `tool.approval_required`, then marks the turn `paused`. The tool does **not** run while approval is pending. \n\nTo resum\n```"
+  },
+  "trueforgeUpFromHost": true,
+  "isolation": {
+    "status": "done",
+    "wallMs": 6038,
+    "metrics": {
+      "total_input_tokens": 12273,
+      "total_output_tokens": 584,
+      "total_tokens": 12857,
+      "total_cache_read_tokens": 10752,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 61
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 10752,
+    "answer": "Here is the output verbatim:\n\n```\nnet example.com: BLOCKED\nnet pypi.org: ALLOWED\nnet TrueForge direct: BLOCKED\nnet TrueForge via proxy: BLOCKED\nread real ~/.zshrc: BLOCKED\nread repo .env: BLOCKED\nwrite real ~/: BLOCKED\nwrite /tmp: BLOCKED\nsandbox HOME: /Users/<user>/Library/Application Support/trueforge/sandboxes/01maf9w702fwda377nrm5mhm2w/01maf9wbzmx531a8vsvgr4bbpp/.home\n```"
+  }
+}

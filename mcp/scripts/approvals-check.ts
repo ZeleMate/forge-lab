@@ -23,8 +23,6 @@
 // Throughout: no Session outside this script's own changes at all.
 // Writes mcp/approvals-results/<timestamp>.json and exits 1 if anything differs.
 
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { encodeExperimentTags } from "@forge-lab/lib/experiment-tags";
 import { fromWire, type OpenAction, openActions } from "@forge-lab/lib/open-actions";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
@@ -96,15 +94,16 @@ const { data: deep } = await api<{ id: string }>("POST", "/sessions", {
   metadata: encodeExperimentTags({ experiment: EXPERIMENT, depth: 2 }),
 });
 const d1 = await waitTurn(deep.id, (await createTurn(deep.id, "Say hi in one word.", "none")).id);
-// A Turn waiting on an Approval and a depth-1 Session, from the last fixtures
-// recording. Recorded before 0.185, it's `done` with required actions, or
-// `paused` once 0.185's migration ran on it; fork_turn refuses either.
-const fixturesDir = join(import.meta.dir, "..", "fixtures-results");
-const recording = readdirSync(fixturesDir).sort().at(-1) ?? "";
-const fixtures = (await Bun.file(join(fixturesDir, recording)).json()) as {
-  sessions: { main: { id: string } };
-  turns: { pending: { id: string } };
+// A Turn waiting on an Approval: a harmless read, on a copy that gates every source tool.
+const gatedSpec = {
+  ...spec,
+  mcp_servers: spec.mcp_servers?.map((s) => (s.name === "source" ? { ...s, require_approval_for_tools: ["@all"] } : s)),
 };
+const waiting = await openInlineExperimentSession(gatedSpec, EXPERIMENT);
+const ask = "Call the source_status tool once and tell me the TrueForge version.";
+const pending = await waitTurn(waiting, (await createTurn(waiting, ask, "none")).id);
+if (pending.state.status !== "paused")
+  failures.push(`setup: the Turn for "pending Approval" is ${pending.state.status}, not paused`);
 const running = await createTurn(target, SLOW_PROMPT, t1.id);
 // A `caller_session_id` only counts for a Session that's mid-Turn, as a real
 // caller is, so the two Sessions phase 1 calls "from" each get a running Turn.
@@ -127,7 +126,7 @@ const REFUSALS: [string, string, Record<string, unknown>, RegExp][] = [
   [
     "pending Approval",
     "fork_turn",
-    { session_id: fixtures.sessions.main.id, from_turn_id: fixtures.turns.pending.id, message: "x", ...own },
+    { session_id: waiting, from_turn_id: pending.id, message: "x", ...own },
     /waiting on an Approval/,
   ],
   ["running", "fork_turn", { session_id: target, from_turn_id: running.id, message: "x", ...own }, /still running/],
