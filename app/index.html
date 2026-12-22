@@ -11,8 +11,9 @@
       site after a click on "Show image".
       Scripts: this server's own files, and inline ones that carry the nonce, a random
       value vite.config.ts puts here at each start. Injected text can't know it.
+      Inline styles stay allowed: Mermaid colours its diagrams with them.
       It's here and not a header, because a browser that cached the page keeps its old
-      headers.
+      headers. See docs/decisions/0007-page-policy-for-the-chat-app.md.
     -->
     <meta
       http-equiv="Content-Security-Policy"

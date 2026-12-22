@@ -69,21 +69,38 @@ describe("the running dev server", () => {
   // to any server.
   test("the page loads, connects to and runs only its own server's things", async () => {
     const html = await (await fetch(`${origin}/`, { headers: { accept: "text/html" } })).text();
-    const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1]?.split("; ") ?? [];
-    expect(policy).toContain("default-src 'self'");
-    expect(policy).toContain("img-src 'self' data: blob:");
-    expect(policy).toContain("connect-src 'self'");
-    // A policy counts only from where it stands, so nothing that loads may come before it.
-    expect(html.slice(0, html.indexOf("Content-Security-Policy"))).not.toMatch(/<(img|link|style)\b/);
+    const loadedBefore: string[] = [];
+    const nonces: (string | null)[] = [];
+    let rules: string[] = [];
+    // Bun's streaming HTML parser: each handler runs as its tag goes by, in page order.
+    new HTMLRewriter()
+      .on("img, link, style, script", {
+        element(el) {
+          if (rules.length === 0) loadedBefore.push(el.tagName);
+        },
+      })
+      .on("script", {
+        element(el) {
+          nonces.push(el.getAttribute("nonce"));
+        },
+      })
+      .on('meta[http-equiv="Content-Security-Policy"]', {
+        element(el) {
+          rules = (el.getAttribute("content") ?? "").split("; ");
+        },
+      })
+      .transform(html);
 
-    // `find` returns undefined when there's no such rule, and the match then fails.
-    const nonce = /^script-src 'self' 'nonce-([0-9a-f-]{36})'$/.exec(
-      policy.find((r) => r.startsWith("script-src")) ?? "",
-    )?.[1];
-    expect(nonce).toBeDefined();
-    const scripts = html.match(/<script\b[^>]*>/g) ?? [];
-    expect(scripts.length).toBeGreaterThan(0);
-    for (const tag of scripts) expect(tag).toContain(`nonce="${nonce}"`);
+    expect(rules).toContain("default-src 'self'");
+    expect(rules).toContain("img-src 'self' data: blob:");
+    expect(rules).toContain("connect-src 'self'");
+    // The nonce is filled in, and every script Vite puts in the page carries it.
+    expect(nonces.length).toBeGreaterThan(0);
+    expect(nonces[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(nonces).size).toBe(1);
+    expect(rules).toContain(`script-src 'self' 'nonce-${nonces[0]}'`);
+    // A policy counts only from where it stands. Vite's own scripts may come before it.
+    expect(loadedBefore.filter((tag) => tag !== "script")).toEqual([]);
   });
 
   test("the page can't be framed", async () => {
