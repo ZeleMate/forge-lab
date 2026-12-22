@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import { sessionIdFromPath } from "./session-url";
+import { nextReadMs } from "./turn-view";
 
 const URL_CHECK_MS = 400;
 
@@ -18,7 +19,7 @@ export function useOpenSessionId(): string | null {
 
 export type Polled<T> = { value: T | null; error: string | null };
 
-// Reads now, then every `intervalMs` (null: read once). A new `restartKey` reads again
+// Reads now, then every `intervalMs` (null: until one read succeeds). A new `restartKey` reads again
 // straight away. The last good value stays on screen through a failed read, and `load:
 // null` holds off reading at all. The next read is scheduled only after the last one
 // ends, so a slow server can't pile reads up, and cleanup aborts one still in flight.
@@ -41,6 +42,7 @@ export function usePolling<T>(
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const tick = async () => {
+      let failed = false;
       try {
         const value = await read(signal);
         if (signal.aborted) return;
@@ -48,9 +50,11 @@ export function usePolling<T>(
         if (value !== undefined) setPolled({ value, error: null });
       } catch (error) {
         if (signal.aborted) return;
+        failed = true;
         setPolled((previous) => ({ value: previous.value, error: String(error) }));
       }
-      if (intervalMs !== null) timer = setTimeout(tick, intervalMs);
+      const next = nextReadMs(intervalMs, failed);
+      if (next !== null) timer = setTimeout(tick, next);
     };
     void tick(); // `void` marks a promise we deliberately don't await
 

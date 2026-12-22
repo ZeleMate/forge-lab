@@ -7,7 +7,17 @@ import { join } from "node:path";
 import { serialization } from "@truefoundry/trueforge-sdk";
 import { type SessionEvent, traceRows } from "./event-rows";
 import { sessionIdFromPath } from "./session-url";
-import { eventsPollMs, isLive, needsPreviousTurn, pendingActions, type TurnState, turnPhase } from "./turn-view";
+import {
+  eventsPollMs,
+  isLive,
+  needsPreviousTurn,
+  nextReadMs,
+  POLL_MS,
+  pendingActions,
+  type TurnState,
+  turnPhase,
+  waitingText,
+} from "./turn-view";
 
 type Recorded = {
   turns: Record<string, { state: TurnState }>;
@@ -436,4 +446,43 @@ describe("sessionIdFromPath", () => {
       expect(sessionIdFromPath(path)).toBeNull();
     },
   );
+});
+
+describe("nextReadMs", () => {
+  test("a Turn that ended is read until one read succeeds; a live one keeps being read", () => {
+    expect(nextReadMs(null, false)).toBeNull();
+    expect(nextReadMs(null, true)).toBe(POLL_MS);
+    expect(nextReadMs(500, false)).toBe(500);
+    expect(nextReadMs(500, true)).toBe(500);
+  });
+});
+
+describe("waitingText", () => {
+  test("counts the open requests", () => {
+    expect(waitingText([approvalRequired])).toStartWith("Paused, waiting on 1 action.");
+  });
+
+  // Events read before the pause hold no request, which isn't the same as an answered one.
+  test("doesn't say answered before a request has been seen", () => {
+    expect(waitingText(null)).toStartWith("Paused, waiting on the user.");
+    expect(waitingText([modelMessage("m1", 5)])).toStartWith("Paused, waiting on the user.");
+  });
+});
+
+describe("why something ended", () => {
+  const row = (event: unknown) => traceRows([event as SessionEvent])[0];
+
+  test("a cancelled Turn says who or what cut it", () => {
+    const state = { status: "cancelled", reason: "server-execution-timeout", completedAt: CREATED_AT };
+    expect(row({ type: "turn.done", id: "d1", createdAt: CREATED_AT, state })).toMatchObject({
+      label: "Turn cancelled",
+      detail: "server-execution-timeout",
+    });
+  });
+
+  test("a failed Subagent shows its error", () => {
+    const state = { status: "error", error: "iteration limit" };
+    const done = { type: "thread.done", id: "t1", createdAt: CREATED_AT, threadId: "sub", title: "Look", state };
+    expect(row(done)).toMatchObject({ label: "Subagent error: Look", detail: "iteration limit" });
+  });
 });

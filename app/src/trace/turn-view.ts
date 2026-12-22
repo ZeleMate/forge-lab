@@ -49,6 +49,24 @@ export function eventsPollMs(state: TurnState): number | null {
   return isLive(state) ? POLL_MS : null;
 }
 
+// When to read again after a read ended; null means never. A Turn that has ended is
+// read only once, so a read that failed is tried again until one succeeds.
+export function nextReadMs(intervalMs: number | null, failed: boolean): number | null {
+  return intervalMs ?? (failed ? POLL_MS : null);
+}
+
+// What the panel says about a paused Turn. `events` is null while they aren't read
+// (the Turn is folded, or the first read is still under way).
+export function waitingText(events: readonly TrueForgeApi.SessionEvent[] | null): string {
+  const pending = events ? pendingActions(events).length : 0;
+  // Answered but not yet picked up: TrueForge resumes the Turn a moment after the
+  // answer lands, and until then it still reads `paused`. Only a request that's
+  // there can have been answered; older events may not show it yet.
+  if (pending === 0 && events?.some((e) => e.type.endsWith("_required"))) return "Answered, resuming this Turn.";
+  const what = pending === 0 ? "the user" : `${pending} ${pending === 1 ? "action" : "actions"}`;
+  return `Paused, waiting on ${what}. The answer resumes this same Turn.`;
+}
+
 // Only a Turn from before 0.185 can start with an Approval answer, and that
 // answer's tool call is named in the Turn before it. Every newer Turn starts
 // with user messages, so it needs nothing from its parent.

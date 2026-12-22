@@ -142,7 +142,7 @@ Recommended `index.css` (we use Tailwind v4 for our own chrome anyway):
 Notes:
 
 - With Tailwind v4's Vite plugin there is no `tailwind.config.js`. The SDK's CSS is prebuilt, so no `@source` entry for `node_modules` should be needed. Not verified; if SDK utility classes look unstyled, add `@source "../node_modules/@truefoundry/trueforge-ui/dist"`.
-- Dark mode: the provider toggles the `dark` class on `document.documentElement`. Pass a controlled `theme.mode` if our app has its own toggle. Presets for Claude, ChatGPT, Gemini and TrueFoundry themes exist ([UI SDK overview](https://trueforge.dev/chat-ui.md)).
+- Dark mode: the provider toggles the `dark` class on its own `.aui-theme-root` element *(corrected 2026-12-22 on 0.188.0; this said `document.documentElement`)*, so host chrome outside it needs a `dark` variant of its own (`app/src/index.css`). Pass a controlled `theme.mode` if our app has its own toggle. Presets for Claude, ChatGPT, Gemini and TrueFoundry themes exist ([UI SDK overview](https://trueforge.dev/chat-ui.md)).
 - Layer order risk: both the SDK and our Tailwind import declare layers. Import order above (Tailwind first) is the documented SSR order.
 
 ## 6. Bun caveats

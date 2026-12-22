@@ -1,6 +1,17 @@
 @import "tailwindcss";
 @import "@truefoundry/trueforge-ui/styles.css";
 
+/* The SDK's theme switch sets `.dark` on its own root element, not on <html>, so
+   the trace panel beside it follows that element instead of the system setting. */
+@custom-variant dark (&:where(:root:has(.aui-theme-root.dark) *));
+
+/* The SDK's stylesheet leaves these two undefined outside its own root, which
+   made `bg-white` and `text-white` do nothing in the panel. */
+:root {
+  --color-white: #fff;
+  --color-black: #000;
+}
+
 html,
 body,
 #root {
