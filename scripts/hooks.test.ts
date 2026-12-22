@@ -1,7 +1,7 @@
-// `hooks.ts no-home-paths` against throwaway git repos, so a broken pattern
-// fails here instead of quietly passing every commit.
+// `hooks.ts` against throwaway git repos, so a broken check fails here instead
+// of quietly passing every commit and push.
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -35,5 +35,62 @@ describe("no-home-paths", () => {
     expect(code).toBe(1);
     expect(stderr).toContain("a:b.json:2");
     expect(stderr).not.toContain("someone");
+  });
+});
+
+describe("no-env", () => {
+  const run = (...files: string[]) =>
+    Bun.spawnSync([process.execPath, HOOKS, "no-env", ...files], { stderr: "ignore" }).exitCode;
+
+  test("refuses any .env file but the example", () => {
+    expect(run("harness/.env.example")).toBe(0);
+    for (const file of [".env", "app/.env.local", ".envrc"]) expect(run(file)).toBe(1);
+  });
+});
+
+describe("pre-push", () => {
+  const NONE = "0".repeat(40);
+
+  // Git writes one line per pushed ref to the hook's stdin.
+  function prePush(cwd: string, line: string): number {
+    const env = { PATH: "/usr/bin:/bin", HOME: cwd };
+    const stdin = Buffer.from(`${line}\n`);
+    return Bun.spawnSync([process.execPath, HOOKS, "pre-push"], { cwd, env, stdin, stdout: "ignore", stderr: "ignore" })
+      .exitCode;
+  }
+
+  // A repo with one commit holding `text`; returns its folder and the commit.
+  function repoWith(text: string): { dir: string; sha: string } {
+    const dir = mkdtempSync(join(tmpdir(), "forge-lab-hooks-"));
+    repos.push(dir);
+    const env = { PATH: "/usr/bin:/bin", HOME: dir };
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["/usr/bin/git", "-c", "user.name=t", "-c", "user.email=t@example.org", ...args], { cwd: dir, env })
+        .stdout.toString()
+        .trim();
+    git("init", "-q");
+    writeFileSync(join(dir, "a.txt"), text);
+    git("add", "-A");
+    git("commit", "-q", "-m", "x");
+    return { dir, sha: git("rev-parse", "HEAD") };
+  }
+
+  test("refuses main, and lets a branch deletion through", () => {
+    const { dir, sha } = repoWith("x");
+    expect(prePush(dir, `refs/heads/x ${sha} refs/heads/main ${NONE}`)).toBe(1);
+    expect(prePush(dir, `(delete) ${NONE} refs/heads/x ${sha}`)).toBe(0);
+  });
+
+  // CI's Linux runners have no Homebrew; there Gitleaks runs as its own job.
+  test.skipIf(!existsSync("/opt/homebrew/bin/gitleaks"))("scans the commits even when the remote's is unknown", () => {
+    // Joined at runtime, so Gitleaks doesn't flag this file. It's random text, no real token.
+    const secret = ["ghp", "x7Kq2LmZ9RtB4vWc8NpY1sDf6GhJ3aEu5TiO"].join("_");
+    const leaky = repoWith(`token = "${secret}"\n`);
+    // What git sends after someone else pushed to the branch: a commit this clone doesn't have.
+    const unknown = "1".repeat(40);
+    expect(prePush(leaky.dir, `refs/heads/x ${leaky.sha} refs/heads/x ${unknown}`)).toBe(1);
+    expect(prePush(leaky.dir, `refs/heads/x ${leaky.sha} refs/heads/x ${NONE}`)).toBe(1);
+    const clean = repoWith("nothing\n");
+    expect(prePush(clean.dir, `refs/heads/x ${clean.sha} refs/heads/x ${unknown}`)).toBe(0);
   });
 });

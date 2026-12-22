@@ -57,8 +57,8 @@ brew install lefthook gitleaks actionlint zizmor
 lefthook install
 ```
 
-- **pre-commit** (staged files only): Gitleaks, no `.env` files except `.env.example`, Biome with fixes re-staged, exact pins and install rules (`bun run check:pins`), the Source Snapshot pin, and `actionlint` plus `zizmor` on `.github/` files.
-- **pre-push:** no pushes to `main` (push a branch and open a PR), Gitleaks on the pushed commits, the pin, Source Snapshot and workflow checks again over the whole tree (so a `--no-verify` commit can't skip them), `bun install --frozen-lockfile`, `bun run check` and `bun test`.
+- **pre-commit** (staged files only): Gitleaks, no `.env` files except `.env.example`, no real home paths, Biome with fixes re-staged, exact pins and install rules (`bun run check:pins`), the Source Snapshot pin, and `actionlint` plus `zizmor` on `.github/` files.
+- **pre-push:** no pushes to `main` (push a branch and open a PR), Gitleaks on the pushed commits, the pin, Source Snapshot, home-path and workflow checks again over the whole tree (so a `--no-verify` commit can't skip them), the release age of versions added to `bun.lock`, `bun install --frozen-lockfile`, `bun run check` and `bun test`.
 
 **CI** ([`ci.yml`](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`. `local` holds this repo's own jobs: `lint`, `typecheck`, `test`, `deps` (frozen install, release age, exact pins, Source Snapshot pin, home paths) and `review-scripts` (the Claude review's diff parts and read check). `repo-lint` runs `actionlint`, `zizmor` and the licence check (REUSE) among others, and `security` runs OSV-Scanner and Gitleaks over the full history; [`security.yml`](.github/workflows/security.yml) repeats it weekly. `ci-ok` sums them up and is the check the `main` ruleset requires, so a red run blocks the merge. Code scanning is CodeQL default setup, a repo setting. Dependabot's minor and patch updates merge on their own once `ci-ok` is green, except TrueForge's packages and `claude-code-action`. The [Claude review](.github/workflows/claude-review.yml) runs once per PR and is advisory, and the SonarCloud app analyses PRs on its own.
 

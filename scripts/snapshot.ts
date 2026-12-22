@@ -31,10 +31,9 @@ import {
   type SnapshotPin,
   snapshotDir,
 } from "@forge-lab/lib/snapshot";
+import { type AttestedBuild, attestedBuild } from "./attestation";
 
 const DEFAULT_REPO = "https://github.com/truefoundry/trueforge";
-const GITHUB_REPO = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/;
-const SLSA_V1 = "https://slsa.dev/provenance/v1";
 
 // Spawn tools by absolute path, never by a name looked up in whatever PATH is set.
 const GIT = "/usr/bin/git";
@@ -86,46 +85,17 @@ function installedVersion(): string {
   return version;
 }
 
-// Only the parts of an in-toto statement (the decoded DSSE payload) we read.
-type Statement = {
-  subject: { name: string; digest: { sha512?: string } }[];
-  predicate?: {
-    buildDefinition?: {
-      externalParameters?: { workflow?: { repository?: string } };
-      resolvedDependencies?: { uri?: string; digest?: { gitCommit?: string } }[];
-    };
-  };
-};
-
-async function attestedBuild(version: string): Promise<{ sha: string; repo: string; subjectDigest: string }> {
+async function fetchAttestedBuild(version: string): Promise<AttestedBuild> {
   // `encodeURIComponent` turns the scope's `/` into `%2F`, as the registry expects.
   const url = `https://registry.npmjs.org/-/npm/v1/attestations/${encodeURIComponent(PACKAGE)}@${version}`;
   const res = await fetch(url);
   if (res.status === 404) fail(`no attestation for ${PACKAGE}@${version}; pin by hand with --sha <commit>`);
   if (!res.ok) fail(`GET ${url} -> HTTP ${res.status}`);
-  const body = (await res.json()) as {
-    attestations: { predicateType: string; bundle: { dsseEnvelope: { payload: string } } }[];
-  };
-  const slsa = body.attestations.find((a) => a.predicateType === SLSA_V1);
-  if (!slsa) fail(`${url} has no ${SLSA_V1} attestation`);
-  // The payload is base64 JSON. Its signature is not checked (#32: no Sigstore);
-  // the cross-check against bun.lock is what ties it to the tarball we run.
-  const statement = JSON.parse(Buffer.from(slsa.bundle.dsseEnvelope.payload, "base64").toString("utf8")) as Statement;
-
-  const subjectName = `pkg:npm/${encodeURIComponent("@")}${PACKAGE.slice(1)}@${version}`;
-  const subjectDigest = statement.subject.find((s) => s.name === subjectName)?.digest.sha512;
-  if (!subjectDigest) fail(`the attestation has no sha512 subject ${subjectName}`);
-  const locked = lockfileDigest(version);
-  if (subjectDigest !== locked) {
-    fail(`attested sha512 ${subjectDigest.slice(0, 16)}… != bun.lock's ${locked.slice(0, 16)}…; refusing to pin`);
+  try {
+    return attestedBuild(await res.json(), version, lockfileDigest(version));
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
   }
-
-  const build = statement.predicate?.buildDefinition;
-  const sha = build?.resolvedDependencies?.[0]?.digest?.gitCommit ?? "";
-  const repo = build?.externalParameters?.workflow?.repository ?? "";
-  if (!isSha(sha)) fail(`the attestation names no git commit (got "${sha}")`);
-  if (!GITHUB_REPO.test(repo)) fail(`the attestation's repository "${repo}" is not a GitHub https URL`);
-  return { sha, repo, subjectDigest };
 }
 
 // The `v<version>` tag, which upstream moves past the attested commit (source-snapshot.md).
@@ -153,7 +123,7 @@ async function pin(shaOverride: string | undefined): Promise<void> {
       subjectDigest: null,
     };
   } else {
-    const { sha, repo, subjectDigest } = await attestedBuild(version);
+    const { sha, repo, subjectDigest } = await fetchAttestedBuild(version);
     pinned = { version, sha, tagSha: tagSha(repo, version), repo, subjectDigest };
   }
   writeFileSync(PIN_FILE, `${JSON.stringify(pinned, null, 2)}\n`);

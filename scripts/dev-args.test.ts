@@ -18,4 +18,13 @@ describe("parseExecutionTimeout", () => {
   test("refuses the flag with no value", () => {
     expect(parseExecutionTimeout(["--execution-timeout"]).ok).toBe(false);
   });
+
+  test("reads the `=` form too", () => {
+    expect(parseExecutionTimeout(["--execution-timeout=90"])).toEqual({ ok: true, seconds: 90 });
+  });
+
+  // Ignored, either would start the stack with TrueForge's one-hour default.
+  test.each([["--execution-timout"], ["90"]])("refuses the unknown argument %p", (arg) => {
+    expect(parseExecutionTimeout([arg]).ok).toBe(false);
+  });
 });

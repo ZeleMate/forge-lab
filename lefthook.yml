@@ -21,9 +21,11 @@ pre-commit:
       run: bun scripts/hooks.ts no-home-paths
 
     - name: biome
-      glob: "**/*.{ts,json,jsonc}"
+      glob: "**/*.{ts,tsx,json,jsonc}"
       # Same flags as `bun run lint`, so warnings fail here too, not only on pre-push.
-      run: bun x biome check --write --error-on-warnings --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      # `--no-install`: before `bun install` has run, bunx would otherwise fetch the
+      # npm package named just `biome`, which is someone else's.
+      run: bun x --no-install biome check --write --error-on-warnings --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
       # Biome's fixes are added back to the commit.
       stage_fixed: true
 
@@ -37,7 +39,7 @@ pre-commit:
 
     - name: workflows
       glob: ".github/**/*.{yml,yaml}"
-      # The same two commands as CI's `workflows` job: actionlint finds the
+      # CI's `repo-lint` job runs both too: actionlint finds the
       # workflows itself; zizmor also covers the composite actions and dependabot.yml.
       run: actionlint && zizmor --offline --no-progress .
 
@@ -62,6 +64,10 @@ pre-push:
 
     - name: snapshot pin
       run: bun scripts/snapshot.ts check-pin
+
+    # Git runs no pre-commit hook on a clean merge or rebase either.
+    - name: no home paths
+      run: bun scripts/hooks.ts no-home-paths
 
     - name: workflows
       run: actionlint && zizmor --offline --no-progress .

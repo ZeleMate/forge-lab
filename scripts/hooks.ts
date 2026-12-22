@@ -64,9 +64,11 @@ async function prePush(): Promise<void> {
     if (remoteRef === MAIN) fail("refusing to push to main; push a branch and open a PR so CI runs first");
     if (NO_COMMIT.test(localSha)) continue; // deleting a remote branch pushes no commits
 
-    // Only the commits this push adds: all of a new branch that no remote has
-    // yet, or what's past the remote's tip for an existing one.
-    const range = NO_COMMIT.test(remoteSha) ? `${localSha} --not --remotes` : `${remoteSha}..${localSha}`;
+    // Only the commits no remote has yet, as far as this clone knows. Not
+    // `<remote sha>..<local sha>`: after someone else pushed to the branch, git
+    // doesn't know the remote's commit here, and gitleaks then scans nothing and
+    // passes. If the clone is behind, this scans a few commits twice instead.
+    const range = `${localSha} --not --remotes`;
     const scan = Bun.spawnSync(
       [GITLEAKS, "git", "--no-banner", "--redact", `--log-opts=${range}`, "--exit-code", "1", "."],
       // gitleaks calls `git log` itself, so its PATH only needs /usr/bin (macOS's git).

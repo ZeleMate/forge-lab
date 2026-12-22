@@ -114,3 +114,31 @@ test("an HTTP error from TrueForge fails closed too, and rewriteRecord moves its
   expect(kept).toContain(chat.id);
   rmSync(join(copy, ".."), { recursive: true });
 });
+
+test("writeRecord redacts a title a streamed message split across two deltas", async () => {
+  const delta = (content: string) => ({ type: "model.message.delta", id: "m1", content });
+  const file = join(dir, "observed.json");
+  await writeRecord(file, { streamed: [delta(`"${chat.title.slice(0, 12)}`), delta(`${chat.title.slice(12)}"`)] });
+  const saved = JSON.parse(readFileSync(file, "utf8")) as { streamed: { content: string }[] };
+  expect(saved.streamed.map((d) => d.content).join("")).toBe('"[title of chat 01chat redacted]"');
+});
+
+// Both would otherwise read as "no titles to redact" after a TrueForge bump.
+test.each([
+  ["a session row changed shape", { data: [{ session_id: "x" }], pagination: {} }],
+  [
+    "chats ran but none has a title",
+    { data: [{ id: "01x", name: "moved", metrics: { total_turns: 2 } }], pagination: {} },
+  ],
+])("writes nothing under the repo when %s", async (_name, body) => {
+  fetchSpy.mockResolvedValue(Response.json(body));
+  const error = await writeRecord(join(dir, "observed.json"), value).then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(Error);
+  expect(readdirSync(dir)).toEqual([]);
+  const copy = String((error as Error).message).match(/ is in (\S+\.json);/)?.[1] ?? "";
+  expect(copy).not.toBe("");
+  rmSync(join(copy, ".."), { recursive: true });
+});

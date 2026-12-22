@@ -4,8 +4,10 @@
 //   bun run apply              show what differs from the server, then overwrite it
 //   bun run apply -- --dry-run show the differences only, write nothing
 //
-// The repo wins. The diff lists only the fields the repo sets (the server fills
-// in defaults for the rest), but each write replaces the whole server copy.
+// The repo wins: every run replaces the whole server copy, so a field that was
+// added in TrueForge's UI, or dropped from the repo, goes too. What changed is
+// read back from the server. A dry run can't do that, so it lists only the fields
+// the repo sets: the server fills in defaults for the rest, and they look the same.
 // `bun run dev` calls `apply()` on every start. The OpenRouter provider is the
 // user's own `apply:provider` (it carries the key); this script only checks that
 // it's there, reads no key and sends none.
@@ -74,6 +76,15 @@ function diff(repo: Json, server: Json, path = ""): Change[] {
   return [{ path, server: show(server), repo: show(repo) }];
 }
 
+// Every difference between two server copies, in either direction: `diff` walks
+// its first argument only, so a field that's gone from `after` needs the second pass.
+function changed(before: Json, after: Json): Change[] {
+  const forward = diff(after, before);
+  const seen = new Set(forward.map((c) => c.path));
+  const gone = diff(before, after).map((c) => ({ path: c.path, server: c.repo, repo: c.server }));
+  return [...forward, ...gone.filter((c) => !seen.has(c.path))];
+}
+
 // ---------- apply ----------
 
 type Outcome = "new" | "changed" | "unchanged";
@@ -102,30 +113,46 @@ async function requireProvider(modelName: string) {
 
 async function applyMcpServer(manifest: (typeof mcpServers)[number], dryRun: boolean) {
   const wire = serialization.RemoteMcpServerManifest.jsonOrThrow(manifest, strict);
-  const res = await request("GET", `/settings/mcp-servers/${manifest.name}`);
-  if (res.status !== 404 && res.status >= 400) throw new Error(`GET mcp-server ${manifest.name}: HTTP ${res.status}`);
-  // `?.` stops at the first missing link and yields undefined instead of throwing.
-  const current = res.status === 404 ? undefined : (res.json as { data?: { manifest?: Json } })?.data?.manifest;
-  const changes = current === undefined ? [] : diff(wire, current);
-  const outcome: Outcome = current === undefined ? "new" : changes.length ? "changed" : "unchanged";
+  const read = async (): Promise<Json> => {
+    const res = await request("GET", `/settings/mcp-servers/${manifest.name}`);
+    if (res.status === 404) return undefined;
+    if (res.status >= 400) throw new Error(`GET mcp-server ${manifest.name}: HTTP ${res.status}`);
+    // `?.` stops at the first missing link and yields undefined instead of throwing.
+    return (res.json as { data?: { manifest?: Json } })?.data?.manifest;
+  };
+  const current = await read();
   // PUT is an upsert by name.
-  if (outcome !== "unchanged" && !dryRun) await api("PUT", "/settings/mcp-servers", { manifest: wire });
-  report("MCP server", manifest.name, outcome, changes, dryRun);
+  if (!dryRun) await api("PUT", "/settings/mcp-servers", { manifest: wire });
+  const changes = current === undefined ? [] : dryRun ? diff(wire, current) : changed(current, await read());
+  report("MCP server", manifest.name, outcomeOf(current, changes), changes, dryRun);
+}
+
+function outcomeOf(current: Json, changes: Change[]): Outcome {
+  if (current === undefined) return "new";
+  return changes.length ? "changed" : "unchanged";
 }
 
 async function applyAgent(dryRun: boolean) {
   const { name, description, manifest } = cartographer;
   const wire = serialization.AgentSpec.jsonOrThrow(manifest, strict);
   await requireProvider(manifest.model.name);
-  const existing = await findAgent(name);
-  const changes = existing ? diff({ description, manifest: wire }, existing) : [];
-  const outcome: Outcome = !existing ? "new" : changes.length ? "changed" : "unchanged";
+  // Only what a write replaces: ids and timestamps would always differ.
+  const read = async () => {
+    const agent = await findAgent(name);
+    return agent && { id: agent.id, spec: { description: agent.description, manifest: agent.manifest } };
+  };
+  const existing = await read();
   if (!dryRun) {
     // Updates omit `name`: it's immutable, and PUT rejects it.
-    if (outcome === "new") await api("POST", "/agents", { name, description, manifest: wire });
-    if (outcome === "changed" && existing) await api("PUT", `/agents/${existing.id}`, { description, manifest: wire });
+    if (existing) await api("PUT", `/agents/${existing.id}`, { description, manifest: wire });
+    else await api("POST", "/agents", { name, description, manifest: wire });
   }
-  report("Agent", name, outcome, changes, dryRun);
+  const changes = !existing
+    ? []
+    : dryRun
+      ? diff({ description, manifest: wire }, existing.spec)
+      : changed(existing.spec, (await read())?.spec);
+  report("Agent", name, outcomeOf(existing, changes), changes, dryRun);
 }
 
 // Throws on any failure, so `dev.ts` can stop the stack instead of exiting mid-shutdown.

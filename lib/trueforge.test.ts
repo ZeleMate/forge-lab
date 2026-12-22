@@ -2,7 +2,15 @@
 // call, so no TrueForge server is needed.
 import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
 import { TRUEFORGE_ORIGIN } from "./ports";
-import { onModel, onSmokeModel, openExperimentSession, openInlineExperimentSession, SMOKE_MODEL } from "./trueforge";
+import {
+  listAll,
+  onModel,
+  onSmokeModel,
+  openExperimentSession,
+  openInlineExperimentSession,
+  SMOKE_MODEL,
+  serverVersion,
+} from "./trueforge";
 
 // `spyOn` swaps in a fake that records every call. `mockReset` clears it between
 // tests; `mockRestore` puts the real fetch back, since every test file shares one process.
@@ -55,4 +63,30 @@ test("onModel turns a 0.188 `auto` spec into a fixed one, and keeps a fixed one'
   expect(onModel(auto, "openrouter/opus-5-5").model).toEqual({ type: "fixed", name: "openrouter/opus-5-5" });
   const fixed = { model: { type: "fixed", name: "opus", params: { max_tokens: 10 } } };
   expect(onModel(fixed, "other").model).toEqual({ type: "fixed", name: "other", params: { max_tokens: 10 } });
+});
+
+test("serverVersion reads the version, and calls anything that isn't TrueForge unreachable", async () => {
+  fetchSpy.mockResolvedValueOnce(Response.json({ version: "0.188.0" }));
+  expect(await serverVersion()).toBe("0.188.0");
+  // Another program on the port, answering with its own page.
+  fetchSpy.mockResolvedValueOnce(new Response("<!doctype html>"));
+  expect(await serverVersion()).toBe("unreachable");
+  fetchSpy.mockRejectedValueOnce(new TypeError("Unable to connect"));
+  expect(await serverVersion()).toBe("unreachable");
+  // One that never answers is cut off: every call carries a timeout.
+  for (const [, init] of fetchSpy.mock.calls) expect(init?.signal).toBeInstanceOf(AbortSignal);
+});
+
+test("listAll follows the pages, and refuses a full page that doesn't say whether more follow", async () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => i);
+  fetchSpy.mockResolvedValueOnce(Response.json({ data: rows(25), pagination: { next_page_token: "p2" } }));
+  fetchSpy.mockResolvedValueOnce(Response.json({ data: rows(3), pagination: {} }));
+  expect(await listAll<number>("/sessions")).toHaveLength(28);
+  expect(String(fetchSpy.mock.calls[1]?.[0])).toContain("page_token=p2");
+
+  fetchSpy.mockResolvedValueOnce(Response.json({ data: rows(25) }));
+  await expect(listAll("/sessions")).rejects.toThrow("a full page without pagination");
+  // A short page is the whole list, whatever else is missing.
+  fetchSpy.mockResolvedValueOnce(Response.json({ data: rows(2) }));
+  expect(await listAll<number>("/sessions")).toHaveLength(2);
 });

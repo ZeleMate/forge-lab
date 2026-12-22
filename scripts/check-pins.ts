@@ -24,19 +24,20 @@ const DEP_FIELDS = [
   "optionalDependencies",
   "peerDependencies",
   "overrides",
+  "resolutions", // Yarn's name for `overrides`, which Bun reads too
 ] as const;
 const MIN_RELEASE_AGE = 7 * 24 * 60 * 60;
 
 // `Record<string, unknown>` is "an object with string keys whose values we haven't checked yet".
 type Manifest = Record<string, unknown> & { workspaces?: string[] };
 
-const problems: string[] = [];
-
 function readJson(path: string): Manifest {
   return JSON.parse(readFileSync(join(REPO_ROOT, path), "utf8")) as Manifest;
 }
 
-function checkManifest(path: string, manifest: Manifest): void {
+// What breaks the rules in one package.json. Exported for its test.
+export function checkManifest(path: string, manifest: Manifest): string[] {
+  const problems: string[] = [];
   if ("trustedDependencies" in manifest) problems.push(`${path}: remove trustedDependencies (no install scripts run)`);
   for (const field of DEP_FIELDS) {
     const deps = manifest[field];
@@ -56,11 +57,14 @@ function checkManifest(path: string, manifest: Manifest): void {
       }
     }
   }
+  return problems;
 }
 
-function checkBunfig(): void {
+// What's missing from bunfig.toml's install rules. Exported for its test.
+export function checkBunfig(toml: string): string[] {
+  const problems: string[] = [];
   // Bun ships a TOML parser, so there's no dependency for this.
-  const config = Bun.TOML.parse(readFileSync(join(REPO_ROOT, "bunfig.toml"), "utf8")) as {
+  const config = Bun.TOML.parse(toml) as {
     env?: unknown;
     install?: { ignoreScripts?: unknown; exact?: unknown; minimumReleaseAge?: unknown };
   };
@@ -72,19 +76,21 @@ function checkBunfig(): void {
   if (typeof age !== "number" || age < MIN_RELEASE_AGE) {
     problems.push(`bunfig.toml: keep minimumReleaseAge at ${MIN_RELEASE_AGE} (7 days) or more`);
   }
+  return problems;
 }
 
-const root = readJson("package.json");
-checkManifest("package.json", root);
-for (const workspace of root.workspaces ?? []) {
-  const path = `${workspace}/package.json`;
-  checkManifest(path, readJson(path));
+// `import.meta.main` is true only when this file is run directly, not imported by its test.
+if (import.meta.main) {
+  const root = readJson("package.json");
+  const manifests = ["package.json", ...(root.workspaces ?? []).map((workspace) => `${workspace}/package.json`)];
+  const problems = [
+    ...manifests.flatMap((path) => checkManifest(path, readJson(path))),
+    ...checkBunfig(readFileSync(join(REPO_ROOT, "bunfig.toml"), "utf8")),
+    ...checkLockFloors(readFileSync(join(REPO_ROOT, "bun.lock"), "utf8")),
+  ];
+  if (problems.length > 0) {
+    console.error(`check-pins: ${problems.length} problem(s)\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+    process.exit(1);
+  }
+  console.log("check-pins: all versions exact, install rules intact, lockfile floors met");
 }
-checkBunfig();
-problems.push(...checkLockFloors(readFileSync(join(REPO_ROOT, "bun.lock"), "utf8")));
-
-if (problems.length > 0) {
-  console.error(`check-pins: ${problems.length} problem(s)\n${problems.map((p) => `  - ${p}`).join("\n")}`);
-  process.exit(1);
-}
-console.log("check-pins: all versions exact, install rules intact, lockfile floors met");

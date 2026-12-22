@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { redactHome, redactSplitHome, redactTitles } from "./redact";
+import { homedir } from "node:os";
+import { redactHome, redactSplitHome, redactSplitTitles, redactTitles } from "./redact";
 
 const chat = { id: "01chat", title: 'Fix my "deploy" script please' };
 
@@ -37,6 +38,26 @@ describe("redactTitles", () => {
     expect(redactTitles(nested, [quoted]).suspect).toEqual(["01q"]);
   });
 
+  // Replacing the shorter title first would leave " and Porto" of the longer one behind.
+  test("redacts a title that starts with another chat's whole title", () => {
+    const short = { id: "01a", title: "Plan the trip to Lisbon" };
+    const long = { id: "01b", title: "Plan the trip to Lisbon and Porto" };
+    for (const titles of [
+      [short, long],
+      [long, short],
+    ]) {
+      const { text } = redactTitles(JSON.stringify([long.title, short.title]), titles);
+      expect(JSON.parse(text)).toEqual(["[title of chat 01b redacted]", "[title of chat 01a redacted]"]);
+    }
+  });
+
+  // The home folder is redacted first, so the title is no longer there as TrueForge gave it.
+  test("redacts a title that holds the home folder", () => {
+    const withHome = { id: "01h", title: `Clean up ${homedir()}/Downloads` };
+    const { text } = redactTitles(redactHome(JSON.stringify({ answer: withHome.title })), [withHome]);
+    expect(JSON.parse(text).answer).toBe("[title of chat 01h redacted]");
+  });
+
   test("leaves text without a title unchanged", () => {
     expect(redactTitles("nothing here", [chat])).toEqual({ text: "nothing here", replaced: 0, left: [], suspect: [] });
   });
@@ -48,6 +69,12 @@ describe("redactHome", () => {
     const u = "/Users/";
     expect(redactHome(`${u}janedoe/x and ${u}janed`, `${u}janedoe`)).toBe("/Users/<user>/x and /Users/<user>");
     expect(redactHome(`${u}janedoes/x`, `${u}janedoe`)).toBe(`${u}janedoes/x`);
+  });
+
+  test("replaces a home folder that ends a sentence, but not one that goes on after a dot", () => {
+    const home = "/Users/".concat("janedoe");
+    expect(redactHome(`It is in ${home}. Or ${home}...`, home)).toBe("It is in /Users/<user>. Or /Users/<user>...");
+    expect(redactHome(`${home}.old/x`, home)).toBe(`${home}.old/x`);
   });
 
   // CI runs on Linux, where the home folder isn't under /Users.
@@ -118,5 +145,25 @@ describe("redactSplitHome", () => {
         .join("");
     expect(args(0)).toBe("/Users/<user>/a");
     expect(args(1)).toBe("{}");
+  });
+});
+
+describe("redactSplitTitles", () => {
+  const delta = (content: string) => ({ type: "model.message.delta", id: "m1", content });
+  const joined = (stream: { content: string }[]) => stream.map((d) => d.content).join("");
+
+  test("redacts a title a message streams in pieces", () => {
+    const plan = { id: "01p", title: "Plan the trip to Lisbon" };
+    const stream = [delta("You asked: Plan the"), delta(" trip to"), delta(" Lisbon. Done.")];
+    const { value, replaced } = redactSplitTitles(stream, [plan]);
+    expect(replaced).toBe(1);
+    expect(joined(value)).toBe("You asked: [title of chat 01p redacted]. Done.");
+  });
+
+  // This title is also part of the placeholder, so replacing it again and again would never end.
+  test("ends on a title its own placeholder contains", () => {
+    const odd = { id: "01o", title: "title of chat" };
+    const { value } = redactSplitTitles([delta("the title of"), delta(" chat, twice: title of chat")], [odd]);
+    expect(joined(value)).toBe("the [title of chat 01o redacted], twice: [title of chat 01o redacted]");
   });
 });
