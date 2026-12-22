@@ -211,13 +211,14 @@ export function registerSourceTools(server: McpServer, snap: Snapshot): void {
       }),
       outputSchema: z.object({
         provenance: z.literal("source"),
+        total: z.number().int(),
         declarations: z.array(Declaration),
         ...listCut,
       }),
       annotations: SOURCE_ANNOTATIONS,
     },
     guarded(async (args) => {
-      const found = findDeclarations(snap.project, snap.root, args.name).slice(0, args.limit);
+      const found = findDeclarations(snap.project, snap.root, args.name);
       if (!found.length)
         return refuse(
           `no declaration named ${args.name} in the indexed packages`,
@@ -225,8 +226,13 @@ export function registerSourceTools(server: McpServer, snap: Snapshot): void {
         );
       // Destructuring with `...rest` collects the remaining fields, so path and
       // line appear only inside the citation.
-      const declarations = found.map(({ path, line, ...rest }) => ({ citation: cite(path, line), ...rest }));
-      return ok(fitList({ provenance: "source" as const }, "declarations", declarations, args.max_chars));
+      const declarations = found
+        .slice(0, args.limit)
+        .map(({ path, line, ...rest }) => ({ citation: cite(path, line), ...rest }));
+      // `total` counts every declaration, so a list that `limit` cut says so.
+      return ok(
+        fitList({ provenance: "source" as const, total: found.length }, "declarations", declarations, args.max_chars),
+      );
     }),
   );
 

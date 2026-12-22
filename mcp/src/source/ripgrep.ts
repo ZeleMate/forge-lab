@@ -30,6 +30,7 @@ export async function search(root: string, opts: SearchOptions, limit: number): 
     "--json",
     "--no-config", // ignore any RIPGREP_CONFIG_PATH the environment might set
     "--no-ignore", // the snapshot's .gitignore lists the generated *.gen.ts files
+    "--hidden", // .github/ and other dotfiles are part of the tree too
     "--sort=path", // single-threaded but deterministic, so citations and tests are stable
     "--max-columns=1000",
     `--context=${opts.context}`,
@@ -37,6 +38,9 @@ export async function search(root: string, opts: SearchOptions, limit: number): 
     ...(opts.caseSensitive ? [] : ["--ignore-case"]),
     // Each glob is its own argument, never pasted into a shell string.
     ...opts.globs.flatMap((g) => ["--glob", g]),
+    // Not TrueForge's source: git's own data and our snapshot manifest. The last
+    // matching glob wins, so these come after the caller's.
+    ...["!.git", "!/.source-snapshot.json"].flatMap((g) => ["--glob", g]),
   ];
   // `--` ends the options, so a pattern that starts with `-` isn't read as a flag.
   const argv = [RG, ...args, "--", opts.pattern];

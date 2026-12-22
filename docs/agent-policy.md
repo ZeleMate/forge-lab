@@ -24,7 +24,7 @@ Changing a model ID is a reviewed change.
 | `fork_turn`, `rerun_turn` | start new Turns | Experiment Sessions only (`metadata.experiment` set) | **yes** (Approval) |
 | `cancel_session` | cancel a running Turn | Experiment Sessions only | **yes** (Approval) |
 | `rank_relevance` | send snapshot file outlines and the model's question (at most 300 characters) to the triage judge | snapshot files; costs money, capped daily | no |
-| `check_events` | send one Experiment Turn's events to the triage judge | Experiment Sessions only, never the user's chat or a replay of it; costs money, capped daily | no |
+| `check_events` | send one Experiment Turn's events and the model's yes/no predicates (at most 5, 300 characters each) to the triage judge | Experiment Sessions only, never the user's chat or a replay of it; costs money, capped daily | no |
 
 TrueForge's own tools are also on: sandbox `exec` and code mode (scripts can call the tools above), `create_sub_agent` and `ask_user_question`. Web search and generative UI are off (`agents/cartographer.ts`).
 

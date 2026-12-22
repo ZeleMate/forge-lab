@@ -16,19 +16,26 @@
 //    Experiment Session (replay.ts), and the caller's depth must allow that.
 // Steps 1 to 3 are in checks.ts. Which Sessions the reads and the triage judge
 // may see is the access policy's too.
-// Only after all of that does a mutating call go out.
+// Only after all of that does a mutating call go out. Writes on one Session run
+// one at a time, checks included, so two can't both pass (write-gate.ts).
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import { ownSessionFinder } from "./own";
 import { registerReadTools } from "./reads";
 import type { SessionsDeps } from "./shared";
+import type { WriteGate } from "./write-gate";
 import { registerWriteTools } from "./writes";
 
 export type { SessionsDeps } from "./shared";
 
-export function registerSessionsTools(server: McpServer, deps: SessionsDeps, mcpSessionId: string): void {
+export function registerSessionsTools(
+  server: McpServer,
+  deps: SessionsDeps,
+  mcpSessionId: string,
+  gate: WriteGate,
+): void {
   // One finder per connection, so the reads and writes share its cached answer.
   const findOwn = ownSessionFinder(deps.api, mcpSessionId);
   registerReadTools(server, deps, findOwn);
-  registerWriteTools(server, deps, findOwn);
+  registerWriteTools(server, deps, findOwn, gate);
 }

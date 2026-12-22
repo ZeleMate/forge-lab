@@ -1,15 +1,19 @@
 // The source tools on the tiny fixture tree: refusals, the `any` flag, and
 // what a symlink out of the root can and can't reach.
 import { beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import { call, connect, FIXTURE_SHA, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 
 const SHA7 = FIXTURE_SHA.slice(0, 7);
 let client: Client;
 let outside: string;
+let root: string;
 beforeAll(async () => {
   const copy = fixtureCopy();
   outside = copy.outside;
+  root = copy.root;
   ({ client } = await connect(testDeps(fixtureSnapshot(copy.root)), "source"));
 });
 
@@ -138,6 +142,29 @@ describe("results", () => {
     const r = await call(client, "type_of", { path: "packages/trueforge/src/server.ts", line: 4, column: 14 });
     // `server.ts` never imports the name Loop, so TypeScript qualifies it.
     expect(r.data).toMatchObject({ type_text: 'import("@truefoundry/trueforge-core/core").Loop', is_any: false });
+  });
+
+  test("search_text covers dotfiles, but not git's data or our own manifest", async () => {
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    mkdirSync(join(root, ".git"));
+    for (const f of [".github/workflows/ci.yml", ".git/config", ".source-snapshot.json"])
+      writeFileSync(join(root, f), "runs-on: hidden-marker\n");
+    // The second search asks for `.git` by glob, which still doesn't open it.
+    for (const globs of [[], ["**"], [".git*/**"]]) {
+      const r = await call(client, "search_text", { pattern: "hidden-marker", globs });
+      const paths = r.data.matches.map((m: { citation: { path: string } }) => m.citation.path);
+      expect(paths, String(globs)).toEqual([".github/workflows/ci.yml"]);
+    }
+  });
+
+  test("find_declaration says how many there are when `limit` cuts the list", async () => {
+    const copy = fixtureCopy();
+    for (let i = 0; i < 5; i++)
+      writeFileSync(join(copy.root, `packages/trueforge/src/up${i}.ts`), "export function up() {}\n");
+    const { client: c } = await connect(testDeps(fixtureSnapshot(copy.root)), "source");
+    const r = await call(c, "find_declaration", { name: "up", limit: 2 });
+    expect(r.data.declarations).toHaveLength(2);
+    expect(r.data.total).toBe(5);
   });
 
   test("search_text returns context lines around a match", async () => {

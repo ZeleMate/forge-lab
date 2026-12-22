@@ -17,6 +17,7 @@ import {
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import { registerSessionsTools, type SessionsDeps } from "./sessions/tools";
+import { WriteGate } from "./sessions/write-gate";
 import type { Snapshot } from "./source/snapshot";
 import { registerSourceTools } from "./source/tools";
 import { registerTriageTools, type TriageDeps } from "./triage/tools";
@@ -36,6 +37,9 @@ export type AppDeps = {
 const ALLOWED_HOSTS = [HOST, "localhost"];
 
 export function createApp(deps: AppDeps) {
+  // Shared by every connection: writes from two of them can target one Session.
+  const gate = new WriteGate();
+
   // A factory per endpoint: each new connection gets its own McpServer instance.
   // It's given the connection's Mcp-Session-Id up front, which the sessions
   // tools use to find the TrueForge Session they're running in (#24).
@@ -47,12 +51,17 @@ export function createApp(deps: AppDeps) {
     },
     sessions: (mcpSessionId) => {
       const server = new McpServer({ name: "cartographer-sessions", version: deps.source.version });
-      registerSessionsTools(server, deps.sessions, mcpSessionId);
+      registerSessionsTools(server, deps.sessions, mcpSessionId, gate);
       return server;
     },
     triage: () => {
       const server = new McpServer({ name: "cartographer-triage", version: deps.source.version });
-      registerTriageTools(server, { ...deps.triage, source: deps.source, sessions: deps.sessions.api });
+      registerTriageTools(server, {
+        ...deps.triage,
+        source: deps.source,
+        sessions: deps.sessions.api,
+        clock: deps.sessions.clock,
+      });
       return server;
     },
   };

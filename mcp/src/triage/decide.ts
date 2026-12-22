@@ -4,6 +4,7 @@
 // on the other backend, so one result never mixes two models' judgements.
 
 import OpenAI from "openai";
+import { z } from "zod";
 
 export type Question = { name: string; instructions: string };
 export type Level = { label: string; description: string };
@@ -14,16 +15,44 @@ export type Judged = { answers: Record<string, number | null>; costUsd: number; 
 
 export interface Decide {
   readonly backend: "decisions" | "gpt-oss-20b";
-  // What a call with this much input text will cost at most, checked against
-  // the budget before the call.
-  estimateUsd(inputChars: number, questions: number): number;
+  // What the call will cost at most, checked against the budget before it's sent.
+  estimateUsd(input: string, questions: Question[], levels?: readonly Level[]): number;
   score(input: string, questions: Question[], levels: readonly Level[]): Promise<Judged>;
   predicate(input: string, questions: Question[]): Promise<Judged>;
 }
 
-// Code and JSON tokenize nearer 3 characters per token than 4, so this over-
-// rather than under-estimates.
-const tokensFor = (chars: number) => Math.ceil(chars / 3);
+// A call that failed after the provider may have billed it: a timeout, or a reply
+// that can't be used. `costUsd` is set when the reply still said what it cost.
+export class BilledCallError extends Error {
+  readonly costUsd: number | undefined;
+  // `cause` keeps the original error attached, for a stack trace that shows both.
+  constructor(message: string, costUsd?: number, cause?: unknown) {
+    super(message, { cause });
+    this.name = "BilledCallError";
+    this.costUsd = costUsd;
+  }
+}
+
+// Sends one request. An HTTP error or a refused connection was never billed, so
+// it's passed on as it is; a timeout may have been, because the provider can
+// finish the work after we stop waiting.
+async function send<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (error) {
+    if (error instanceof OpenAI.APIConnectionTimeoutError)
+      throw new BilledCallError("the request timed out", undefined, error);
+    throw error;
+  }
+}
+
+// Code and JSON tokenize nearer 3 characters per token than 4, and the API adds
+// its own wrapping to every request (about 110 tokens on the calls recorded in
+// triage-results/), so this over- rather than under-estimates. Every question
+// is sent with its own copy of the levels.
+const WRAPPING_TOKENS = 150;
+const tokensFor = (input: string, questions: Question[], levels: readonly Level[] = []) =>
+  Math.ceil((input.length + JSON.stringify(questions.map((q) => ({ ...q, levels }))).length) / 3) + WRAPPING_TOKENS;
 
 // ---------- Decisions ----------
 
@@ -31,16 +60,26 @@ export const DECISIONS_MODEL = "gpt-6-luna";
 // $ per input token. Output tokens were 0 on every response #17 recorded.
 export const DECISIONS_INPUT_PRICE = 0.1 / 1e6;
 
-// The parts of a Decisions response the tools read, as the API returns them.
-export type DecisionResponse = {
-  answers: { name: string | null; type: string; score?: number; probability?: number }[];
-  usage: { input_tokens: number; output_tokens: number };
-};
+// The parts of a Decisions response the tools read, checked before use: a
+// missing `input_tokens` would otherwise make the cost NaN.
+const DecisionResponse = z.object({
+  answers: z.array(
+    z.object({
+      name: z.string().nullable(),
+      type: z.string(),
+      score: z.number().optional(),
+      probability: z.number().optional(),
+    }),
+  ),
+  usage: z.object({ input_tokens: z.number().nonnegative(), output_tokens: z.number().nonnegative() }),
+});
+export type DecisionResponse = z.infer<typeof DecisionResponse>;
 
 // Each named answer as a number: `score` for a score question (never
 // `confidence`, which #17 found isn't a relevance signal), `probability` for a
 // predicate, and null for a refusal or anything else.
-export function parseDecision(d: DecisionResponse): { answers: Record<string, number | null>; costUsd: number } {
+export function parseDecision(response: unknown): { answers: Record<string, number | null>; costUsd: number } {
+  const d = DecisionResponse.parse(response);
   const answers: Record<string, number | null> = {};
   for (const a of d.answers) {
     if (!a.name) continue;
@@ -52,12 +91,16 @@ export function parseDecision(d: DecisionResponse): { answers: Record<string, nu
 export function decisionsDecide(client: OpenAI): Decide {
   async function call(input: string, questions: OpenAI.DecisionCreateParams["questions"]): Promise<Judged> {
     const started = performance.now();
-    const d = await client.decisions.create({ model: DECISIONS_MODEL, input, questions });
-    return { ...parseDecision(d), ms: Math.round(performance.now() - started) };
+    const d = await send(() => client.decisions.create({ model: DECISIONS_MODEL, input, questions }));
+    try {
+      return { ...parseDecision(d), ms: Math.round(performance.now() - started) };
+    } catch (error) {
+      throw new BilledCallError("the reply doesn't have the Decisions API's shape", undefined, error);
+    }
   }
   return {
     backend: "decisions",
-    estimateUsd: (chars) => tokensFor(chars) * DECISIONS_INPUT_PRICE,
+    estimateUsd: (input, questions, levels) => tokensFor(input, questions, levels) * DECISIONS_INPUT_PRICE,
     score: (input, questions, levels) =>
       call(
         input,
@@ -85,6 +128,19 @@ const GPT_OSS_PRICES = { input: 0.018 / 1e6, output: 0.09 / 1e6 };
 // Output allowance per question for the estimate: a short label or a boolean.
 const GPT_OSS_OUTPUT_PER_QUESTION = 40;
 
+// The parts of a chat completion the tools read. OpenRouter adds `cost` (in $) to
+// `usage`; the SDK's type doesn't declare it.
+const Completion = z.object({
+  choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }) })),
+  usage: z
+    .object({
+      prompt_tokens: z.number().nonnegative().default(0),
+      completion_tokens: z.number().nonnegative().default(0),
+      cost: z.number().nonnegative().optional(),
+    })
+    .nullish(),
+});
+
 export function gptOssDecide(client: OpenAI): Decide {
   // One structured-output call answers every question at once: a JSON object
   // with one property per question name. `values` is the JSON Schema each
@@ -98,27 +154,35 @@ export function gptOssDecide(client: OpenAI): Decide {
       additionalProperties: false,
     };
     const asked = questions.map((q) => `- ${q.name}: ${q.instructions}`).join("\n");
-    const r = await client.chat.completions.create({
-      model: GPT_OSS_MODEL,
-      messages: [{ role: "user", content: `${input}\n\nAnswer each of these:\n${asked}` }],
-      response_format: { type: "json_schema", json_schema: { name: "answers", strict: true, schema } },
-      reasoning_effort: "low",
-    });
-    const content = r.choices[0]?.message.content;
-    if (!content) throw new Error("gpt-oss-20b returned no content");
-    const parsed = JSON.parse(content) as Record<string, unknown>;
-    // OpenRouter adds `cost` (in $) to `usage`; the SDK's type doesn't declare it.
-    const usage = r.usage as (OpenAI.CompletionUsage & { cost?: number }) | undefined;
-    const costUsd =
-      usage?.cost ??
-      (usage?.prompt_tokens ?? 0) * GPT_OSS_PRICES.input + (usage?.completion_tokens ?? 0) * GPT_OSS_PRICES.output;
+    const reply = await send(() =>
+      client.chat.completions.create({
+        model: GPT_OSS_MODEL,
+        messages: [{ role: "user", content: `${input}\n\nAnswer each of these:\n${asked}` }],
+        response_format: { type: "json_schema", json_schema: { name: "answers", strict: true, schema } },
+        reasoning_effort: "low",
+      }),
+    );
+    // From here on the call is billed, so every failure carries its cost if known.
+    // `safeParse` returns a result object instead of throwing.
+    const checked = Completion.safeParse(reply);
+    if (!checked.success) throw new BilledCallError("the reply doesn't have a chat completion's shape");
+    const { choices, usage } = checked.data;
+    const costUsd = usage
+      ? (usage.cost ?? usage.prompt_tokens * GPT_OSS_PRICES.input + usage.completion_tokens * GPT_OSS_PRICES.output)
+      : undefined;
+    const content = choices[0]?.message.content;
+    if (!content) throw new BilledCallError("gpt-oss-20b returned no content", costUsd);
+    const parsed = parseAnswers(content);
+    if (!parsed) throw new BilledCallError("gpt-oss-20b's answer isn't a JSON object", costUsd);
+    if (costUsd === undefined) throw new BilledCallError("gpt-oss-20b's reply has no usage, so its cost is unknown");
     const answers = Object.fromEntries(questions.map((q) => [q.name, toNumber(parsed[q.name])]));
     return { answers, costUsd, ms: Math.round(performance.now() - started) };
   }
   return {
     backend: "gpt-oss-20b",
-    estimateUsd: (chars, questions) =>
-      tokensFor(chars) * GPT_OSS_PRICES.input + questions * GPT_OSS_OUTPUT_PER_QUESTION * GPT_OSS_PRICES.output,
+    estimateUsd: (input, questions, levels) =>
+      tokensFor(input, questions, levels) * GPT_OSS_PRICES.input +
+      questions.length * GPT_OSS_OUTPUT_PER_QUESTION * GPT_OSS_PRICES.output,
     score: (input, questions, levels) => {
       const labels = levels.map((l) => l.label);
       const guide = levels.map((l) => `${l.label}: ${l.description}`).join("\n");
@@ -130,6 +194,15 @@ export function gptOssDecide(client: OpenAI): Decide {
     predicate: (input, questions) =>
       call(input, questions, { type: "boolean" }, (v) => (typeof v === "boolean" ? Number(v) : null)),
   };
+}
+
+// The model's JSON object, or undefined when it wrote anything else.
+function parseAnswers(content: string): Record<string, unknown> | undefined {
+  try {
+    return z.record(z.string(), z.unknown()).parse(JSON.parse(content));
+  } catch {
+    return undefined;
+  }
 }
 
 // ---------- choosing one ----------

@@ -3,8 +3,9 @@
 // `score` (never `confidence`), and priced by input tokens; gpt-oss answers are
 // mapped from labels and booleans to the same numbers.
 import { describe, expect, test } from "bun:test";
-import type OpenAI from "openai";
+import OpenAIClient from "openai";
 import {
+  BilledCallError,
   DECISIONS_INPUT_PRICE,
   type DecisionResponse,
   decideFromEnv,
@@ -32,6 +33,46 @@ describe("parseDecision", () => {
     expect(parsed.answers).toEqual({ C01: 2.6, C02: 0.3, C03: null, calls_exec: 0.91 });
     expect(parsed.costUsd).toBeCloseTo(4_000 * DECISIONS_INPUT_PRICE);
   });
+
+  test("refuses a response without input_tokens instead of pricing it NaN", () => {
+    expect(() => parseDecision({ ...RESPONSE, usage: { output_tokens: 0 } })).toThrow();
+  });
+});
+
+// The error a promise rejects with, so a test can look at its fields.
+const failure = (p: Promise<unknown>) => p.then(() => undefined).catch((e: unknown) => e);
+const ASK = [{ name: "x", instructions: "a" }];
+
+describe("calls that fail after they were billed", () => {
+  test("a Decisions reply in another shape is billed at an unknown cost", async () => {
+    const e = await failure(decisionsDecide(fakeClient({ answers: [] })).predicate("input", ASK));
+    expect(e).toBeInstanceOf(BilledCallError);
+    expect((e as BilledCallError).costUsd).toBeUndefined();
+  });
+
+  for (const content of [null, "not json", "[1]"])
+    test(`a gpt-oss reply of ${content} still carries what it cost`, async () => {
+      const reply = {
+        choices: [{ message: { content } }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0.2 },
+      };
+      const e = await failure(gptOssDecide(fakeClient(reply)).predicate("input", ASK));
+      expect(e).toBeInstanceOf(BilledCallError);
+      expect((e as BilledCallError).costUsd).toBe(0.2);
+    });
+
+  test("a timeout counts as billed, an HTTP error doesn't", async () => {
+    const failing = (error: Error) =>
+      ({ decisions: { create: () => Promise.reject(error) } }) as unknown as OpenAIClient;
+    const timeout = await failure(
+      decisionsDecide(failing(new OpenAIClient.APIConnectionTimeoutError())).predicate("input", ASK),
+    );
+    expect(timeout).toBeInstanceOf(BilledCallError);
+    const http = await failure(
+      decisionsDecide(failing(new OpenAIClient.APIError(500, undefined, "down", undefined))).predicate("input", ASK),
+    );
+    expect(http).not.toBeInstanceOf(BilledCallError);
+  });
 });
 
 // A stand-in for the OpenAI client with only the call a backend makes. The
@@ -41,7 +82,7 @@ function fakeClient(reply: unknown, seen: unknown[] = []) {
     seen.push(body);
     return reply;
   };
-  return { decisions: { create }, chat: { completions: { create } } } as unknown as OpenAI;
+  return { decisions: { create }, chat: { completions: { create } } } as unknown as OpenAIClient;
 }
 
 describe("decisionsDecide", () => {

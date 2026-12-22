@@ -16,6 +16,7 @@ import { branchTo, replayRunner, userMessagesOf } from "./replay";
 import { DESTRUCTIVE_ANNOTATIONS, type SessionsDeps, sessionId, sum, WRITE_ANNOTATIONS } from "./shared";
 import { applyConfigPatch, ConfigPatch } from "./spec";
 import { costOf, isPaused, isRunning, isUnfinished } from "./turns";
+import type { WriteGate } from "./write-gate";
 
 export const MAX_REPLAY = 5;
 // A replay's cost estimate may be rough, but not hide most of the real cost.
@@ -32,7 +33,7 @@ const experimentName = z
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "kebab-case, e.g. compaction-trigger")
   .max(60);
 
-export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOwn: FindOwn): void {
+export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOwn: FindOwn, gate: WriteGate): void {
   const { api, clock } = deps;
   const replay = replayRunner(api, clock);
   const spawn =
@@ -41,6 +42,17 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       // A background replay has nobody to report to, so a failure is logged.
       task.catch((error) => console.error("replay failed:", error));
     });
+
+  // A write's handler, run while no other write touches the same Session.
+  const oneAtATime = <A extends { session_id: string }>(write: (args: A) => Promise<CallToolResult>) =>
+    guarded((args: A) => gate.exclusive(args.session_id, () => write(args)));
+
+  // Between two replayed Turns nothing is running, but the replay is about to
+  // chain its next Turn, so an in-place write would end up beside it.
+  const replayRefusal = (id: string): CallToolResult | undefined =>
+    gate.isReplaying(id)
+      ? refuse(`Session ${id} is still replaying`, "wait until its `replay` tag is done, or cancel_session it first")
+      : undefined;
 
   const WriteResult = z.object({
     provenance: z.literal("observed"),
@@ -74,7 +86,7 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       outputSchema: WriteResult,
       annotations: WRITE_ANNOTATIONS,
     },
-    guarded(async (args) => {
+    oneAtATime(async (args) => {
       const loaded = await loadSource(args.session_id, args.from_turn_id, args.caller_session_id);
       if (isRefusal(loaded)) return loaded;
       const { own, session, turns, source } = loaded;
@@ -90,6 +102,8 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
           paused: turns.some(isPaused),
         });
         if (refused) return refused;
+        const replaying = replayRefusal(session.id);
+        if (replaying) return replaying;
         return startInPlace(
           session,
           { input: [message], previousTurnId: source.id },
@@ -126,7 +140,9 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       const tags = withReplay(replayTags(session.id, source.id, own, args.experiment), { status: "running" });
       const created = await api.createSession({ spec: spec.spec, metadata: tags });
       const inputs = [...replayed.map(userMessagesOf), [message]];
-      spawn(replay(created.id, tags, inputs));
+      const stop = gate.startReplay(created.id);
+      // `finally` runs however the replay ends, and passes its result or error on.
+      spawn(replay(created.id, tags, inputs, stop).finally(() => gate.endReplay(created.id)));
       return ok({
         provenance: "observed" as const,
         citation: { session_id: created.id },
@@ -153,7 +169,7 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       outputSchema: WriteResult,
       annotations: WRITE_ANNOTATIONS,
     },
-    guarded(async (args) => {
+    oneAtATime(async (args) => {
       const loaded = await loadSource(args.session_id, args.turn_id, args.caller_session_id);
       if (isRefusal(loaded)) return loaded;
       const { own, session, turns, source } = loaded;
@@ -165,6 +181,8 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
         paused: turns.some(isPaused),
       });
       if (refused) return refused;
+      const replaying = replayRefusal(session.id);
+      if (replaying) return replaying;
       // Only a Turn from before TrueForge 0.185 can hold anything else: an Approval answer.
       const input = userMessagesOf(source);
       if (!input.length || input.length !== (source.input ?? []).length)
@@ -191,7 +209,7 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       outputSchema: WriteResult,
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
-    guarded(async (args) => {
+    oneAtATime(async (args) => {
       const own = await ownOrRefuse(findOwn, args.caller_session_id);
       if (isRefusal(own)) return own;
       const session = await api.getSession(args.session_id);
@@ -200,6 +218,16 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       if (refused) return refused;
       const tip = await api.tipTurnId(session.id);
       const tipTurn = tip ? await api.getTurn(session.id, tip) : undefined;
+      // A replay is stopped first, so it can't start its next Turn after the cancel below.
+      const stoppedReplay = gate.stopReplay(session.id);
+      if (stoppedReplay && !(tipTurn && isUnfinished(tipTurn)))
+        return ok({
+          provenance: "observed" as const,
+          citation: { session_id: session.id },
+          mode: "cancel" as const,
+          status: "cancelled",
+          note: "the replay was between Turns, and starts no other",
+        });
       // A paused Turn waits on an answer nobody may give, so it can be cancelled too.
       if (!tipTurn || !isUnfinished(tipTurn))
         return refuse(

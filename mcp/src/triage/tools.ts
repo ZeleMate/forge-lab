@@ -7,17 +7,25 @@
 
 import type { CallToolResult, McpServer, ToolAnnotations } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { Clock } from "../clock";
 import { fitList, guarded, listCut, maxChars, ok, refuse, SourceCitation } from "../result";
 import { classify, refusalFor } from "../sessions/access";
 import type { SessionEvent, SessionsApi } from "../sessions/api";
 import { excerpt, SessionCitation, textOf } from "../sessions/project";
+import { sum } from "../sessions/shared";
 import { allEvents, EVENTS_PAGE_SIZE } from "../sessions/turns";
 import type { Snapshot } from "../source/snapshot";
 import type { Budget } from "./budget";
 import { type Candidate, candidateFor } from "./candidates";
-import type { Decide, Judged, Level, Question } from "./decide";
+import { BilledCallError, type Decide, type Judged, type Level, type Question } from "./decide";
 
-export type TriageDeps = { decide: Decide | undefined; budget: Budget; source: Snapshot; sessions: SessionsApi };
+export type TriageDeps = {
+  decide: Decide | undefined;
+  budget: Budget;
+  source: Snapshot;
+  sessions: SessionsApi;
+  clock: Clock;
+};
 
 // Read-only, so no Approval gate (#8), but not idempotent (a judge's answers
 // vary) and open-world (it calls an outside API).
@@ -37,6 +45,13 @@ const SEARCHED_EVENTS = MAX_EVENT_PAGES * EVENTS_PAGE_SIZE;
 // check_events runs one call per event; this many run at once.
 export const CONCURRENCY = 4;
 const EVENT_CHARS = 2_000;
+// check_events starts no judge call after this long. MCP gives up on a tool at
+// 120 s and a stuck judge call takes up to 30 s, so the answers already paid for
+// still get back in time.
+export const JUDGE_WINDOW_MS = 80_000;
+// Free text the model writes goes to an outside API, so it's kept short: enough
+// for a question or a predicate, not for a chat pasted into one.
+const FREE_TEXT_CHARS = 300;
 
 // The four levels #17 measured with; they are the real prompt for `score`.
 export const LEVELS: readonly Level[] = [
@@ -51,6 +66,13 @@ export const LEVELS: readonly Level[] = [
     description: "A primary place to read: it implements or defines the mechanism the question asks about.",
   },
 ];
+
+// What a judge call came to: its answers, or why there are none. Either way
+// with what it cost: a call can be billed and still give no usable answer.
+type Outcome =
+  | { ok: true; answers: Judged["answers"]; costUsd: number }
+  | { ok: false; reason: string; costUsd: number };
+const unjudged = (reason: string, costUsd = 0): Outcome => ({ ok: false, reason, costUsd });
 
 type Ranked = { citation: SourceCitation; score: number; level: string };
 
@@ -84,49 +106,59 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
     return { day: s.day, spent_today_usd: s.spentUsd, cap_usd: s.capUsd, left_usd: s.leftUsd };
   };
 
-  // Why a call can't run now, or undefined when it can.
-  function blocked(estimateUsd: number): string | undefined {
-    if (!decide) return "no triage backend: neither OPENAI_API_KEY nor OPENROUTER_API_KEY is set in mcp/.env";
-    if (!budget.allows(estimateUsd)) {
-      const s = budget.status();
-      return `the daily triage budget is spent ($${s.spentUsd.toFixed(4)} of $${s.capUsd.toFixed(2)} on ${s.day} UTC)`;
-    }
-    return undefined;
-  }
-
-  // One judged call, its cost added to the budget, or the reason it failed.
+  // One judged call, its cost added to the budget, or the reason it has no
+  // answers and what it cost anyway. The estimate is set aside before the call,
+  // so calls running at once can't pass the cap together.
   async function judge(
-    inputChars: number,
-    questionCount: number,
+    input: string,
+    questions: Question[],
+    levels: readonly Level[],
     run: (d: Decide) => Promise<Judged>,
-  ): Promise<Judged | string> {
-    if (!decide) return blocked(0) ?? "no triage backend";
-    const why = blocked(decide.estimateUsd(inputChars, questionCount));
-    if (why) return why;
-    let judged: Judged;
-    try {
-      judged = await run(decide);
-    } catch (error) {
-      return `the ${decide.backend} call failed: ${error instanceof Error ? error.message : String(error)}`;
-    }
-    // Outside the try: a failed counter write must not discard a paid answer.
-    try {
-      budget.spend(judged.costUsd);
-    } catch (error) {
-      console.error(
-        `triage: couldn't record $${judged.costUsd} of spend: ${error instanceof Error ? error.message : String(error)}`,
+  ): Promise<Outcome> {
+    if (!decide) return unjudged("no triage backend: neither OPENAI_API_KEY nor OPENROUTER_API_KEY is set in mcp/.env");
+    const estimateUsd = decide.estimateUsd(input, questions, levels);
+    const reserved = budget.reserve(estimateUsd);
+    if (!reserved) {
+      const s = budget.status();
+      return unjudged(
+        `the daily triage budget is spent, or what's left doesn't cover this call ($${s.spentUsd.toFixed(4)} of $${s.capUsd.toFixed(2)} on ${s.day} UTC)`,
       );
     }
-    return judged;
+    // Adds the call's cost to the budget: the estimate when the real cost is
+    // unknown or isn't a price. Logged, not thrown, when it can't be saved: a
+    // failed counter write must not discard a paid answer.
+    const settle = (costUsd: number | undefined): number => {
+      const usd = costUsd !== undefined && Number.isFinite(costUsd) && costUsd >= 0 ? costUsd : estimateUsd;
+      try {
+        reserved.settle(usd);
+      } catch (error) {
+        console.error(`triage: couldn't save $${usd} of spend: ${error instanceof Error ? error.message : error}`);
+      }
+      return usd;
+    };
+    try {
+      const judged = await run(decide);
+      return { ok: true, answers: judged.answers, costUsd: settle(judged.costUsd) };
+    } catch (error) {
+      const reason = `the ${decide.backend} call failed: ${error instanceof Error ? error.message : String(error)}`;
+      if (error instanceof BilledCallError) return unjudged(reason, settle(error.costUsd));
+      reserved.release();
+      return unjudged(reason);
+    }
   }
 
   // The fields of a result where nothing was judged, plus whatever `extra` adds.
-  function unscoredResult<P extends "source" | "observed", E extends object>(provenance: P, reason: string, extra?: E) {
+  function unscoredResult<P extends "source" | "observed", E extends object>(
+    provenance: P,
+    reason: string,
+    costUsd: number,
+    extra?: E,
+  ) {
     return {
       provenance,
       status: "unscored" as const,
       reason,
-      cost_usd: 0,
+      cost_usd: costUsd,
       budget: budgetView(),
       ...(extra as E),
     };
@@ -141,7 +173,7 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
         question: z
           .string()
           .min(10)
-          .max(300)
+          .max(FREE_TEXT_CHARS)
           .describe("The question the files should answer, in your own words: it goes to an outside API."),
         paths: z
           .array(z.string().min(1))
@@ -181,12 +213,12 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
         return refuse("none of the paths is a file in the snapshot", "pass paths that search_text returned");
 
       const { input, questions, id } = buildScoreRequest(candidates, args.question);
-      const result = await judge(input.length, questions.length, (d) => d.score(input, questions, LEVELS));
+      const result = await judge(input, questions, LEVELS, (d) => d.score(input, questions, LEVELS));
 
-      if (typeof result === "string")
+      if (!result.ok)
         return ok(
           fitList(
-            unscoredResult("source", result, {
+            unscoredResult("source", result.reason, result.costUsd, {
               unscored: [...unscored, ...candidates.map((c) => ({ path: c.path, reason: "not judged" }))],
             }),
             "ranked",
@@ -235,7 +267,8 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
     instructions: z
       .string()
       .min(10)
-      .describe('A concrete action the event shows, e.g. "This event calls the tool exec."'),
+      .max(FREE_TEXT_CHARS)
+      .describe('A concrete action the event shows, e.g. "This event calls the tool exec." It goes to an outside API.'),
   });
 
   server.registerTool(
@@ -273,7 +306,7 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       }),
       annotations: TRIAGE_ANNOTATIONS,
     },
-    guarded(async (args): Promise<CallToolResult> => {
+    guarded(async (args, signal): Promise<CallToolResult> => {
       const names = args.predicates.map((p) => p.name);
       if (new Set(names).size !== names.length) return refuse("two predicates share a name", "give each a unique name");
       // Event text goes to an outside API, so only Experiment Sessions without
@@ -291,42 +324,45 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
 
       // Every call is checked against the budget on its own, so the events
       // judged before the cap is reached keep their answers.
-      let costUsd = 0;
+      const lastStart = deps.clock.now() + JUDGE_WINDOW_MS;
       const results = await mapLimit(events, CONCURRENCY, async (e) => {
+        // Nobody reads the answers of a cancelled call, so don't pay for more.
+        if (signal.aborted) return unjudged("the call was cancelled");
+        if (deps.clock.now() > lastStart) return unjudged("not judged: the judge was too slow; ask for fewer events");
         const input = eventInput(e);
-        const judged = await judge(input.length, names.length, (d) => d.predicate(input, args.predicates));
-        if (typeof judged !== "string") costUsd += judged.costUsd;
-        return judged;
+        return judge(input, args.predicates, [], (d) => d.predicate(input, args.predicates));
       });
+      const costUsd = sum(results.map((r) => r.costUsd));
       const rows = events.map((e, i) => {
         const judged = results[i];
-        const answers =
-          judged && typeof judged !== "string"
-            ? Object.fromEntries(names.map((n) => [n, judged.answers[n] ?? null]))
-            : Object.fromEntries(names.map((n) => [n, null]));
+        const answers = judged?.ok
+          ? Object.fromEntries(names.map((n) => [n, judged.answers[n] ?? null]))
+          : Object.fromEntries(names.map((n) => [n, null]));
         return {
           citation: { session_id: args.session_id, turn_id: args.turn_id, event_id: e.id },
           type: e.type,
           answers,
-          ...(typeof judged === "string" ? { unscored: judged } : {}),
+          ...(judged && !judged.ok ? { unscored: judged.reason } : {}),
         };
       });
-      const firstFailure = results.find((r) => typeof r === "string");
-      const allFailed = results.length > 0 && results.every((r) => typeof r === "string");
+      const firstFailure = results.find((r) => !r.ok);
+      const allFailed = results.every((r) => !r.ok);
       const cutField = cut ? { events_cut: true } : {};
       if (!events.length) {
         const where = cut ? `the first ${SEARCHED_EVENTS} events of this Turn` : "this Turn";
         return ok(
           fitList(
-            unscoredResult("observed", `no events of those types in ${where}`, cutField),
+            unscoredResult("observed", `no events of those types in ${where}`, 0, cutField),
             "events",
             rows,
             args.max_chars,
           ),
         );
       }
-      if (allFailed && typeof firstFailure === "string")
-        return ok(fitList(unscoredResult("observed", firstFailure, cutField), "events", rows, args.max_chars));
+      if (allFailed && firstFailure && !firstFailure.ok)
+        return ok(
+          fitList(unscoredResult("observed", firstFailure.reason, costUsd, cutField), "events", rows, args.max_chars),
+        );
       return ok(
         fitList(
           {
