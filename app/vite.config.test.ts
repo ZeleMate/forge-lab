@@ -64,6 +64,17 @@ describe("the running dev server", () => {
     expect(res.status).toBe(403);
   });
 
+  // Mermaid's image node loads its URL without asking, so without this a diagram in an
+  // answer could send the chat to any server.
+  test("the page may load images and connect only to its own server", async () => {
+    const html = await (await fetch(`${origin}/`, { headers: { accept: "text/html" } })).text();
+    const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1]?.split("; ");
+    expect(policy).toContain("img-src 'self' data: blob:");
+    expect(policy).toContain("connect-src 'self'");
+    // A policy counts only from where it stands, so nothing that loads may come before it.
+    expect(html.slice(0, html.indexOf("Content-Security-Policy"))).not.toMatch(/<(img|link|style)\b/);
+  });
+
   test("the page can't be framed", async () => {
     const res = await fetch(`${origin}/`, { headers: { accept: "text/html" } });
     expect(res.status).toBe(200);

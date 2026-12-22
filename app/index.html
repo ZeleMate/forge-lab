@@ -2,6 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      What the page may load, enforced by the browser. Answers are drawn as markdown and
+      Mermaid diagrams, and a diagram's image node fetches any URL without asking, so
+      injected text could send the chat out in one. The page therefore talks only to
+      this server, plus Google Fonts for the UI SDK's font. No `script-src`: Vite's dev
+      server puts an inline script in the page. It's here and not a header, because a
+      browser that cached the page keeps its old headers.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; frame-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cartographer</title>
   </head>
