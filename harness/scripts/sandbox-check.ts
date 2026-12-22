@@ -8,7 +8,7 @@
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
 import { saveRecord } from "@forge-lab/lib/record";
 import {
@@ -22,10 +22,16 @@ import {
 } from "@forge-lab/lib/trueforge";
 
 const REAL_HOME = homedir();
-const REPO_ENV = resolve(import.meta.dir, "../../.env"); // the repo-root .env holding the OpenRouter key
+// The .env holding the OpenRouter key. A git worktree has none of its own, so this
+// asks git for the main checkout: the folder that holds the shared `.git`. Only the
+// path is used here; nothing reads the file.
+const gitDir = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+  cwd: import.meta.dir,
+});
+const REPO_ENV = join(dirname(gitDir.stdout.toString().trim()), ".env");
 
 // `test -r` fails on a missing file too, and would then print BLOCKED without
-// having tested anything. In a git worktree the repo's .env doesn't exist.
+// having tested anything.
 const ZSHRC = `${REAL_HOME}/.zshrc`;
 const missing = [ZSHRC, REPO_ENV].filter((file) => !existsSync(file));
 if (missing.length > 0) {
