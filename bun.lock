@@ -60,6 +60,9 @@
     },
     "lib": {
       "name": "@forge-lab/lib",
+      "dependencies": {
+        "zod": "4.6.7",
+      },
     },
     "mcp": {
       "name": "@forge-lab/mcp",

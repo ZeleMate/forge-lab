@@ -44,10 +44,16 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 }
 
 export async function serverVersion(): Promise<string> {
-  const res = await fetch(`${ORIGIN}/healthz`).catch(() => null);
-  if (!res?.ok) return "unreachable";
-  const body = (await res.json()) as { version?: string };
-  return body.version ?? "?";
+  // Something else on the port may never answer, or answer with a web page:
+  // neither is TrueForge, so both count as unreachable.
+  try {
+    const res = await fetch(`${ORIGIN}/healthz`, { signal: AbortSignal.timeout(2_000) });
+    if (!res.ok) return "unreachable";
+    const body = (await res.json()) as { version?: string } | null;
+    return body?.version ?? "?";
+  } catch {
+    return "unreachable";
+  }
 }
 
 // Only the fields we read. Everything else in the payloads is ignored.
@@ -91,11 +97,14 @@ function pageSize(path: string): number {
 // Every item of a list endpoint, following `next_page_token` across pages.
 export async function listAll<T>(path: string): Promise<T[]> {
   const out: T[] = [];
+  const limit = pageSize(path);
   let token: string | null | undefined;
   do {
-    const q = new URLSearchParams({ limit: String(pageSize(path)), ...(token ? { page_token: token } : {}) });
+    const q = new URLSearchParams({ limit: String(limit), ...(token ? { page_token: token } : {}) });
     const page = await api<T[]>("GET", `${path}${path.includes("?") ? "&" : "?"}${q}`);
     out.push(...page.data);
+    // A full page with no word on whether more follow would silently cut the list.
+    if (!page.pagination && page.data.length >= limit) throw new Error(`GET ${path}: a full page without pagination`);
     token = page.pagination?.next_page_token;
   } while (token);
   return out;
@@ -216,15 +225,7 @@ export async function runTurn(
 }
 
 export async function allEvents(sessionId: string, turnId: string): Promise<Event[]> {
-  const out: Event[] = [];
-  let token: string | null | undefined;
-  do {
-    const q = new URLSearchParams({ limit: "100", ...(token ? { page_token: token } : {}) });
-    const page = await api<Event[]>("GET", `/sessions/${sessionId}/turns/${turnId}/events?${q}`);
-    out.push(...page.data);
-    token = page.pagination?.next_page_token;
-  } while (token);
-  return out;
+  return listAll<Event>(`/sessions/${sessionId}/turns/${turnId}/events`);
 }
 
 // Pull the facts we care about out of one Turn's events.

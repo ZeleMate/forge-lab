@@ -11,7 +11,7 @@ case "$file" in
   # Recorded output stays as it was written; Biome skips it too.
   *-results/*) ;;
   *.ts|*.tsx|*.js|*.mjs|*.cjs|*.json|*.jsonc)
-    (cd "$root" && bun x biome check --write --no-errors-on-unmatched --files-ignore-unknown=true "$file") >/dev/null 2>&1
+    (cd "$root" && bun x --no-install biome check --write --no-errors-on-unmatched --files-ignore-unknown=true "$file") >/dev/null 2>&1
     ;;
 esac
 exit 0

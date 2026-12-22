@@ -132,6 +132,9 @@ process.on("SIGINT", () => {
   void shutdown(0);
 });
 process.on("SIGTERM", () => void shutdown(0));
+// Closing the terminal tab. Without a handler it ends dev.ts at once, with no
+// `exit` event, and TrueForge would go on serving its API with no login.
+process.on("SIGHUP", () => void shutdown(0));
 // Last resort if dev.ts dies some other way: detached children would outlive it.
 process.on("exit", () => {
   for (const { proc } of children) if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
@@ -184,6 +187,7 @@ await checkPortsFree(withMcp, withApp);
 
 // 1. The snapshot fetch and TrueForge, in parallel. The snapshot runs as a
 // child, not an import: `ensure()` calls process.exit(1) on failure.
+// The MCP server gets the same variable, or it would read another folder's snapshot.
 const snapshotEnv: Record<string, string> = { ...baseEnv };
 if (process.env.SOURCE_SNAPSHOT_DIR) snapshotEnv.SOURCE_SNAPSHOT_DIR = process.env.SOURCE_SNAPSHOT_DIR;
 const snapshot = start("snap", [BUN, "scripts/snapshot.ts", "ensure"], {
@@ -209,7 +213,7 @@ if (snapshotCode !== 0) await fail(`the Source Snapshot fetch failed (exit ${sna
 // 3. The MCP server, started from the repo root so no folder's .env loads
 // implicitly; mcp/.env is its only way in.
 if (withMcp) {
-  start("mcp", [BUN, "--env-file=mcp/.env", mcpEntry], { cwd: REPO_ROOT, env: baseEnv });
+  start("mcp", [BUN, "--env-file=mcp/.env", mcpEntry], { cwd: REPO_ROOT, env: snapshotEnv });
   if (!(await waitFor(() => portOpen(PORTS.mcp), 60_000))) await fail(`the MCP server didn't open port ${PORTS.mcp}`);
 } else {
   console.log("dev: no mcp/server.ts yet, skipping the MCP server");

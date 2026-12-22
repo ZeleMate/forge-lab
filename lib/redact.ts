@@ -10,9 +10,17 @@
 
 import { homedir } from "node:os";
 import { basename } from "node:path";
+import { z } from "zod";
 import { listAll } from "./trueforge";
 
-type SessionRow = { id: string; title?: string | null; metadata?: Record<string, string> };
+// The fields read from a row of GET /sessions, checked because a renamed one
+// would otherwise pass for "no titles", and a Record would go out unredacted.
+const SessionRow = z.object({
+  id: z.string(),
+  title: z.string().nullish(),
+  metadata: z.record(z.string(), z.string()).nullish(),
+  metrics: z.object({ total_turns: z.number() }).nullish(),
+});
 export type ChatTitle = { id: string; title: string };
 
 // A title at least this long is redacted wherever it appears: it's specific
@@ -25,10 +33,16 @@ const PLAIN_MIN = 12;
 const MAX_DEPTH = 4;
 
 export async function chatTitles(): Promise<ChatTitle[]> {
-  const sessions = await listAll<SessionRow>("/sessions");
-  return sessions.flatMap((s) =>
-    !s.metadata?.experiment && s.title && s.title.trim() !== "" ? [{ id: s.id, title: s.title }] : [],
-  );
+  const chats = z
+    .array(SessionRow)
+    .parse(await listAll<unknown>("/sessions"))
+    .filter((s) => !s.metadata?.experiment);
+  const titles = chats.flatMap((s) => (s.title?.trim() ? [{ id: s.id, title: s.title }] : []));
+  // TrueForge titles a chat with its first message, so chats that ran and not one
+  // title mean the field moved, not that there's nothing to redact.
+  if (titles.length === 0 && chats.some((s) => (s.metrics?.total_turns ?? 0) > 0))
+    throw new Error("no chat in GET /sessions has a title, so its response may have changed");
+  return titles;
 }
 
 // `text` escaped `depth` times, as JSON writes it inside that many strings.
@@ -40,20 +54,36 @@ function escaped(text: string, depth: number): string {
 
 // Every string to replace for one title, most escaped first, so a shorter form
 // never splits a longer one. `Set` drops the repeats: a title with no quote or
-// backslash reads the same at every depth.
+// backslash reads the same at every depth. A title that holds the home folder is
+// also looked for as redactHome leaves it, since that runs first.
 export function titleForms(title: string): string[] {
   const forms: string[] = [];
-  for (let d = MAX_DEPTH; d >= 0; d--) {
-    if (title.trim().length >= PLAIN_MIN) {
-      forms.push(escaped(title, d));
-      continue;
+  for (const spelled of new Set([title, redactHome(title)])) {
+    for (let d = MAX_DEPTH; d >= 0; d--) {
+      if (!isShort(title)) {
+        forms.push(escaped(spelled, d));
+        continue;
+      }
+      // Only as a `title` field's value; with and without the space a pretty-printer adds.
+      const q = escaped('"', d);
+      const value = escaped(spelled, d);
+      forms.push(`${q}title${q}:${q}${value}${q}`, `${q}title${q}: ${q}${value}${q}`);
     }
-    // Only as a `title` field's value; with and without the space a pretty-printer adds.
-    const q = escaped('"', d);
-    const value = escaped(title, d);
-    forms.push(`${q}title${q}:${q}${value}${q}`, `${q}title${q}: ${q}${value}${q}`);
   }
   return [...new Set(forms)];
+}
+
+const isShort = (title: string) => title.trim().length < PLAIN_MIN;
+
+// What a form of a title is replaced with.
+function replacement(form: string, { id, title }: ChatTitle): string {
+  return isShort(title) ? keepKey(form, id) : mark(id);
+}
+
+// One chat's title can start with another's whole title. The longer one has to go
+// first, or its tail would stay in the text.
+function longestFirst(titles: ChatTitle[]): ChatTitle[] {
+  return [...titles].sort((a, b) => b.title.length - a.title.length);
 }
 
 // The title's longest run of characters JSON never escapes. If it's still in
@@ -78,11 +108,11 @@ export type Redaction = { text: string; replaced: number; left: string[]; suspec
 export function redactTitles(text: string, titles: ChatTitle[]): Redaction {
   let out = text;
   let replaced = 0;
-  for (const { id, title } of titles) {
-    for (const form of titleForms(title)) {
+  for (const chat of longestFirst(titles)) {
+    for (const form of titleForms(chat.title)) {
       const parts = out.split(form);
       replaced += parts.length - 1;
-      out = parts.join(form.includes("title") && title.trim().length < PLAIN_MIN ? keepKey(form, id) : mark(id));
+      out = parts.join(replacement(form, chat));
     }
   }
   const left = titles.filter(({ title }) => titleForms(title).some((f) => out.includes(f))).map((t) => t.id);
@@ -136,8 +166,9 @@ function homePatterns(home: string): string[] {
   return patterns;
 }
 
-// Not where the pattern is only the start of a longer name.
-const NOT_LONGER = "(?![A-Za-z0-9._-])";
+// Not where the pattern is only the start of a longer name. A dot counts as part
+// of one only when more of the name follows it, so a sentence can end on the path.
+const NOT_LONGER = "(?![A-Za-z0-9_-]|\\.+[A-Za-z0-9_-])";
 
 // Replaces every match of `pattern`, but not where it's only the start of a
 // longer name: the lookahead leaves `/Users/<name>x` (a different user) alone.
@@ -157,6 +188,31 @@ function escapeRegExp(s: string): string {
 // reads `/Users/<user>`. It works on a copy; `replaced` counts the home folders
 // it found split across fragments (one inside a single string is redactHome's).
 export function redactSplitHome<T>(value: T, home = homedir()): { value: T; replaced: number } {
+  return redactSplit(value, (text, from) => firstHomeMatch(text, home, from));
+}
+
+// The same for chat titles, which a model that quotes one streams in pieces too.
+export function redactSplitTitles<T>(value: T, titles: ChatTitle[]): { value: T; replaced: number } {
+  const forms = longestFirst(titles).flatMap((chat) =>
+    titleForms(chat.title).map((form) => ({ form, text: replacement(form, chat) })),
+  );
+  return redactSplit(value, (text, from) => {
+    let best: Match | undefined;
+    for (const { form, text: becomes } of forms) {
+      const start = text.indexOf(form, from);
+      // `<`, not `<=`: at the same place the first form wins, which is the longest title's.
+      if (start !== -1 && (!best || start < best.start)) best = { start, end: start + form.length, becomes };
+    }
+    return best;
+  });
+}
+
+// Where something to redact sits in a run's joined text, and what it becomes.
+type Match = { start: number; end: number; becomes: string };
+// The first match at or after `from`.
+type FindMatch = (text: string, from: number) => Match | undefined;
+
+function redactSplit<T>(value: T, find: FindMatch): { value: T; replaced: number } {
   if (value === undefined) return { value, replaced: 0 };
   const copy = JSON.parse(JSON.stringify(value)) as T;
   let replaced = 0;
@@ -177,7 +233,7 @@ export function redactSplitHome<T>(value: T, home = homedir()): { value: T; repl
         }
         visit(item);
       }
-      for (const run of runs.values()) replaced += redactRun(run, home);
+      for (const run of runs.values()) replaced += redactRun(run, find);
     } else if (isObject(node)) {
       for (const child of Object.values(node)) visit(child);
     }
@@ -217,15 +273,19 @@ function eachString(node: Json | unknown[], path: string, found: (path: string, 
   }
 }
 
-// Replaces each home folder in the run's joined text, one at a time: the
-// fragment where it starts gets the placeholder, and the rest of its characters
-// are cut from the fragments they sat in.
-function redactRun(run: Slot[], home: string): number {
+// Replaces each match in the run's joined text, one at a time: the fragment
+// where it starts gets the replacement, and the rest of its characters are cut
+// from the fragments they sat in.
+function redactRun(run: Slot[], find: FindMatch): number {
   let count = 0;
+  // The search goes on after each replacement, so one that happens to contain a
+  // match ("title of chat" is a possible title) can't be replaced forever.
+  let from = 0;
   for (;;) {
     const texts = run.map((slot) => slot.get());
-    const match = firstHomeMatch(texts.join(""), home);
+    const match = find(texts.join(""), from);
     if (!match) return count;
+    from = match.start + match.becomes.length;
     let start = 0;
     let touched = 0;
     texts.forEach((text, i) => {
@@ -233,7 +293,7 @@ function redactRun(run: Slot[], home: string): number {
       if (end > match.start && start < match.end) {
         const head = text.slice(0, Math.max(0, match.start - start));
         const tail = text.slice(Math.max(0, match.end - start));
-        run[i]?.set(head + (match.start >= start ? PLACEHOLDER : "") + tail);
+        run[i]?.set(head + (match.start >= start ? match.becomes : "") + tail);
         touched++;
       }
       start = end;
@@ -242,14 +302,17 @@ function redactRun(run: Slot[], home: string): number {
   }
 }
 
-// The earliest home folder in `text` under redactHome's rules, the longest one
-// where two start at the same place.
-function firstHomeMatch(text: string, home: string): { start: number; end: number } | undefined {
-  let best: { start: number; end: number } | undefined;
+// The earliest home folder in `text` from `from` on under redactHome's rules,
+// the longest one where two start at the same place.
+function firstHomeMatch(text: string, home: string, from: number): Match | undefined {
+  let best: Match | undefined;
   for (const pattern of homePatterns(home)) {
-    const found = new RegExp(`${pattern}${NOT_LONGER}`).exec(text);
+    // With the `g` flag, `exec` starts looking at `lastIndex`.
+    const regex = new RegExp(`${pattern}${NOT_LONGER}`, "g");
+    regex.lastIndex = from;
+    const found = regex.exec(text);
     if (!found) continue;
-    const candidate = { start: found.index, end: found.index + found[0].length };
+    const candidate = { start: found.index, end: found.index + found[0].length, becomes: PLACEHOLDER };
     if (!best || candidate.start < best.start || (candidate.start === best.start && candidate.end > best.end)) {
       best = candidate;
     }

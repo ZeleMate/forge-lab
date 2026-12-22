@@ -10,7 +10,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { chatTitles, type Redaction, redactHome, redactSplitHome, redactTitles } from "./redact";
+import { chatTitles, type Redaction, redactHome, redactSplitHome, redactSplitTitles, redactTitles } from "./redact";
 
 // Writes `value` to `file`, a fixed path (an Experiment's `observed.json`).
 // Returns the path, so a script can print where its Record went.
@@ -42,11 +42,12 @@ export async function saveRecord(dir: string, value: unknown): Promise<string> {
 
 // Redacts a file in place: a Record another tool wrote (promptfoo's
 // `promptfoo.json`), or an old one written before this module. Its text is kept
-// as it is otherwise, unless a streamed message in it spells the home folder
-// across deltas: then it's re-written in the shared format. If the titles can't be fetched, the file is moved out of
-// the repo, as writeRecord's text is, since it may already hold chat titles.
+// as it is otherwise, unless a streamed message in it spells the home folder or
+// a title across deltas: then it's re-written in the shared format. If the titles
+// can't be fetched, the file is moved out of the repo, as writeRecord's text is,
+// since it may already hold chat titles.
 export async function rewriteRecord(file: string): Promise<Redaction> {
-  const text = redactHome(redactSplitText(await Bun.file(file).text()));
+  const text = redactHome(redactSplitText(await Bun.file(file).text(), (v) => redactSplitHome(v)));
   let redacted: Redaction;
   try {
     redacted = await redactChats(text);
@@ -72,16 +73,16 @@ async function keepOutside(file: string, text: string): Promise<string> {
   return copy;
 }
 
-// JSON text with any home folder split across deltas redacted; anything else
-// (not JSON, or nothing split) comes back unchanged.
-function redactSplitText(text: string): string {
+// JSON text with whatever `redact` finds split across deltas redacted; anything
+// else (not JSON, or nothing split) comes back unchanged.
+function redactSplitText(text: string, redact: (value: unknown) => { value: unknown; replaced: number }): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
     return text;
   }
-  const { value, replaced } = redactSplitHome(parsed);
+  const { value, replaced } = redact(parsed);
   return replaced > 0 ? format(value) : text;
 }
 
@@ -93,7 +94,11 @@ function format(value: unknown): string {
 // Fetches the current titles and redacts them. A fragment left over is printed
 // as a chat id, never as the title, so the Record can be checked before commit.
 async function redactChats(text: string): Promise<Redaction> {
-  const result = redactTitles(text, await chatTitles());
+  const titles = await chatTitles();
+  const result = redactTitles(
+    redactSplitText(text, (v) => redactSplitTitles(v, titles)),
+    titles,
+  );
   for (const id of [...result.left, ...result.suspect])
     console.warn(`record: text from the title of chat ${id} may still be in this Record; check it before committing`);
   return result;

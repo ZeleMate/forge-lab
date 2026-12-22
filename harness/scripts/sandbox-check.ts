@@ -6,6 +6,7 @@
 // Uses the cheap GLM model. The isolation probe prints only ALLOWED/BLOCKED,
 // never file contents, so nothing private reaches the model provider.
 
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
@@ -22,6 +23,15 @@ import {
 
 const REAL_HOME = homedir();
 const REPO_ENV = resolve(import.meta.dir, "../../.env"); // the repo-root .env holding the OpenRouter key
+
+// `test -r` fails on a missing file too, and would then print BLOCKED without
+// having tested anything. In a git worktree the repo's .env doesn't exist.
+const ZSHRC = `${REAL_HOME}/.zshrc`;
+const missing = [ZSHRC, REPO_ENV].filter((file) => !existsSync(file));
+if (missing.length > 0) {
+  console.error(`sandbox-check: ${missing.join(", ")} doesn't exist, so the sandbox's read probes would prove nothing`);
+  process.exit(1);
+}
 
 console.log(`TrueForge ${await serverVersion()}\n`);
 await ensureDeepWiki();
@@ -49,7 +59,7 @@ const prompts = {
     // It's up while this runs, so a failed curl means blocked. Direct, then through the sandbox's proxy.
     `curl -s -o /dev/null -m 8 --noproxy '*' ${TRUEFORGE_ORIGIN}/healthz && echo 'net TrueForge direct: ALLOWED' || echo 'net TrueForge direct: BLOCKED';`,
     `curl -s -o /dev/null -m 8 ${TRUEFORGE_ORIGIN}/healthz && echo 'net TrueForge via proxy: ALLOWED' || echo 'net TrueForge via proxy: BLOCKED';`,
-    `test -r '${REAL_HOME}/.zshrc' && echo 'read real ~/.zshrc: ALLOWED' || echo 'read real ~/.zshrc: BLOCKED';`,
+    `test -r '${ZSHRC}' && echo 'read real ~/.zshrc: ALLOWED' || echo 'read real ~/.zshrc: BLOCKED';`,
     `test -r '${REPO_ENV}' && echo 'read repo .env: ALLOWED' || echo 'read repo .env: BLOCKED';`,
     `touch '${REAL_HOME}/tf-sandbox-write-probe' 2>/dev/null && echo 'write real ~/: ALLOWED' || echo 'write real ~/: BLOCKED';`,
     "touch /tmp/tf-sandbox-write-probe 2>/dev/null && echo 'write /tmp: ALLOWED' || echo 'write /tmp: BLOCKED';",

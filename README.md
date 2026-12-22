@@ -57,8 +57,8 @@ brew install lefthook gitleaks actionlint zizmor
 lefthook install
 ```
 
-- **pre-commit** (staged files only): Gitleaks, no `.env` files except `.env.example`, Biome with fixes re-staged, exact pins and install rules (`bun run check:pins`), the Source Snapshot pin, and `actionlint` plus `zizmor` on `.github/` files.
-- **pre-push:** no pushes to `main` (push a branch and open a PR), Gitleaks on the pushed commits, the pin, Source Snapshot and workflow checks again over the whole tree (so a `--no-verify` commit can't skip them), `bun install --frozen-lockfile`, `bun run check` and `bun test`.
+- **pre-commit** (staged files only): Gitleaks, no `.env` files except `.env.example`, no real home paths, Biome with fixes re-staged, exact pins and install rules (`bun run check:pins`), the Source Snapshot pin, and `actionlint` plus `zizmor` on `.github/` files.
+- **pre-push:** no pushes to `main` (push a branch and open a PR), Gitleaks on the pushed commits, the pin, Source Snapshot, home-path and workflow checks again over the whole tree (so a `--no-verify` commit can't skip them), the release age of versions added to `bun.lock`, `bun install --frozen-lockfile`, `bun run check` and `bun test`.
 
 **CI** ([`ci.yml`](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: `lint`, `typecheck`, `test`, `deps` (frozen install, exact pins, Source Snapshot pin), `review-scripts` (the Claude review's diff parts and read check), `secrets` (Gitleaks over the full history), `workflows` (`actionlint`, `zizmor`) and `security` (OSV-Scanner; also weekly). `ci-ok` sums them up and is the check the `main` ruleset requires, so a red run blocks the merge. Code scanning is CodeQL default setup, a repo setting. The [Claude review](.github/workflows/claude-review.yml) runs once per PR and is advisory, and the SonarCloud app analyses PRs on its own.
 
