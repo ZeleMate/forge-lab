@@ -28,7 +28,8 @@ const Statement = z.object({
   }),
 });
 
-// Parses `value`, or throws one line that says which field is wrong.
+// Parses `value`, or throws a message that names each wrong field (that's what
+// `z.prettifyError` prints). `z.ZodType<T>` is any schema whose result is a `T`.
 function read<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
   const parsed = schema.safeParse(value);
   if (parsed.success) return parsed.data;

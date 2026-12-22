@@ -15,6 +15,7 @@ import { listAll } from "./trueforge";
 
 // The fields read from a row of GET /sessions, checked because a renamed one
 // would otherwise pass for "no titles", and a Record would go out unredacted.
+// `.nullish()` accepts null or a missing field.
 const SessionRow = z.object({
   id: z.string(),
   title: z.string().nullish(),
