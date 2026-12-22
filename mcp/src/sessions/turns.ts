@@ -90,18 +90,19 @@ async function walkSessions(
 // (on `clock`, so a test's fake clock jumps ahead instead of waiting). The
 // last sleep is cut short to land on the deadline, so the final read is at it.
 // A paused Turn stops the wait at once: it waits on the user, so waiting out
-// the timeout would show nothing new.
+// the timeout would show nothing new. So does an aborted `signal`, within one poll.
 export async function waitForTurn(
   api: SessionsApi,
   clock: Clock,
   sessionId: string,
   turnId: string,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<{ turn: Turn; waitedMs: number }> {
   const started = clock.now();
   const deadline = started + timeoutMs;
   let turn = await api.getTurn(sessionId, turnId);
-  while (isRunning(turn) && clock.now() < deadline) {
+  while (isRunning(turn) && clock.now() < deadline && !signal?.aborted) {
     await clock.sleep(Math.min(POLL_MS, deadline - clock.now()));
     turn = await api.getTurn(sessionId, turnId);
   }

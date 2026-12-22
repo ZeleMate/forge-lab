@@ -4,15 +4,18 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { type DecisionResponse, parseDecision } from "../src/triage/decide";
+import type OpenAI from "openai";
+import { type DecisionResponse, decisionsDecide, type Level, parseDecision, type Question } from "../src/triage/decide";
 
 // `T[number]` is the type of one element of the array type T. The parser's own
 // type leaves `confidence` out on purpose, so the test adds it back to look at it.
 type ScoreAnswer = DecisionResponse["answers"][number] & { confidence?: number };
 
+type RecordedRequest = { input: string; questions: (Question & { levels?: Level[] })[] };
+
 type Recorded = {
-  score: { response: { answers: ScoreAnswer[]; usage: DecisionResponse["usage"] } };
-  predicate: { response: DecisionResponse };
+  score: { request: RecordedRequest; response: { answers: ScoreAnswer[]; usage: DecisionResponse["usage"] } };
+  predicate: { request: RecordedRequest; response: DecisionResponse };
   overBudget: { result: { status: string }; judgeCalls: number };
 };
 
@@ -45,6 +48,17 @@ describe(`recorded Decisions responses (${newest})`, () => {
   test("output tokens are 0, so the cost is input tokens only", () => {
     expect(rec.score.response.usage.output_tokens).toBe(0);
     expect(parseDecision(rec.score.response).costUsd).toBeGreaterThan(0);
+  });
+
+  test("the estimate made before each call covers what it was billed", () => {
+    // The backend only prices the text here; it never uses its client.
+    const { estimateUsd } = decisionsDecide(undefined as unknown as OpenAI);
+    for (const { request, response } of [rec.score, rec.predicate]) {
+      const billed = parseDecision(response).costUsd;
+      const estimate = estimateUsd(request.input, request.questions, request.questions[0]?.levels);
+      expect(estimate).toBeGreaterThanOrEqual(billed);
+      expect(estimate).toBeLessThan(billed * 2); // and isn't so high that it wastes the cap
+    }
   });
 
   test("the forced over-budget call was unscored without calling the judge", () => {

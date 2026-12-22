@@ -41,7 +41,7 @@ describe("guarded", () => {
     const handler = guarded(async () => {
       throw new Error("boom");
     });
-    const r = await handler({});
+    const r = await handler({}, { mcpReq: { signal: new AbortController().signal } });
     expect(r.isError).toBe(true);
     expect(r.content).toEqual([{ type: "text", text: "error: boom" }]);
   });

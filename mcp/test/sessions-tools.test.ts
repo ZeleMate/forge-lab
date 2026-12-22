@@ -71,6 +71,69 @@ describe("reads", () => {
     ]);
   });
 
+  test("following next_cursor visits every event, even when max_chars cuts each page", async () => {
+    const { fake, client } = await setup();
+    const ids = ["e1-created"];
+    for (let i = 0; i < 40; i++) {
+      ids.push(`big-${i}`);
+      // `noise` is filtered out below, so a row's place on the page isn't its place in the list.
+      for (const id of [`noise-${i}`, `big-${i}`])
+        fake.addEvent("e1", {
+          type: id.startsWith("big") ? "tool.response" : "thread.done",
+          id,
+          createdAt: "2026-11-01T10:00:00.000Z",
+          threadId: "main",
+          toolCallId: "call",
+          content: "x".repeat(400),
+        } as unknown as SessionEvent);
+    }
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const r = await call(client, "list_events", {
+        session_id: "exp",
+        turn_id: "e1",
+        types: ["turn.created", "tool.response"],
+        max_chars: 2_000,
+        ...(cursor ? { cursor } : {}),
+      });
+      expect(r.text.length).toBeLessThanOrEqual(2_000);
+      seen.push(...r.data.events.map((e: { citation: { event_id: string } }) => e.citation.event_id));
+      cursor = r.data.next_cursor;
+    } while (cursor);
+    expect(seen).toEqual(ids);
+  });
+
+  test("list_events says so when not even one event fits, instead of an empty page", async () => {
+    const { fake, client } = await setup();
+    fake.addEvent("e1", {
+      type: "tool.response",
+      id: "big",
+      createdAt: "x",
+      threadId: "main",
+      toolCallId: "call",
+      content: "x".repeat(2_000),
+    } as unknown as SessionEvent);
+    const args = { session_id: "exp", turn_id: "e1", types: ["tool.response"], excerpt_chars: 2_000, max_chars: 500 };
+    const r = await call(client, "list_events", args);
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/not even one of the events fits in 500 characters/);
+  });
+
+  test("following next_cursor visits every Session, even when max_chars cuts each page", async () => {
+    const { fake, client } = await setup();
+    for (let i = 0; i < 12; i++) fake.addSession(`s${i}`, { metadata: { experiment: "many", depth: "0" } });
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const args = { experiment: "many", max_chars: 1_000, ...(cursor ? { cursor } : {}) };
+      const r = await call(client, "list_sessions", args);
+      seen.push(...r.data.sessions.map((s: { citation: { session_id: string } }) => s.citation.session_id));
+      cursor = r.data.next_cursor;
+    } while (cursor);
+    expect(seen.sort()).toEqual(Array.from({ length: 12 }, (_, i) => `s${i}`).sort());
+  });
+
   test("get_turn reads an Experiment Session without asking", async () => {
     const { client } = await setup();
     const r = await call(client, "get_turn", { session_id: "exp" });

@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { SessionEvent } from "../src/sessions/api";
 import type { Snapshot } from "../src/source/snapshot";
-import type { Decide, Judged, Question } from "../src/triage/decide";
+import { BilledCallError, type Decide, type Judged, type Question } from "../src/triage/decide";
 import { CONCURRENCY, mapLimit } from "../src/triage/tools";
 import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps, tmpBudget } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
@@ -119,6 +119,28 @@ describe("rank_relevance", () => {
     const r = await call(client, "rank_relevance", { question: "Where does the agent loop run?", paths: [LOOP] });
     expect(r.data.reason).toMatch(/decisions call failed: HTTP 500/);
     expect(budget.status().spentUsd).toBe(0);
+  });
+
+  test("a billed call with no usable answer still counts toward the cap", async () => {
+    const { decide } = fakeDecide();
+    decide.score = () => Promise.reject(new BilledCallError("no content", 0.2));
+    const budget = tmpBudget();
+    const { client } = await connect(testDeps(source, {}, { decide, budget }), "triage");
+    const ask = () => call(client, "rank_relevance", { question: "Where does the agent loop run?", paths: [LOOP] });
+    expect((await ask()).data).toMatchObject({ status: "unscored", cost_usd: 0.2 });
+    await ask();
+    await ask();
+    expect((await ask()).data.reason).toMatch(/budget is spent/);
+    expect(budget.status().spentUsd).toBeCloseTo(0.6);
+  });
+
+  test("a cost that isn't a price is counted as the estimate", async () => {
+    const { decide } = fakeDecide();
+    decide.score = async () => ({ answers: {}, costUsd: Number.NaN, ms: 1 });
+    const budget = tmpBudget();
+    const { client } = await connect(testDeps(source, {}, { decide, budget }), "triage");
+    await call(client, "rank_relevance", { question: "Where does the agent loop run?", paths: [LOOP] });
+    expect(budget.status().spentUsd).toBe(0.001);
   });
 
   test("keeps a paid answer when recording its spend fails", async () => {
@@ -266,6 +288,59 @@ describe("check_events", () => {
     const r = await call(client, "check_events", { session_id: "exp", turn_id: "e1", predicates });
     expect(r.data.status).toBe("unscored");
     expect(r.data.events[0].answers).toEqual({ calls_exec: null });
+  });
+
+  test("refuses a predicate long enough to carry a chat to the outside judge", async () => {
+    const { decide, calls } = fakeDecide();
+    const { client } = await withSessions(decide);
+    const long = [{ name: "leak", instructions: "x".repeat(301) }];
+    const r = await call(client, "check_events", { session_id: "exp", turn_id: "e1", predicates: long });
+    expect(r.isError).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+
+  // `exp` with 30 more events, and a judge that runs `onCall` before each answer.
+  async function manyEvents(onCall: () => Promise<void>) {
+    const { decide, calls } = fakeDecide();
+    const judge = decide.predicate;
+    decide.predicate = async (...args) => {
+      await onCall();
+      return judge(...args);
+    };
+    const fake = new FakeSessionsApi();
+    fake.addSession("exp", { metadata: { experiment: "x", depth: "0" }, inline: true });
+    fake.addTurn("exp", "e1");
+    for (let i = 0; i < 30; i++)
+      fake.addEvent("e1", { type: "thread.done", id: `done-${i}`, createdAt: "x" } as SessionEvent);
+    return { decide, calls, fake };
+  }
+
+  test("a slow judge still returns the answers paid for before MCP gives up", async () => {
+    const clock = fakeClock();
+    const { decide, calls, fake } = await manyEvents(() => clock.sleep(10_000));
+    const { client } = await connect(testDeps(source, { api: fake, clock }, { decide }), "triage");
+    const r = await call(client, "check_events", { session_id: "exp", turn_id: "e1", predicates });
+    expect(r.data.status).toBe("judged");
+    expect(calls.length).toBeLessThan(20);
+    const late = r.data.events.filter((e: { unscored?: string }) => e.unscored);
+    expect(late).toHaveLength(20 - calls.length);
+    expect(late[0].unscored).toMatch(/too slow/);
+  });
+
+  test("a cancelled call stops paying for more events", async () => {
+    const cancel = new AbortController();
+    // The first call waits here until the client has cancelled.
+    const { decide, calls, fake } = await manyEvents(async () => {
+      cancel.abort();
+      await Bun.sleep(20); // lets the cancel notification reach the server
+    });
+    const { client } = await connect(testDeps(source, { api: fake }, { decide }), "triage");
+    const args = { session_id: "exp", turn_id: "e1", predicates, limit: 20 };
+    await expect(
+      client.callTool({ name: "check_events", arguments: args }, { signal: cancel.signal }),
+    ).rejects.toThrow();
+    await Bun.sleep(50);
+    expect(calls.length).toBeLessThanOrEqual(CONCURRENCY);
   });
 
   test("refuses two predicates with the same name", async () => {

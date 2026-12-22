@@ -24,7 +24,7 @@ Changing a model ID is a reviewed change.
 | `fork_turn`, `rerun_turn` | start new Turns | Experiment Sessions only (`metadata.experiment` set) | **yes** (Approval) |
 | `cancel_session` | cancel a running Turn | Experiment Sessions only | **yes** (Approval) |
 | `rank_relevance` | send snapshot file outlines and the model's question (at most 300 characters) to the triage judge | snapshot files; costs money, capped daily | no |
-| `check_events` | send one Experiment Turn's events to the triage judge | Experiment Sessions only, never the user's chat or a replay of it; costs money, capped daily | no |
+| `check_events` | send one Experiment Turn's events and the model's yes/no predicates (at most 5, 300 characters each) to the triage judge | Experiment Sessions only, never the user's chat or a replay of it; costs money, capped daily | no |
 
 TrueForge's own tools are also on: sandbox `exec` and code mode (scripts can call the tools above), `create_sub_agent` and `ask_user_question`. Web search and generative UI are off (`agents/cartographer.ts`).
 
@@ -52,7 +52,9 @@ Follow the MCP Security Best Practices: no token passthrough, minimal scopes, lo
 | Provider spend cap | the dedicated OpenRouter key's credit limit |
 | Iterations per Turn | 40 (`iterationLimit`) |
 | Output tokens per model call | 16,384 (`maxTokens`) |
-| Triage judge | $0.50 a day (soft when calls run at once) |
+| Triage judge | $0.50 a day; each call's estimate is set aside before it's sent, and a failed call that may have been billed counts |
+| Time per judge call | 30 s; `check_events` starts no new one after 80 s |
+| Writes | one at a time per Session |
 | Replay from the user's chat | 5 user Turns |
 | Experiment depth for writes | stops at 2 |
 | Cost per task | no cap of its own; the key's credit limit is the backstop |

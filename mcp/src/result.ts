@@ -29,7 +29,9 @@ export const maxChars = z
   .min(500)
   .max(MAX_CHARS_LIMIT)
   .default(DEFAULT_MAX_CHARS)
-  .describe("Upper bound on the JSON result's length in characters. Items past it are dropped and counted.");
+  .describe(
+    "Upper bound on the JSON result's length in characters. The list's items past it are dropped and counted; the fixed fields around the list are always whole.",
+  );
 
 export function ok<T extends Record<string, unknown>>(structured: T): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(structured) }], structuredContent: structured };
@@ -42,10 +44,12 @@ export function refuse(reason: string, hint: string): CallToolResult {
 // Wraps a tool handler so an unexpected exception becomes an `isError` result.
 // `A` is a type parameter: the wrapper accepts and passes on whatever arguments
 // the handler takes, so the SDK still sees the handler's own argument type.
-export function guarded<A>(handler: (args: A) => Promise<CallToolResult>) {
-  return async (args: A): Promise<CallToolResult> => {
+// The handler also gets the request's `signal`, which aborts when the client
+// cancels the call, so slow or paid work can stop instead of running on unread.
+export function guarded<A>(handler: (args: A, signal: AbortSignal) => Promise<CallToolResult>) {
+  return async (args: A, ctx: { mcpReq: { signal: AbortSignal } }): Promise<CallToolResult> => {
     try {
-      return await handler(args);
+      return await handler(args, ctx.mcpReq.signal);
     } catch (error) {
       // `catch` gives `unknown`: anything can be thrown, not only Error objects.
       const message = error instanceof Error ? error.message : String(error);

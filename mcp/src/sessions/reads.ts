@@ -13,7 +13,7 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { fitList, guarded, listCut, maxChars, ok, refuse } from "../result";
 import { classify, refusalFor } from "./access";
-import type { Session } from "./api";
+import type { Page, Session } from "./api";
 import type { FindOwn } from "./own";
 import {
   EventView,
@@ -34,6 +34,39 @@ import { READ_ANNOTATIONS, type SessionsDeps, sessionId, sum } from "./shared";
 import { allEvents, EVENTS_PAGE_SIZE, isPaused, pendingOf, waitForTurn } from "./turns";
 
 const STATS_EVENT_PAGES = 5;
+
+// One page of a list, cut to `maxChars`, with a cursor that points right after
+// the last row shown. The server's own cursor points past the whole page, so
+// handing that out after a cut would skip the dropped rows for good. The API
+// takes no offset, so the page is read again, only as far as the last row shown.
+// `rows` may leave out items a filter dropped; `index` is a row's place on the page.
+async function fitPage<K extends string, V>(
+  key: K,
+  page: Page<unknown>,
+  rows: { index: number; view: V }[],
+  maxChars: number,
+  reread: (limit: number) => Promise<Page<unknown>>,
+): Promise<CallToolResult> {
+  let shown = rows;
+  let next = page.next;
+  // Each round shows fewer rows than the last, so this ends. A second round is
+  // needed only when the new cursor is longer than the one it replaces.
+  while (true) {
+    const fitted = fitList(
+      { provenance: "observed" as const, ...(next ? { next_cursor: next } : {}) },
+      key,
+      shown.map((r) => r.view),
+      maxChars,
+    );
+    const kept = fitted[key].length;
+    if (kept === shown.length) return ok({ ...fitted, truncated: kept < rows.length, omitted: rows.length - kept });
+    const last = shown[kept - 1];
+    if (!last)
+      return refuse(`not even one of the ${key} fits in ${maxChars} characters`, "a larger max_chars, or less detail");
+    next = (await reread(last.index + 1)).next;
+    shown = shown.slice(0, kept);
+  }
+}
 
 export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn: FindOwn): void {
   const { api, clock } = deps;
@@ -78,20 +111,16 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
         if (!agentId) return refuse(`no Agent named ${args.agent_name}`, "omit agent_name to list every Session");
       }
       const metadata = { ...args.metadata, ...(args.experiment ? { experiment: args.experiment } : {}) };
-      const page = await api.listSessions({
-        limit: args.limit,
-        ...(agentId ? { agentId } : {}),
-        ...(Object.keys(metadata).length ? { metadata } : {}),
-        ...(args.cursor ? { cursor: args.cursor } : {}),
-      });
-      return ok(
-        fitList(
-          { provenance: "observed" as const, ...(page.next ? { next_cursor: page.next } : {}) },
-          "sessions",
-          page.items.map((s) => sessionSummary(s)),
-          args.max_chars,
-        ),
-      );
+      const read = (limit: number) =>
+        api.listSessions({
+          limit,
+          ...(agentId ? { agentId } : {}),
+          ...(Object.keys(metadata).length ? { metadata } : {}),
+          ...(args.cursor ? { cursor: args.cursor } : {}),
+        });
+      const page = await read(args.limit);
+      const rows = page.items.map((s, index) => ({ index, view: sessionSummary(s) }));
+      return fitPage("sessions", page, rows, args.max_chars, read);
     }),
   );
 
@@ -194,22 +223,16 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
   async function listEvents(args: z.infer<typeof ListEvents.inputSchema>, gate: boolean): Promise<CallToolResult> {
     const refused = gate ? await chatRefusal(await api.getSession(args.session_id)) : undefined;
     if (refused) return refused;
-    const page = await api.listTurnEvents(args.session_id, args.turn_id, {
-      limit: args.limit,
-      ...(args.cursor ? { cursor: args.cursor } : {}),
-    });
-    const events = page.items
-      .filter((e) => !args.types.length || args.types.includes(e.type))
-      .filter((e) => !args.thread_id || ("threadId" in e && e.threadId === args.thread_id))
-      .map((e) => eventView(args.session_id, args.turn_id, e, args.excerpt_chars));
-    return ok(
-      fitList(
-        { provenance: "observed" as const, ...(page.next ? { next_cursor: page.next } : {}) },
-        "events",
-        events,
-        args.max_chars,
-      ),
-    );
+    const read = (limit: number) =>
+      api.listTurnEvents(args.session_id, args.turn_id, { limit, ...(args.cursor ? { cursor: args.cursor } : {}) });
+    const page = await read(args.limit);
+    const rows = page.items
+      // Number the events before filtering, so a row still knows its place on the page.
+      .map((e, index) => ({ e, index }))
+      .filter(({ e }) => !args.types.length || args.types.includes(e.type))
+      .filter(({ e }) => !args.thread_id || ("threadId" in e && e.threadId === args.thread_id))
+      .map(({ e, index }) => ({ index, view: eventView(args.session_id, args.turn_id, e, args.excerpt_chars) }));
+    return fitPage("events", page, rows, args.max_chars, read);
   }
 
   server.registerTool(
@@ -346,12 +369,12 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
       }),
       annotations: READ_ANNOTATIONS,
     },
-    guarded(async (args) => {
+    guarded(async (args, signal) => {
       // A chat is followed by status only: no input and no error detail (a
       // provider error can quote the request), so waiting on a fork's replay
       // needs no Approval and shows none of the chat (#122).
       const statusOnly = (await chatRefusal(await api.getSession(args.session_id))) !== undefined;
-      const waited = await waitForTurn(api, clock, args.session_id, args.turn_id, args.timeout_s * 1000);
+      const waited = await waitForTurn(api, clock, args.session_id, args.turn_id, args.timeout_s * 1000, signal);
       const { turn } = waited;
       // Status only for a chat: which calls wait is the chat's business.
       const read =

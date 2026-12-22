@@ -2,7 +2,7 @@
 // The day is driven by the fake clock, and the counter lives in a file so a
 // restart doesn't reset it.
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Budget } from "../src/triage/budget";
@@ -74,5 +74,53 @@ describe("Budget", () => {
     writeFileSync(file, "not json");
     new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) }).spend(0.01);
     expect(readFileSync(file, "utf8")).toBe("not json");
+  });
+
+  test("yesterday's broken amount doesn't lock today", () => {
+    const file = budgetFile();
+    writeFileSync(file, JSON.stringify({ day: "2026-11-06", spent_usd: null }));
+    const b = new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) });
+    expect(b.allows(0.01)).toBe(true);
+  });
+
+  test("spend that can't be saved still counts, and reaches the file once it can be", () => {
+    const dir = mkdtempSync(join(tmpdir(), "forge-lab-budget-"));
+    const file = join(dir, "triage-budget.json");
+    const b = new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) });
+    chmodSync(dir, 0o500); // a folder nobody can write to stands in for a full disk
+    expect(() => b.spend(0.3)).toThrow();
+    expect(b.status().spentUsd).toBeCloseTo(0.3);
+    expect(b.allows(0.3)).toBe(false);
+    chmodSync(dir, 0o700);
+    b.spend(0.1);
+    expect(JSON.parse(readFileSync(file, "utf8")).spent_usd).toBeCloseTo(0.4);
+    expect(b.status().spentUsd).toBeCloseTo(0.4);
+  });
+});
+
+describe("Budget.reserve", () => {
+  test("calls that run at once can't pass the cap together", () => {
+    const b = new Budget({ file: budgetFile(), capUsd: CAP, clock: fakeClock(NOON) });
+    const taken = Array.from({ length: 10 }, () => b.reserve(0.2)).filter((r) => r !== undefined);
+    expect(taken).toHaveLength(2);
+  });
+
+  test("settling counts the real cost and frees the estimate", () => {
+    const b = new Budget({ file: budgetFile(), capUsd: CAP, clock: fakeClock(NOON) });
+    b.reserve(0.4)?.settle(0.1);
+    expect(b.status().spentUsd).toBeCloseTo(0.1);
+    expect(b.allows(0.4)).toBe(true);
+  });
+
+  test("releasing spends nothing, and doing it twice frees the estimate once", () => {
+    const b = new Budget({ file: budgetFile(), capUsd: CAP, clock: fakeClock(NOON) });
+    const other = b.reserve(0.3);
+    const mine = b.reserve(0.2);
+    mine?.release();
+    mine?.release();
+    expect(b.status().spentUsd).toBe(0);
+    expect(b.allows(0.2)).toBe(true);
+    expect(b.allows(0.21)).toBe(false); // `other` is still set aside
+    other?.release();
   });
 });
