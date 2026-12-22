@@ -192,8 +192,7 @@ function rowsFor(event: SessionEvent, names: Map<string, string>): TraceRow[] {
 }
 
 type CompactionEvent =
-  | TrueForgeApi.ThreadContextCompactionStartedEvent
-  | TrueForgeApi.ThreadContextCompactionFinishedEvent;
+  TrueForgeApi.ThreadContextCompactionStartedEvent | TrueForgeApi.ThreadContextCompactionFinishedEvent;
 
 // `event is CompactionEvent` makes this a type predicate: where it returns true, the
 // compiler narrows `event`, so its `threadId` can be read without a check.

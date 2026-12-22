@@ -92,9 +92,7 @@ function cutToUnits(text: string, max: number): string {
 // One tag as read from a Session. A reader picks its own fallback for each case
 // (an absent depth is 0; a malformed one refuses writes), so none is applied here.
 export type TagField<T> =
-  | { kind: "absent" }
-  | { kind: "valid"; value: T }
-  | { kind: "malformed"; raw: string; problem: string };
+  { kind: "absent" } | { kind: "valid"; value: T } | { kind: "malformed"; raw: string; problem: string };
 
 // `experiment` is any present string: a Session with the key at all is an
 // Experiment Session, which is what the write checks rely on.
