@@ -5,12 +5,14 @@ A pinned, local TrueForge server for forge-lab, as the `@forge-lab/harness` work
 ## Machine prerequisites (macOS)
 
 ```bash
-brew install node bun python@3.13
+brew install node bun python@3.13 ripgrep
 ```
 
 ```bash
 ln -s /opt/homebrew/opt/python@3.13/libexec/bin/python3 /opt/homebrew/bin/python3
 ```
+
+`ripgrep` is for the MCP server's `search_text`; without `rg`, `bun run dev` stops at the MCP server.
 
 The link matters. TrueForge's local sandbox looks for `python3` on a **fixed** path (`/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:…`) and ignores your `$PATH`. Without the link it finds macOS's Python 3.9, which passes TrueForge's startup check but crashes the sandbox bootstrap (`TypeError: unsupported operand type(s) for |`). The link also makes 3.13 your shell's default `python3`. To undo it: `rm /opt/homebrew/bin/python3`.
 
