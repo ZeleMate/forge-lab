@@ -43,7 +43,7 @@ The Harness Notes prose is the user's own and not part of the map.
 | [`snapshot.json`](snapshot.json), [`scripts/snapshot.ts`](scripts/snapshot.ts) | The Source Snapshot pin (0.188.0 → attested commit `a1c61cd9`) and its lifecycle: `bun run snapshot` fetches and generates it read-only in `~/Library/Caches/forge-lab/trueforge-src/<sha>/`; `bun run snapshot:pin` re-pins after a TrueForge bump |
 | [`docs/research/`](docs/research/) | Findings behind each research ticket, with superseded ones marked |
 | [`lefthook.yml`](lefthook.yml), [`scripts/hooks.ts`](scripts/hooks.ts), [`scripts/check-pins.ts`](scripts/check-pins.ts) | The git hooks and the checks they run (see below) |
-| [`.github/`](.github/) | CI (`workflows/ci.yml`, which calls `ci-local.yml` and `security.yml`), its verified-download actions, Dependabot and zizmor config; [`osv-scanner.toml`](osv-scanner.toml) is the accepted-advisories list |
+| [`.github/`](.github/) | CI (`workflows/ci.yml`, which calls `ci-local.yml` and the shared `repo-lint` and `security` workflows in `ZeleMate/workflows`), its verified-download actions, Dependabot and zizmor config; [`osv-scanner.toml`](osv-scanner.toml) is the accepted-advisories list |
 
 ## Git hooks
 
@@ -60,7 +60,7 @@ lefthook install
 - **pre-commit** (staged files only): Gitleaks, no `.env` files except `.env.example`, Biome with fixes re-staged, exact pins and install rules (`bun run check:pins`), the Source Snapshot pin, and `actionlint` plus `zizmor` on `.github/` files.
 - **pre-push:** no pushes to `main` (push a branch and open a PR), Gitleaks on the pushed commits, the pin, Source Snapshot and workflow checks again over the whole tree (so a `--no-verify` commit can't skip them), `bun install --frozen-lockfile`, `bun run check` and `bun test`.
 
-**CI** ([`ci.yml`](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`: `lint`, `typecheck`, `test`, `deps` (frozen install, exact pins, Source Snapshot pin), `review-scripts` (the Claude review's diff parts and read check), `secrets` (Gitleaks over the full history), `workflows` (`actionlint`, `zizmor`) and `security` (OSV-Scanner; also weekly). `ci-ok` sums them up and is the check the `main` ruleset requires, so a red run blocks the merge. Code scanning is CodeQL default setup, a repo setting. The [Claude review](.github/workflows/claude-review.yml) runs once per PR and is advisory, and the SonarCloud app analyses PRs on its own.
+**CI** ([`ci.yml`](.github/workflows/ci.yml)) runs on every PR and on pushes to `main`. `local` holds this repo's own jobs: `lint`, `typecheck`, `test`, `deps` (frozen install, release age, exact pins, Source Snapshot pin, home paths) and `review-scripts` (the Claude review's diff parts and read check). `repo-lint` runs `actionlint`, `zizmor` and the licence check (REUSE) among others, and `security` runs OSV-Scanner and Gitleaks over the full history; [`security.yml`](.github/workflows/security.yml) repeats it weekly. `ci-ok` sums them up and is the check the `main` ruleset requires, so a red run blocks the merge. Code scanning is CodeQL default setup, a repo setting. Dependabot's minor and patch updates merge on their own once `ci-ok` is green, except TrueForge's packages and `claude-code-action`. The [Claude review](.github/workflows/claude-review.yml) runs once per PR and is advisory, and the SonarCloud app analyses PRs on its own.
 
 Never skip the hooks with `--no-verify`. If a hook is wrong, fix the hook in its own PR. The one exception is a documented reason in the commit or PR description.
 

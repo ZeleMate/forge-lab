@@ -1,6 +1,6 @@
 # Domain Docs
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase. This is a single-context repo: the Bun workspaces (`agents`, `app`, `harness`, `lib`, `mcp`) share one glossary.
+How the engineering skills should consume this repo's domain documentation when exploring the codebase. This is a single-context repo: the Bun workspaces (`agents`, `app`, `experiments`, `harness`, `lib`, `mcp`, `redteam`) share one glossary.
 
 ## Before exploring, read these
 
@@ -18,7 +18,7 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 ├── docs/decisions/
 │   ├── 0001-record-architecture-decisions.md
 │   └── …
-├── agents/  app/  harness/  lib/  mcp/
+├── agents/  app/  experiments/  harness/  lib/  mcp/  redteam/
 ```
 
 ## Use the glossary's vocabulary

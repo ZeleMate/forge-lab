@@ -24,4 +24,4 @@ Take the template's baseline around forge-lab's own toolchain, and keep forge-la
 ### Consequences
 
 - Good: the security baseline and future template updates, with no step back from forge-lab's rules.
-- Bad: every `copier update` will offer the left-out and replaced files again; reject them in review, against this ADR. The same goes for the answers `ts_linter: eslint` and `node_version: '26'` in `.copier-answers.yml`: the template has no Biome or Bun option, and those answers only drive files forge-lab skips.
+- Bad: every `copier update` will offer the left-out and replaced files again; reject them in review, against this ADR. The same goes for the answers `ts_linter: eslint` and `node_version: '26'` in `.copier-answers.yml`: the template has no Biome or Bun option, and those answers only drive files forge-lab skips. *(2026-12-22: since template v2 the answers say `languages: []` instead, and those two are gone.)*

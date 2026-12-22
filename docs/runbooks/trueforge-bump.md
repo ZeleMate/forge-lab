@@ -2,7 +2,7 @@
 
 TrueForge ships as three npm packages: the server `@truefoundry/trueforge` (in `harness/`), the client `@truefoundry/trueforge-sdk` (root, `harness/`, `app/`, `mcp/`, `agents/`) and the chat UI `@truefoundry/trueforge-ui` (`app/`). They share a minor version, but the SDK and UI can lag the server by a patch release (0.184.2 runs with SDK and UI 0.184.1). The Source Snapshot pin (`snapshot.json`) must name the server's version, or `bun run dev`, the hooks and CI's `deps` job refuse to go on.
 
-Dependabot brings TrueForge inside its grouped `bun-minor-patch` PR, together with unrelated updates. That PR doesn't re-pin the snapshot, so its `deps` job fails, and a release that changes an API needs code changes too. Do the TrueForge part on a branch of your own, and take the other updates in a PR of their own, as #160 did for #152. Close Dependabot's PR only once both have merged.
+Dependabot brings TrueForge in a PR of its own (the `trueforge` group), which never merges by itself. It doesn't re-pin the snapshot, so its `deps` job fails, and a release that changes an API needs code changes too. Read it as a notice: do the bump on a branch of your own, and close Dependabot's PR once yours has merged. Don't push a re-pinned snapshot to Dependabot's branch, which would turn it green without the live checks below.
 
 ## Before you start
 

@@ -1,5 +1,5 @@
 # uv at one pinned version, from its verified release archive, for the CI tools in
-# .github/tools (security.yml, template-update.yml). Bump the URL and its SHA-256
+# .github/tools (template-update.yml). Bump the URL and its SHA-256
 # together; the digest is the release's `.sha256` file. Dependabot doesn't track this.
 name: uv
 description: Install uv 0.13.6 from its verified release archive.

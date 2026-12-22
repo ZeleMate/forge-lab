@@ -83,7 +83,7 @@ judge() { # command, the part it was unwrapped from (empty at the top level)
 }
 
 judge_part() { # part, the part it was unwrapped from
-  local part=$1 from=$2 words word inner="" flag value method="" norm i
+  local part=$1 from=$2 words word inner="" flag value method="" norm i fields="" endpoint=""
   part=${part#"${part%%[![:space:]]*}"}; part=${part%"${part##*[![:space:]]}"}
   [ -n "$part" ] && mentions_program "$part" || return 0
 
@@ -168,6 +168,22 @@ judge_part() { # part, the part it was unwrapped from
         w=("${w[@]:0:i}" "$flag" "$value" "${w[@]:i+word}"); method=$value; i=$((i + 1)) ;;
     esac
   done
+
+  # Given fields and no method, `gh api` sends a POST. Only the endpoint is read here,
+  # so a comment whose text links to a release goes through.
+  if [ -z "$method" ] && [ "${w[0]} ${w[1]}" = "gh api" ]; then
+    for ((i = 2; i < ${#w[@]}; i++)); do
+      case ${w[i]} in
+        -f | -F | --field | --raw-field | --input) fields=1; i=$((i + 1)) ;;
+        -f* | -F* | --field=* | --raw-field=* | --input=*) fields=1 ;;
+        -H | --header | -q | --jq | -t | --template | -p | --preview | --hostname | --cache) i=$((i + 1)) ;;
+        -*) ;;
+        *) endpoint=${endpoint:-${w[i]}} ;;
+      esac
+    done
+    [[ -n $fields && $endpoint == *repos/*/*/releases* ]] &&
+      verdict deny "${w[*]}" "${from:-$part}" "is a gh api write to releases"
+  fi
 
   norm="${w[*]}"
   case "$method $norm" in

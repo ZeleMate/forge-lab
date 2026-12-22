@@ -29,9 +29,12 @@ updates:
       # Apart from `actions`, so a red central bump doesn't block unrelated updates.
       central-workflows:
         patterns: ["ZeleMate/workflows*"]
+      # Apart, because it never merges on its own (dependabot-automerge.yml).
+      claude-review:
+        patterns: ["anthropics/claude-code-action*"]
       actions:
         patterns: ["*"]
-        exclude-patterns: ["ZeleMate/workflows*"]
+        exclude-patterns: ["ZeleMate/workflows*", "anthropics/claude-code-action*"]
     ignore:
       # A major central release needs caller edits, so it arrives with a template update.
       - dependency-name: "ZeleMate/workflows*"
@@ -48,7 +51,12 @@ updates:
       default-days: 7
       semver-major-days: 14
     groups:
+      # Apart, because a TrueForge bump is done by hand (docs/runbooks/trueforge-bump.md),
+      # and until then its red `deps` job would hold up every other update.
+      trueforge:
+        patterns: ["@truefoundry/*"]
       bun-minor-patch:
+        exclude-patterns: ["@truefoundry/*"]
         update-types: [minor, patch]
     commit-message:
       prefix: deps

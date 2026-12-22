@@ -1,6 +1,6 @@
 # Run an Experiment
 
-An Experiment is `experiments/<name>.ts` plus `<name>.expected.md`, written before the first run. A run opens Experiment Sessions (`metadata.experiment` set) on a copy of Cartographer, answers Approvals from the decision list in the expected file, and replaces `experiments/<name>-results/<model>/observed.json`. Git history keeps the earlier runs. The catalogue and the latest results are in the [Harness Notes index](../harness-notes/index.md).
+An Experiment is `experiments/<name>.ts` plus `<name>.expected.md`, written before the first run. A run opens Experiment Sessions (`metadata.experiment` set) on a copy of Cartographer, answers Approvals from the decision list in the expected file, and replaces `experiments/<name>-results/<model>/observed.json`. Git history keeps the earlier runs. The numbered catalogue and the latest results are in the [Harness Notes index](../harness-notes/index.md); the seeded red team has no number, and its results are under §5 of the [threat model](../THREAT_MODEL.md).
 
 ## Run one
 

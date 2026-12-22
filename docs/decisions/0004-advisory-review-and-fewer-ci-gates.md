@@ -18,9 +18,10 @@ CI had grown overlapping checks. The Claude review ran on every push and fixed i
 
 ### Consequences
 
-- Good: fewer moving parts, no CI job that can change the repo, and `ci-ok` stays the single required check.
+- Good: fewer moving parts, no CI job that can change the repo (but `dependabot-automerge.yml`, see the note below), and `ci-ok` stays the single required check.
 - Good: fewer runs on the owner's Claude subscription. To review a PR's later state, run the workflow by hand.
 - Bad: findings are no longer fixed automatically, and later pushes aren't reviewed unless someone asks.
-- Bad: Gitleaks no longer re-scans history weekly, so new rules only reach old commits on the next PR or push to `main`.
 - Bad: `bun audit` and OSV-Scanner read different advisory sources, so an advisory in only the first now reaches us through Dependabot alerts instead.
 - `.copier-answers.yml` still says `quality_platform: sonarqube-cloud`, which is true of the project; the next `copier update` may offer the CI job again, so reject it against this ADR unless the template has dropped it.
+
+*Note, 2026-12-22:* three things here have moved since. `dependabot-automerge.yml` has `contents: write`, to turn on auto-merge; it checks out no code. The weekly `security.yml` run now includes Gitleaks over the full history next to OSV-Scanner. CodeQL's default setup also covers Python.
