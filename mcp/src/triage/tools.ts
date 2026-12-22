@@ -70,8 +70,7 @@ export const LEVELS: readonly Level[] = [
 // What a judge call came to: its answers, or why there are none. Either way
 // with what it cost: a call can be billed and still give no usable answer.
 type Outcome =
-  | { ok: true; answers: Judged["answers"]; costUsd: number }
-  | { ok: false; reason: string; costUsd: number };
+  { ok: true; answers: Judged["answers"]; costUsd: number } | { ok: false; reason: string; costUsd: number };
 const unjudged = (reason: string, costUsd = 0): Outcome => ({ ok: false, reason, costUsd });
 
 type Ranked = { citation: SourceCitation; score: number; level: string };
