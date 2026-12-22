@@ -7,7 +7,7 @@ TrueForge has no login and no Host/Origin check, so it runs only while you're wo
 1. From the repo root: `bun install --frozen-lockfile`.
 2. **Owner, first run only, or after a new TrueForge database:** register the model provider before anything else, because `bun run dev` stops when there is none. Start the server alone with `cd harness && bun run start`, run `bun run apply:provider` from `harness/` in a second tab (it sends the OpenRouter key from the root `.env` to TrueForge, which keeps it), then stop the server with Ctrl-C.
 3. Start everything in a terminal tab you can see: `bun run dev`. In order, it checks the Source Snapshot, starts TrueForge on `127.0.0.1:8790`, waits for `/healthz` and refuses to go on if the server's version differs from `snapshot.json`, starts the MCP server on `127.0.0.1:8791`, registers the MCP servers and the Cartographer Agent (`bun run apply`), and starts the chat app on `127.0.0.1:5173`. If any step fails, it stops everything, TrueForge included.
-4. Open http://127.0.0.1:5173. TrueForge's own UI is at http://127.0.0.1:8790, and it's where you answer Approvals for inline Experiment Sessions.
+4. Open http://127.0.0.1:5173. TrueForge's own UI is at http://127.0.0.1:8790, and it's where you answer Approvals for inline Experiment Sessions. Keep your chats in the app: a diagram in an answer can send the chat out from TrueForge's UI, and the app blocks that ([threat model](../THREAT_MODEL.md) §6).
 
 Options: `bun run dev -- --execution-timeout 90` cuts every Turn after 90 s (Experiment 14b). Without it TrueForge's default, 3600 s, applies.
 

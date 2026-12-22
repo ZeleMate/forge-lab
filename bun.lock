@@ -99,7 +99,6 @@
     "cross-spawn": "7.1.2",
     "dompurify": "3.5.0",
     "fast-uri": "3.1.9",
-    "follow-redirects": "1.16.2",
     "mongodb": "7.9.1",
     "node-forge": "1.4.4",
     "qs": "6.16.2",
