@@ -181,7 +181,7 @@ judge_part() { # part, the part it was unwrapped from
         *) endpoint=${endpoint:-${w[i]}} ;;
       esac
     done
-    [[ -n $fields && $endpoint == *repos/*/*/releases* ]] &&
+    [[ -n $fields && $endpoint == */releases* ]] &&
       verdict deny "${w[*]}" "${from:-$part}" "is a gh api write to releases"
   fi
 
