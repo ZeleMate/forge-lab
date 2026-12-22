@@ -6,6 +6,7 @@
 //   bun run --filter @forge-lab/experiments deferred-vs-preloaded -- --model glm-5-3-flash
 //   bun run --filter @forge-lab/experiments deferred-vs-preloaded -- --model opus-5-5
 
+import { readPin } from "@forge-lab/lib/snapshot";
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { type ExperimentModel, runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
 import { contentText, readRuns, type WireCall, wireCalls } from "./lib/runs";
@@ -29,7 +30,11 @@ type Mechanics = {
   viaCallTool: TurnRun[];
   midTurnInit: TurnRun[];
 };
-type Observed = { mechanics?: Mechanics; discovery: TurnRun[] };
+type Observed = {
+  mechanics?: Mechanics;
+  discovery: TurnRun[];
+  trueforge?: string; // the version run on; the Records from before this field ran on 0.184.2
+};
 
 await runExperiment<Observed>({
   name: "deferred-vs-preloaded",
@@ -60,6 +65,7 @@ await runExperiment<Observed>({
         midTurnInit,
       },
       discovery: await ctx.turn(discoverySession, DISCOVER),
+      trueforge: readPin().version,
     };
   },
   checks: {
@@ -151,11 +157,11 @@ await runExperiment<Observed>({
       if (before.some((n) => DISCOVERY_TOOLS.includes(n))) return na(model, { ...observed, note: "model discovered" });
       return verdict(text.includes("VALID_TRANSITIONS") && !text.includes('"error"'), observed);
     },
-    E8: ({ mechanics: m }, model) => {
+    E8: ({ mechanics: m, trueforge = "0.184.2" }, model) => {
       if (!m) return na(model);
       const call = wireCalls(m.viaCallTool).find((c) => c.name === "call_tool" && c.tool === "source_status");
       const text = responseTo(m.viaCallTool, call);
-      return verdict(call !== undefined && text.includes("0.184.2"), {
+      return verdict(call !== undefined && text.includes(trueforge), {
         calls: wireCalls(m.viaCallTool).map((c) => `${c.name}→${c.tool}`),
         response: text.slice(0, 300),
       });

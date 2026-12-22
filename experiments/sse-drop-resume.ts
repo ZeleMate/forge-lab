@@ -6,8 +6,14 @@
 // sse-drop-resume.expected.md. It takes about 5 minutes, most of it waiting
 // out the buffer.
 //
+// It runs on TrueForge 0.184 only. Later versions number no events: the create
+// stream sends no SSE id, and `/subscribe` answers 400 to `after_sequence_number`
+// and takes `after_event_id` instead (`trueforge/src/apis/turns.ts:2396-2404@a1c61cd`).
+// A version for those needs its own expectations, written before its first run.
+//
 //   bun run --filter @forge-lab/experiments sse-drop-resume -- --model glm-5-3-flash
 
+import { readPin } from "@forge-lab/lib/snapshot";
 import { allEvents, api, type Turn } from "@forge-lab/lib/trueforge";
 import { runExperiment, type Verdict } from "./lib/experiment";
 import { type SseEvent, type SseResponse, sseRequest, typeOf } from "./lib/stream";
@@ -39,6 +45,9 @@ await runExperiment<Observed>({
   name: "sse-drop-resume",
   dir: import.meta.dir,
   async drive(ctx) {
+    const { version } = readPin();
+    if (!version.startsWith("0.184."))
+      throw new Error(`sse-drop-resume resumes by sequence number, which TrueForge ${version} doesn't have`);
     const id = await ctx.openSession();
     const subscribe = (turnId: string, query = "", headers?: Record<string, string>, timeoutMs?: number) =>
       sseRequest("GET", `/sessions/${id}/turns/${turnId}/subscribe${query}`, {
@@ -141,7 +150,7 @@ await runExperiment<Observed>({
 });
 
 // Each sequence number one more than the last.
-function isDense(seqs: number[]): boolean {
+function isDense(seqs: (number | null)[]): boolean {
   return seqs.every((s, i) => i === 0 || s === (seqs[i - 1] ?? 0) + 1);
 }
 

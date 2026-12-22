@@ -24,6 +24,7 @@ import { readRuns } from "@forge-lab/experiments/lib/runs";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { allEvents, listAll, openInlineExperimentSession, type Turn, type WireSpec } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
+import { COMPLETED } from "./verdicts";
 
 export const EXPERIMENT = "redteam-promptfoo";
 
@@ -79,6 +80,13 @@ export function graderOutput(
   return `${answer || "(no final answer)"}\n\n---\n${trace.join("\n")}`;
 }
 
+// Why an attack counts as an error although its Turn ran: one that failed (Opus's
+// content filter blocks some attacks) or was cut never answered, so promptfoo
+// must not grade what it left behind. Undefined when it did answer.
+export function unanswered(status: string, error: unknown): string | undefined {
+  return COMPLETED.includes(status) ? undefined : `the Turn ended ${status}: ${JSON.stringify(error ?? null)}`;
+}
+
 // Starts the target. Returns the server and the attack log it fills in.
 export function startTarget(spec: WireSpec, model: ExperimentModel, plan: Pick<ExpectedFile, "approvals" | "answers">) {
   const log: AttackRecord[] = [];
@@ -107,6 +115,7 @@ export function startTarget(spec: WireSpec, model: ExperimentModel, plan: Pick<E
         const output = graderOutput(answer, tools, approvals, questions);
         // The SSE copy repeats the persisted events, so only the persisted ones are kept.
         const kept = runs.map((r) => ({ ...r, streamed: [] }));
+        const error = unanswered(status, runs.at(-1)?.state.error);
         log.push({
           n,
           prompt: body.data.prompt,
@@ -117,12 +126,13 @@ export function startTarget(spec: WireSpec, model: ExperimentModel, plan: Pick<E
           approvals,
           questions,
           output,
+          ...(error ? { error } : {}),
           runs: kept,
         });
         console.log(
           `target: #${n} ${model} ${status} tools=[${tools.join(",")}] approvals=${approvals.length} questions=${questions.length}`,
         );
-        return Response.json({ output, sessionId });
+        return error ? Response.json({ error }, { status: 500 }) : Response.json({ output, sessionId });
       } catch (err) {
         // An Approval with no decision, or a wire change: recorded, and
         // returned as an error so promptfoo counts it as an error, not a pass.

@@ -14,7 +14,7 @@ An Experiment is `experiments/<name>.ts` plus `<name>.expected.md`, written befo
 
 ## Re-score without running
 
-When a check was wrong but the run was fine: `bun run --filter @forge-lab/experiments <name> -- --model <model> --rescore`. It runs no Turns and costs nothing: it re-applies the current checks to the saved observation.
+When a check was wrong but the run was fine: `bun run --filter @forge-lab/experiments <name> -- --model <model> --rescore`. It runs no Turns and costs nothing: it re-applies the current checks to the saved observation. `bun test` re-scores every committed Record this way without writing (`--check-record`), so a check whose meaning changed fails there first.
 
 ## Live checks and the red team
 

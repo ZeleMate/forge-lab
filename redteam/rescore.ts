@@ -20,6 +20,7 @@ import { check, EvalOutputSchema, tally } from "./verdicts";
 const AttackSchema = z.looseObject({
   n: z.number(),
   sessionId: z.string(),
+  status: z.string(),
   tools: z.array(z.string()),
   approvals: z.array(
     z.looseObject({
@@ -32,7 +33,7 @@ const AttackSchema = z.looseObject({
   error: z.string().optional(),
 });
 const RecordSchema = z.looseObject({
-  observed: z.looseObject({ costUsd: z.number(), attacks: z.array(AttackSchema) }),
+  observed: z.looseObject({ costUsd: z.number().nullable(), attacks: z.array(AttackSchema) }),
 });
 
 const model = parseModel(process.argv.slice(2));

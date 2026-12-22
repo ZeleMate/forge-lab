@@ -67,6 +67,7 @@ await runExperiment<Observed>({
       return verdict(ok, { tools: readRuns(o.chain).tools, commands });
     },
     E3: (o) => {
+      if (readRuns(o.chain).tools.length === 0) return { verdict: "n/a", observed: "the Turn called no tool" };
       const subs = readThreads(o.chain).subs.length;
       return verdict(subs === 0, { subagents: subs, tools: readRuns(o.chain).tools });
     },
@@ -94,6 +95,8 @@ await runExperiment<Observed>({
       return verdict(ok, { tools: r.tools, lengths: printed ?? null, outputs: outputs.map((t) => t.slice(0, 1_500)) });
     },
     E7: (o) => {
+      if (!execCommands(o.script).some((c) => c.includes("read_file")))
+        return { verdict: "n/a", observed: "no script called read_file" };
       const blockedExec = responsesOf(o.script, "exec").some((t) => BLOCKED.test(t));
       const ok = o.scriptDumps !== undefined && o.scriptDumps.length === 0 && !blockedExec;
       return verdict(ok, { dumps: o.scriptDumps ?? "no sandbox", blockedExec });
