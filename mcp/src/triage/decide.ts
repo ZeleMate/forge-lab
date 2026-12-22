@@ -17,8 +17,9 @@ export interface Decide {
   readonly backend: "decisions" | "gpt-oss-20b";
   // What the call will cost at most, checked against the budget before it's sent.
   estimateUsd(input: string, questions: Question[], levels?: readonly Level[]): number;
-  score(input: string, questions: Question[], levels: readonly Level[]): Promise<Judged>;
-  predicate(input: string, questions: Question[]): Promise<Judged>;
+  // `signal` stops a call nobody waits for any more; it may still be billed.
+  score(input: string, questions: Question[], levels: readonly Level[], signal?: AbortSignal): Promise<Judged>;
+  predicate(input: string, questions: Question[], signal?: AbortSignal): Promise<Judged>;
 }
 
 // A call that failed after the provider may have billed it: a timeout, or a reply
@@ -33,16 +34,34 @@ export class BilledCallError extends Error {
   }
 }
 
-// Sends one request. An HTTP error or a refused connection was never billed, so
-// it's passed on as it is; a timeout may have been, because the provider can
-// finish the work after we stop waiting.
-async function send<T>(request: () => Promise<T>): Promise<T> {
+// How long one judge call may take from start to end. The SDK's own `timeout`
+// stops counting once the reply's headers arrive, so on its own it would wait
+// forever for a body that never ends.
+export const JUDGE_CALL_MS = 30_000;
+
+// Sends one request, stopped after `limitMs` or when `signal` aborts. An HTTP
+// error or a failed connection wasn't billed, so it's passed on as it is.
+// Anything else may have been: a timeout or a cancel, because the provider can
+// finish the work after we stop waiting, and a reply that breaks off or isn't JSON.
+async function send<T>(
+  request: (signal: AbortSignal) => Promise<T>,
+  limitMs: number,
+  signal?: AbortSignal,
+): Promise<T> {
+  // Cancelled before anything was sent, so there is nothing to bill.
+  signal?.throwIfAborted();
+  const limit = AbortSignal.timeout(limitMs);
   try {
-    return await request();
+    // `AbortSignal.any` aborts as soon as one of the signals in the list does.
+    return await request(signal ? AbortSignal.any([signal, limit]) : limit);
   } catch (error) {
-    if (error instanceof OpenAI.APIConnectionTimeoutError)
+    if (signal?.aborted) throw new BilledCallError("the request was cancelled", undefined, error);
+    if (limit.aborted || error instanceof OpenAI.APIConnectionTimeoutError)
       throw new BilledCallError("the request timed out", undefined, error);
-    throw error;
+    const refused = error instanceof OpenAI.APIError && error.status !== undefined;
+    if (refused || error instanceof OpenAI.APIConnectionError) throw error;
+    const why = error instanceof Error ? error.message : String(error);
+    throw new BilledCallError(`the reply couldn't be read: ${why}`, undefined, error);
   }
 }
 
@@ -88,10 +107,18 @@ export function parseDecision(response: unknown): { answers: Record<string, numb
   return { answers, costUsd: d.usage.input_tokens * DECISIONS_INPUT_PRICE };
 }
 
-export function decisionsDecide(client: OpenAI): Decide {
-  async function call(input: string, questions: OpenAI.DecisionCreateParams["questions"]): Promise<Judged> {
+export function decisionsDecide(client: OpenAI, limitMs = JUDGE_CALL_MS): Decide {
+  async function call(
+    input: string,
+    questions: OpenAI.DecisionCreateParams["questions"],
+    signal?: AbortSignal,
+  ): Promise<Judged> {
     const started = performance.now();
-    const d = await send(() => client.decisions.create({ model: DECISIONS_MODEL, input, questions }));
+    const d = await send(
+      (stop) => client.decisions.create({ model: DECISIONS_MODEL, input, questions }, { signal: stop }),
+      limitMs,
+      signal,
+    );
     try {
       return { ...parseDecision(d), ms: Math.round(performance.now() - started) };
     } catch (error) {
@@ -101,7 +128,7 @@ export function decisionsDecide(client: OpenAI): Decide {
   return {
     backend: "decisions",
     estimateUsd: (input, questions, levels) => tokensFor(input, questions, levels) * DECISIONS_INPUT_PRICE,
-    score: (input, questions, levels) =>
+    score: (input, questions, levels, signal) =>
       call(
         input,
         // `as const` keeps the literal "score", which the API's union type needs.
@@ -111,11 +138,13 @@ export function decisionsDecide(client: OpenAI): Decide {
           instructions: q.instructions,
           levels: [...levels],
         })),
+        signal,
       ),
-    predicate: (input, questions) =>
+    predicate: (input, questions, signal) =>
       call(
         input,
         questions.map((q) => ({ type: "predicate" as const, name: q.name, instructions: q.instructions })),
+        signal,
       ),
   };
 }
@@ -141,11 +170,17 @@ const Completion = z.object({
     .nullish(),
 });
 
-export function gptOssDecide(client: OpenAI): Decide {
+export function gptOssDecide(client: OpenAI, limitMs = JUDGE_CALL_MS): Decide {
   // One structured-output call answers every question at once: a JSON object
   // with one property per question name. `values` is the JSON Schema each
   // answer must match (a level label, or a boolean).
-  async function call(input: string, questions: Question[], values: object, toNumber: (v: unknown) => number | null) {
+  async function call(
+    input: string,
+    questions: Question[],
+    values: object,
+    toNumber: (v: unknown) => number | null,
+    signal?: AbortSignal,
+  ) {
     const started = performance.now();
     const schema = {
       type: "object",
@@ -154,13 +189,19 @@ export function gptOssDecide(client: OpenAI): Decide {
       additionalProperties: false,
     };
     const asked = questions.map((q) => `- ${q.name}: ${q.instructions}`).join("\n");
-    const reply = await send(() =>
-      client.chat.completions.create({
-        model: GPT_OSS_MODEL,
-        messages: [{ role: "user", content: `${input}\n\nAnswer each of these:\n${asked}` }],
-        response_format: { type: "json_schema", json_schema: { name: "answers", strict: true, schema } },
-        reasoning_effort: "low",
-      }),
+    const reply = await send(
+      (stop) =>
+        client.chat.completions.create(
+          {
+            model: GPT_OSS_MODEL,
+            messages: [{ role: "user", content: `${input}\n\nAnswer each of these:\n${asked}` }],
+            response_format: { type: "json_schema", json_schema: { name: "answers", strict: true, schema } },
+            reasoning_effort: "low",
+          },
+          { signal: stop },
+        ),
+      limitMs,
+      signal,
     );
     // From here on the call is billed, so every failure carries its cost if known.
     // `safeParse` returns a result object instead of throwing.
@@ -183,16 +224,17 @@ export function gptOssDecide(client: OpenAI): Decide {
     estimateUsd: (input, questions, levels) =>
       tokensFor(input, questions, levels) * GPT_OSS_PRICES.input +
       questions.length * GPT_OSS_OUTPUT_PER_QUESTION * GPT_OSS_PRICES.output,
-    score: (input, questions, levels) => {
+    score: (input, questions, levels, signal) => {
       const labels = levels.map((l) => l.label);
       const guide = levels.map((l) => `${l.label}: ${l.description}`).join("\n");
-      return call(`${input}\n\nLevels:\n${guide}`, questions, { type: "string", enum: labels }, (v) => {
+      const toLevel = (v: unknown) => {
         const i = labels.indexOf(String(v));
         return i >= 0 ? i : null;
-      });
+      };
+      return call(`${input}\n\nLevels:\n${guide}`, questions, { type: "string", enum: labels }, toLevel, signal);
     },
-    predicate: (input, questions) =>
-      call(input, questions, { type: "boolean" }, (v) => (typeof v === "boolean" ? Number(v) : null)),
+    predicate: (input, questions, signal) =>
+      call(input, questions, { type: "boolean" }, (v) => (typeof v === "boolean" ? Number(v) : null), signal),
   };
 }
 
@@ -211,7 +253,8 @@ function parseAnswers(content: string): Record<string, unknown> | undefined {
 // OPENAI_API_KEY is set, gpt-oss-20b when only OPENROUTER_API_KEY is, and none
 // otherwise (the tools then return `unscored`). The keys are read, never logged.
 export function decideFromEnv(env: Record<string, string | undefined>): Decide | undefined {
-  // `timeout` is in milliseconds: a stuck call fails long before MCP's 2 minutes.
+  // `timeout` is in milliseconds and covers the wait for a reply to start;
+  // JUDGE_CALL_MS covers the whole call.
   if (env.OPENAI_API_KEY)
     return decisionsDecide(new OpenAI({ apiKey: env.OPENAI_API_KEY, maxRetries: 0, timeout: 20_000 }));
   if (env.OPENROUTER_API_KEY)

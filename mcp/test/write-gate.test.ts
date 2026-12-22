@@ -63,6 +63,31 @@ test("a write that throws doesn't block the next one, and other Sessions don't w
   expect(order).toEqual(["b1", "a1", "a2"]);
 });
 
+test("a write cancelled while it waits its turn changes nothing", async () => {
+  const { fake, client } = await setup();
+  const reached = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  const create = fake.createTurn.bind(fake);
+  fake.createTurn = async (id, body) => {
+    reached.resolve();
+    await held.promise;
+    return create(id, body);
+  };
+  const args = { session_id: "exp", from_turn_id: "e1", message: "go" };
+  const first = call(client, "fork_turn", args);
+  await reached.promise;
+  const cancel = new AbortController();
+  const second = client.callTool({ name: "fork_turn", arguments: args }, { signal: cancel.signal });
+  await Bun.sleep(20); // lets the second call reach the queue
+  cancel.abort();
+  await expect(second).rejects.toThrow();
+  await Bun.sleep(20); // lets the cancel notification reach the server
+  held.resolve();
+  expect((await first).isError).toBe(false);
+  await Bun.sleep(20); // time for the second write to run, if it were going to
+  expect(fake.mutations().map((c) => c.method)).toEqual(["createTurn"]);
+});
+
 // A replay of c1, c2 and a new message, held just before its second Turn is
 // created: the first has ended, so nothing is running. `release` lets it go on.
 async function replayHeldBetweenTurns() {

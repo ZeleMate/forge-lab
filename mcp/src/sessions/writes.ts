@@ -43,9 +43,17 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       task.catch((error) => console.error("replay failed:", error));
     });
 
-  // A write's handler, run while no other write touches the same Session.
+  // A write's handler, run while no other write touches the same Session. A call
+  // can be cancelled while it waits its turn; it must then change nothing,
+  // because the client has already been told it didn't happen.
   const oneAtATime = <A extends { session_id: string }>(write: (args: A) => Promise<CallToolResult>) =>
-    guarded((args: A) => gate.exclusive(args.session_id, () => write(args)));
+    guarded((args: A, signal) =>
+      gate.exclusive(args.session_id, async () =>
+        signal.aborted
+          ? refuse("the call was cancelled before its turn came", "call the tool again if you still want it")
+          : write(args),
+      ),
+    );
 
   // Between two replayed Turns nothing is running, but the replay is about to
   // chain its next Turn, so an in-place write would end up beside it.

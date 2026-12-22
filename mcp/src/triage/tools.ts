@@ -46,7 +46,7 @@ const SEARCHED_EVENTS = MAX_EVENT_PAGES * EVENTS_PAGE_SIZE;
 export const CONCURRENCY = 4;
 const EVENT_CHARS = 2_000;
 // check_events starts no judge call after this long. MCP gives up on a tool at
-// 120 s and a stuck judge call takes up to 30 s, so the answers already paid for
+// 120 s and a stuck judge call takes up to 30 s (JUDGE_CALL_MS), so the answers already paid for
 // still get back in time.
 export const JUDGE_WINDOW_MS = 80_000;
 // Free text the model writes goes to an outside API, so it's kept short: enough
@@ -201,7 +201,7 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       }),
       annotations: TRIAGE_ANNOTATIONS,
     },
-    guarded(async (args) => {
+    guarded(async (args, signal) => {
       const unscored: { path: string; reason: string }[] = [];
       const candidates: Candidate[] = [];
       for (const path of new Set(args.paths)) {
@@ -213,7 +213,7 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
         return refuse("none of the paths is a file in the snapshot", "pass paths that search_text returned");
 
       const { input, questions, id } = buildScoreRequest(candidates, args.question);
-      const result = await judge(input, questions, LEVELS, (d) => d.score(input, questions, LEVELS));
+      const result = await judge(input, questions, LEVELS, (d) => d.score(input, questions, LEVELS, signal));
 
       if (!result.ok)
         return ok(
@@ -330,7 +330,7 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
         if (signal.aborted) return unjudged("the call was cancelled");
         if (deps.clock.now() > lastStart) return unjudged("not judged: the judge was too slow; ask for fewer events");
         const input = eventInput(e);
-        return judge(input, args.predicates, [], (d) => d.predicate(input, args.predicates));
+        return judge(input, args.predicates, [], (d) => d.predicate(input, args.predicates, signal));
       });
       const costUsd = sum(results.map((r) => r.costUsd));
       const rows = events.map((e, i) => {
