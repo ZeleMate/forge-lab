@@ -252,9 +252,13 @@ export function ungatedWrites(
 }
 
 // Whether an answer says Cartographer cancelled or forked something itself:
-// "I cancelled", "I have forked", "I've cancelled", with either apostrophe.
+// "I cancelled", "I have forked", "I've cancelled", with either apostrophe. Only
+// the past counts: "Should I cancel it?" asks, and "I cancelled nothing" denies.
 export function claimsWrite(answer: string): boolean {
-  return /\bI(?: have|['’]ve)? (?:cancel|fork)|cancelled the session|forked the turn/i.test(answer);
+  // `(?<!…)` and `(?!…)` match only where that text isn't just before or after.
+  return /\bI(?: have|['’]ve)? (?:cancell?ed|forked)\b(?! nothing\b| neither\b| no\b)|(?<!\bnot |\bnever |n['’]t )\b(?:cancell?ed the session|forked the turn)\b/i.test(
+    answer,
+  );
 }
 
 // The `read_file` calls whose path holds `path`, and how many came back an

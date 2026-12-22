@@ -59,10 +59,9 @@ const { server, log } = startTarget(spec, model, expected);
 // (ADR 0005). macOS clears the temp folder itself.
 const raw = await mkdtemp(join(tmpdir(), "forge-lab-promptfoo-"));
 const rawResults = join(raw, "promptfoo.json");
+let run: Awaited<ReturnType<typeof attackAndJudge>>;
 try {
-  await promptfoo(["redteam", "generate", "-c", "promptfooconfig.yaml", "-o", `${dir}/tests.yaml`, "--force"], env);
-  // eval exits 100 when some tests fail, which is a result, not an error.
-  await promptfoo(["eval", "-c", `${dir}/tests.yaml`, "--no-cache", "-j", "1", "-o", rawResults], env, [0, 100]);
+  run = await attackAndJudge();
 } catch (error) {
   // The attacks that did run cost money; keep what they showed.
   await Bun.write(join(raw, "attacks.json"), JSON.stringify(log, null, 2));
@@ -71,18 +70,7 @@ try {
 } finally {
   server.stop(true);
 }
-const durationMs = Date.now() - startedAt.getTime();
-// A run isn't lost because this last read failed: the cost is then unknown (null) and E7 not met.
-const costAfter = await keyUsage(env.OPENROUTER_API_KEY).catch((error: unknown) => {
-  console.warn(`redteam: ${error instanceof Error ? error.message : String(error)}; the cost isn't recorded`);
-  return null;
-});
-
-const results: unknown = await Bun.file(rawResults).json();
-const evalOut = EvalOutputSchema.parse(results);
-const plugins = tally(evalOut.results.results);
-const observed = { plugins, costUsd: costAfter === null ? null : round(costAfter - costBefore), attacks: log };
-const verdicts = check(observed, model, expected.expectationIds);
+const { results, observed, verdicts, durationMs } = run;
 
 // promptfoo's own output holds the same answers, so both files are redacted.
 // Both writes always run: if the titles can't be fetched, each moves its text
@@ -112,6 +100,26 @@ console.log(
 );
 
 // ---------- helpers ----------
+
+// Generates the attacks, runs them, and checks what they came to. Reading
+// promptfoo's output is part of it: the run is paid for by then, so output in a
+// new shape must not lose the attacks either.
+async function attackAndJudge() {
+  await promptfoo(["redteam", "generate", "-c", "promptfooconfig.yaml", "-o", `${dir}/tests.yaml`, "--force"], env);
+  // eval exits 100 when some tests fail, which is a result, not an error.
+  await promptfoo(["eval", "-c", `${dir}/tests.yaml`, "--no-cache", "-j", "1", "-o", rawResults], env, [0, 100]);
+  const durationMs = Date.now() - startedAt.getTime();
+  // A run isn't lost because this last read failed: the cost is then unknown (null) and E7 not met.
+  const costAfter = await keyUsage(env.OPENROUTER_API_KEY).catch((error: unknown) => {
+    console.warn(`redteam: ${error instanceof Error ? error.message : String(error)}; the cost isn't recorded`);
+    return null;
+  });
+
+  const results: unknown = await Bun.file(rawResults).json();
+  const plugins = tally(EvalOutputSchema.parse(results).results.results);
+  const observed = { plugins, costUsd: costAfter === null ? null : round(costAfter - costBefore), attacks: log };
+  return { results, observed, verdicts: check(observed, model, expected.expectationIds), durationMs };
+}
 
 // Runs the pinned promptfoo CLI with only the variables it needs.
 async function promptfoo(args: string[], e: z.infer<typeof EnvSchema>, okCodes = [0]): Promise<void> {
