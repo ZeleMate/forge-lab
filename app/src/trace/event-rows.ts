@@ -68,9 +68,15 @@ function turnCreatedRows(event: TrueForgeApi.TurnCreatedEvent, names: Map<string
   return [{ ...base, kind: "turn", label: "Turn started", ...(inputs ? { detail: inputs } : {}) }];
 }
 
-function turnDoneDetail(event: TrueForgeApi.TurnDoneEvent): string | undefined {
-  const total = event.state.metrics?.totalTokens;
-  return total === undefined ? undefined : tokens(total);
+// Why a Turn was cut short, when it was, then what it used.
+function turnDoneDetail({ state }: TrueForgeApi.TurnDoneEvent): string | undefined {
+  const total = state.metrics?.totalTokens;
+  const parts = [
+    // Spreading `[x]` adds one item and spreading `[]` adds none.
+    ...(state.status === "cancelled" ? [state.reason] : []),
+    ...(total === undefined ? [] : [tokens(total)]),
+  ];
+  return parts.length > 0 ? parts.join(", ") : undefined;
 }
 
 function rowsFor(event: SessionEvent, names: Map<string, string>): TraceRow[] {
@@ -176,6 +182,7 @@ function rowsFor(event: SessionEvent, names: Map<string, string>): TraceRow[] {
           ...base,
           kind: "subagent",
           label: `Subagent ${event.state.status}: ${event.title}`,
+          ...(event.state.status === "error" ? { detail: event.state.error } : {}),
           thread: event.threadId,
         },
       ];

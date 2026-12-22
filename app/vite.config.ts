@@ -16,6 +16,12 @@ export default defineConfig({
     host: HOST,
     port: PORTS.vite,
     strictPort: true,
+    // Vite's default lets a page on any other localhost port read these answers,
+    // and through the proxy below that is the whole TrueForge API: every chat, and
+    // the settings. Our own page is same-origin and needs no CORS header.
+    cors: false,
+    // Another page can't put the app in a frame and trick a click on Approve.
+    headers: { "X-Frame-Options": "DENY" },
     proxy: {
       "/api": {
         target: TRUEFORGE_ORIGIN,

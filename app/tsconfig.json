@@ -7,5 +7,5 @@
     // JSX compiled by React 19's runtime, so a file needn't import React to use JSX.
     "jsx": "react-jsx"
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts", "vite.config.test.ts"]
 }
