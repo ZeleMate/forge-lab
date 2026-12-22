@@ -28,6 +28,10 @@ const REAL_HOME = homedir();
 const gitDir = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], {
   cwd: import.meta.dir,
 });
+if (!gitDir.success) {
+  console.error(`sandbox-check: git can't name the main checkout: ${gitDir.stderr.toString().trim()}`);
+  process.exit(1);
+}
 const REPO_ENV = join(dirname(gitDir.stdout.toString().trim()), ".env");
 
 // `test -r` fails on a missing file too, and would then print BLOCKED without

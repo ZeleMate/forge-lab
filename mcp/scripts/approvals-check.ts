@@ -180,6 +180,8 @@ await waitTurn(target, running.id);
 for (const [id, turn] of [
   [caller, callerBusy],
   [nested.id, nestedBusy],
+  // Left alone, its paused Turn would wait for an answer forever.
+  [waiting, pending],
 ] as const) {
   await api("POST", `/sessions/${id}/cancel`, {});
   await waitTurn(id, turn.id);
@@ -360,7 +362,7 @@ for (const { tool, args } of delegated) {
 results.subagents = subagents;
 
 // Nothing outside this script's Sessions moved, across all phases.
-const ours = [target, caller, chat.id, deep.id, nested.id, delegator];
+const ours = [target, caller, chat.id, deep.id, nested.id, waiting, delegator];
 const outside = changed(before, await fingerprint(), ours);
 if (outside.length) failures.push(`Sessions outside the check changed: ${outside.join(", ")}`);
 results.sessions = {
@@ -368,6 +370,8 @@ results.sessions = {
   caller,
   chat: chat.id,
   deep: deep.id,
+  nested: nested.id,
+  waiting,
   delegator,
   // `before` was taken before the delegator existed, so it's not in the count.
   untouchedOthers: Object.keys(before).filter((id) => !ours.includes(id)).length,
