@@ -51,7 +51,18 @@ describe("attestedBuild", () => {
   });
 
   test("refuses an answer that isn't the registry's shape", () => {
-    expect(() => attestedBuild(null, "1.2.3", DIGEST)).toThrow("has no https://slsa.dev");
-    expect(() => attestedBuild({}, "1.2.3", DIGEST)).toThrow("has no https://slsa.dev");
+    for (const body of [null, {}, { attestations: "none" }, { attestations: [{ predicateType: 1 }] }])
+      expect(() => attestedBuild(body, "1.2.3", DIGEST)).toThrow("the registry's answer has an unexpected shape");
+  });
+
+  // Each row is [what's wrong, the decoded payload's text, the message].
+  test.each([
+    ["isn't JSON", "<html>", "isn't base64 JSON"],
+    ["is null", "null", "the attestation has an unexpected shape"],
+    ["has a subject that isn't a list", '{"subject":{"find":1}}', "the attestation has an unexpected shape"],
+  ])("refuses a payload that %s", (_name, text, message) => {
+    const body = answer({});
+    for (const a of body.attestations) a.bundle.dsseEnvelope.payload = Buffer.from(text).toString("base64");
+    expect(() => attestedBuild(body, "1.2.3", DIGEST)).toThrow(message);
   });
 });
