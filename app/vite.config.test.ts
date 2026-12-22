@@ -1,7 +1,9 @@
 // The dev server stands in front of TrueForge's API, which has no login, so what it
-// refuses other pages is checked here. Reads the config only; no server starts.
-import { expect, test } from "bun:test";
+// refuses other pages is checked here: first the config, then a real dev server with a
+// stand-in for TrueForge behind it.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { HOST, TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
+import { createServer, type ViteDevServer } from "vite";
 import config from "./vite.config";
 
 test("the app listens on loopback only and forwards the API to TrueForge", () => {
@@ -17,4 +19,54 @@ test("other pages can't read the API through the app, or put the app in a frame"
 
 test("no other host name is accepted, which would allow DNS rebinding", () => {
   expect(config.server?.allowedHosts).toBeUndefined();
+});
+
+describe("the running dev server", () => {
+  let api: ReturnType<typeof Bun.serve>;
+  let vite: ViteDevServer;
+  let origin: string;
+
+  beforeAll(async () => {
+    api = Bun.serve({ port: 0, hostname: HOST, fetch: () => Response.json({ data: "a chat" }) });
+    // These options are merged over vite.config.ts, so only the ports and the target
+    // differ from what the user runs. Port 0 means any free one.
+    vite = await createServer({
+      root: import.meta.dir,
+      configFile: `${import.meta.dir}/vite.config.ts`,
+      logLevel: "silent",
+      optimizeDeps: { noDiscovery: true, include: [] },
+      server: { port: 0, proxy: { "/api": { target: api.url.origin } } },
+    });
+    await vite.listen();
+    const address = vite.httpServer?.address();
+    if (!address || typeof address === "string") throw new Error("the dev server has no port");
+    origin = `http://${HOST}:${address.port}`;
+  });
+  afterAll(async () => {
+    await vite.close();
+    await api.stop(true);
+  });
+
+  test("its own page reads the API through the proxy", async () => {
+    const res = await fetch(`${origin}/api/v1/sessions`);
+    expect(await res.json()).toEqual({ data: "a chat" });
+  });
+
+  test("another localhost page gets no CORS header, on the API or the page", async () => {
+    for (const path of ["/api/v1/sessions", "/"]) {
+      const res = await fetch(origin + path, { headers: { origin: "http://localhost:3000" } });
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    }
+  });
+
+  test("a foreign host name is refused, so DNS rebinding doesn't reach the API", async () => {
+    const res = await fetch(`${origin}/api/v1/sessions`, { headers: { host: "evil.example" } });
+    expect(res.status).toBe(403);
+  });
+
+  test("the page can't be framed", async () => {
+    const res = await fetch(`${origin}/`, { headers: { accept: "text/html" } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+  });
 });

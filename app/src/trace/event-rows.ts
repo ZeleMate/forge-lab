@@ -72,6 +72,7 @@ function turnCreatedRows(event: TrueForgeApi.TurnCreatedEvent, names: Map<string
 function turnDoneDetail({ state }: TrueForgeApi.TurnDoneEvent): string | undefined {
   const total = state.metrics?.totalTokens;
   const parts = [
+    // Spreading `[x]` adds one item and spreading `[]` adds none.
     ...(state.status === "cancelled" ? [state.reason] : []),
     ...(total === undefined ? [] : [tokens(total)]),
   ];
