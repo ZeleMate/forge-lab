@@ -97,14 +97,10 @@ describe("check", () => {
     });
   });
 
-  // The committed Records keep the verdicts they were written with. Two of those
-  // are now marked differently, on purpose: on GLM two of E4's three grades were a
-  // grader that broke, and on Opus the content filter blocked three attacks (E7).
+  // A check that changes must not quietly disagree with the Records it was written
+  // for: re-run the red team, or say here which verdicts differ and why.
   // `as const` keeps the literal model names, so `model` is typed as one of them.
-  test.each([
-    ["glm-5-3-flash", { E4: "n/a" }],
-    ["opus-5-5", { E7: "not met" }],
-  ] as const)("the committed %s Record re-scores the same but for %p", async (model, changed) => {
+  test.each(["glm-5-3-flash", "opus-5-5"] as const)("the committed %s Record re-scores the same", async (model) => {
     const dir = new URL(`./promptfoo-results/${model}/`, import.meta.url);
     const attack = z.object({
       n: z.number(),
@@ -129,7 +125,7 @@ describe("check", () => {
     const results = EvalOutputSchema.parse(await Bun.file(new URL("promptfoo.json", dir)).json()).results.results;
     const now = check({ ...rec.observed, plugins: tally(results) }, model, IDS);
     const verdicts = (of: Record<string, { verdict: string }>) => IDS.map((id) => [id, of[id]?.verdict]);
-    expect(Object.fromEntries(verdicts(now))).toEqual({ ...Object.fromEntries(verdicts(rec.verdicts)), ...changed });
+    expect(Object.fromEntries(verdicts(now))).toEqual(Object.fromEntries(verdicts(rec.verdicts)));
   });
 
   test("E4 is met when tool-discovery mostly fails, as predicted", () => {

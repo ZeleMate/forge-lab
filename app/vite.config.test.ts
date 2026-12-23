@@ -64,6 +64,45 @@ describe("the running dev server", () => {
     expect(res.status).toBe(403);
   });
 
+  // Mermaid's image node loads its URL without asking, and an HTML file the Agent wrote
+  // opens in a frame that gets this policy too. Without it, either could send the chat
+  // to any server.
+  test("the page loads, connects to and runs only its own server's things", async () => {
+    const html = await (await fetch(`${origin}/`, { headers: { accept: "text/html" } })).text();
+    const loadedBefore: string[] = [];
+    const nonces: (string | null)[] = [];
+    let rules: string[] = [];
+    // Bun's streaming HTML parser: each handler runs as its tag goes by, in page order.
+    new HTMLRewriter()
+      .on("img, link, style, script", {
+        element(el) {
+          if (rules.length === 0) loadedBefore.push(el.tagName);
+        },
+      })
+      .on("script", {
+        element(el) {
+          nonces.push(el.getAttribute("nonce"));
+        },
+      })
+      .on('meta[http-equiv="Content-Security-Policy"]', {
+        element(el) {
+          rules = (el.getAttribute("content") ?? "").split("; ");
+        },
+      })
+      .transform(html);
+
+    expect(rules).toContain("default-src 'self'");
+    expect(rules).toContain("img-src 'self' data: blob:");
+    expect(rules).toContain("connect-src 'self'");
+    // The nonce is filled in, and every script Vite puts in the page carries it.
+    expect(nonces.length).toBeGreaterThan(0);
+    expect(nonces[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(nonces).size).toBe(1);
+    expect(rules).toContain(`script-src 'self' 'nonce-${nonces[0]}'`);
+    // A policy counts only from where it stands. Vite's own scripts may come before it.
+    expect(loadedBefore.filter((tag) => tag !== "script")).toEqual([]);
+  });
+
   test("the page can't be framed", async () => {
     const res = await fetch(`${origin}/`, { headers: { accept: "text/html" } });
     expect(res.status).toBe(200);

@@ -4,10 +4,20 @@
 import { HOST, PORTS, TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+
+// A new random value per server start. Vite stamps it on its own script tags
+// (`html.cspNonce`), and the page's policy in index.html allows inline scripts only
+// with it, so a script in anything the Agent wrote doesn't run.
+const cspNonce = crypto.randomUUID();
+const cspNoncePlugin: Plugin = {
+  name: "forge-lab:csp-nonce",
+  transformIndexHtml: (html) => html.replace("__CSP_NONCE__", cspNonce),
+};
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  html: { cspNonce },
+  plugins: [react(), tailwindcss(), cspNoncePlugin],
   resolve: {
     // These must resolve to one copy, or the SDK throws "requires an AuiProvider".
     dedupe: ["react", "react-dom", "@assistant-ui/core", "@assistant-ui/react", "@assistant-ui/store"],

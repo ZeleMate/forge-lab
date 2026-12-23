@@ -627,7 +627,8 @@ async function followTurn(sessionId: string, paused: TurnRun, started: number, t
 
 // How long to wait for the stored Turn to stop running. A stream that showed the
 // end or the pause is only a moment ahead of it. One the server closed earlier
-// (0.188 ends a subscribe stream after 600 s, `trueforge/src/config.ts:1396`)
+// (0.189 ends a subscribe stream after 300 s, 0.188 after 600 s,
+// `trueforge/src/config.ts:1406@ba069f6`)
 // says nothing, so the Turn gets the rest of the run's own time.
 const SETTLE_MS = 10_000;
 function settleMs(stop: AbortController, started: number, timeoutMs: number): number {
