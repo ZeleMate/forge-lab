@@ -26,6 +26,8 @@ describe("writes to releases through gh api", () => {
     [`${API}/releases --input body.json`],
     ["gh api -H 'Accept: application/json' --raw-field=tag_name=v1 /repos/ZeleMate/forge-lab/releases"],
     [`bash -c "${API}/releases -F draft=true"`],
+    // GitHub also accepts a repository's numeric id in place of its owner and name.
+    ["gh api repositories/123/releases -f tag_name=v1"],
   ])("stops %p", (command) => {
     expect(guard(command)).toBe(2);
   });
