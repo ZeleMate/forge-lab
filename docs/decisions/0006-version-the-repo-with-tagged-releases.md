@@ -27,7 +27,7 @@ Tagged source releases, cut by hand.
   - PATCH: fixes, docs and other dependency updates.
 - **Release notes instead of a `CHANGELOG.md`.** GitHub generates them from the squash-merged PR titles. The owner adds the TrueForge version, the dates of the live checks and the accepted risks.
 - **Only the latest release and `main` get fixes.** There are no release branches.
-- **The owner cuts every release.** `.claude/settings.json` denies agents `gh release create` and `gh release upload`, and that stays.
+- **The owner cuts every release.** Agents don't create releases or upload to them. *(2026-12-24: `.claude/settings.json` no longer denies the commands, see [decision 0009](0009-leave-shell-commands-to-the-permission-mode.md). The rule itself stays.)*
 - **`v1.0.0` ships on TrueForge 0.184.2.** 0.185 changes the Turn and Approval API, and a bump makes every live check stale, so it comes afterwards. *(2026-12-22: no version was tagged before the bump. `main` is on 0.189.0, so the first tag will be cut on that version or a later one.)*
 
 ### Before tagging
