@@ -6,9 +6,11 @@
 //   bun run --filter @forge-lab/experiments turn-anatomy -- --model opus-5-5
 
 import type { WireSpec } from "@forge-lab/lib/trueforge";
-import { type ExperimentModel, runExperiment, type TurnRun, type Verdict, type WireEvent } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { type Round, readRuns } from "./lib/runs";
 import { withSessionsDeferred } from "./lib/spec";
+import type { TurnRun, WireEvent } from "./lib/turn-run";
+import { na, notCheckedOn, verdict } from "./lib/verdict";
 
 const PROMPT =
   "Use source_status to get the Source Snapshot's version, then search_text for VALID_TRANSITIONS, and tell me in two sentences which file defines it.";
@@ -106,7 +108,7 @@ await runExperiment<Observed>({
       return verdict(ok, { input_tokens: input, breakdown, range: [min, max] });
     },
     E8: ({ main, controls }, model) => {
-      if (model !== "opus-5-5" || !controls) return na(model);
+      if (model !== "opus-5-5" || !controls) return notCheckedOn(model);
       const medium = readRuns(main).reasoningTokens;
       const low = readRuns(controls.low).reasoningTokens;
       const high = readRuns(controls.high).reasoningTokens;
@@ -117,7 +119,7 @@ await runExperiment<Observed>({
       const deltas = r.deltas.filter((d) => d.reasoning !== "");
       const messages = r.messages.filter((m) => m.reasoning !== "");
       const observed = { reasoningDeltas: deltas.length, persistedWithReasoning: messages.length };
-      if (model !== "opus-5-5") return na(model, observed);
+      if (model !== "opus-5-5") return na(observed);
       return verdict(deltas.length > 0 && messages.length > 0, observed);
     },
     E10: ({ main }) => {
@@ -153,13 +155,4 @@ function countBy(events: WireEvent[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const e of events) out[e.id ?? ""] = (out[e.id ?? ""] ?? 0) + 1;
   return out;
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
-}
-// An expectation that doesn't apply to this model. What was seen is still
-// recorded when there is something to record.
-function na(model: ExperimentModel, observed: unknown = `not checked on ${model}`): Verdict {
-  return { verdict: "n/a", observed };
 }

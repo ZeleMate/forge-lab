@@ -9,11 +9,10 @@
 // an empty default (`""`, `0`, `[]`), and no event is ever dropped.
 
 import { fromWire, openActions } from "@forge-lab/lib/open-actions";
+import { calledTool } from "@forge-lab/lib/tool-calls";
 import { z } from "zod";
 import type { Decision } from "./expected";
-// `import type` is erased at runtime, so experiment.ts can import this module
-// back without a circular import at load time.
-import type { ApprovalRecord, TurnRun, WireEvent } from "./experiment";
+import type { ApprovalRecord, TurnRun, WireEvent } from "./turn-run";
 
 // What the reader needs of a run. A `TurnRun` fits as it is; so does a
 // Turn's persisted events alone, read back after a run threw.
@@ -68,8 +67,6 @@ const ToolCallSchema = z.looseObject({
   id: z.string(),
   function: z.looseObject({ name: z.string(), arguments: z.string() }),
 });
-// A deferred tool is called through the `call_tool` meta-tool, which names the real one.
-const CallToolArgsSchema = z.looseObject({ tool_name: z.string() });
 
 const UsageSchema = z.looseObject({
   input_tokens: z.number().catch(0),
@@ -283,17 +280,7 @@ function toolCall(raw: unknown): ToolCall {
   return call ? { id: call.id, tool: toolName(call) } : { id: "", tool: "<unparsed call>" };
 }
 
-function toolName(call: z.output<typeof ToolCallSchema>): string {
-  if (call.function.name !== "call_tool") return call.function.name;
-  // The arguments are a JSON string written by the model, so they're parsed defensively.
-  let args: unknown;
-  try {
-    args = JSON.parse(call.function.arguments);
-  } catch {
-    return "call_tool";
-  }
-  return parsed(CallToolArgsSchema, args)?.tool_name ?? "call_tool";
-}
+const toolName = (call: z.output<typeof ToolCallSchema>) => calledTool(call.function.name, call.function.arguments);
 
 // The answered Approvals, plus a `pending` record for each gated call that
 // nothing answered: a question or a `user` decision stopped the run with it

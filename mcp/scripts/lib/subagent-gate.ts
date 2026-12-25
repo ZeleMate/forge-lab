@@ -3,6 +3,7 @@
 // Kept apart from the script so a test can import it without a live stack.
 
 import { fromWire, openActions } from "@forge-lab/lib/open-actions";
+import { calledTool } from "@forge-lab/lib/tool-calls";
 import type { Event } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 
@@ -50,16 +51,4 @@ function failureOf(calls: number, pending: number, tool: string): string | undef
   if (calls === 0) return `${tool}: no Subagent called it, so the gate wasn't tested`;
   if (pending < calls) return `${tool}: ${calls - pending} of ${calls} Subagent calls didn't wait for an Approval`;
   return undefined;
-}
-
-// The real tool behind a deferred call. Only `call_tool` runs one: `get_tool_info`
-// names a tool in its arguments too, but just reads its description.
-function calledTool(name: string, args: string): string {
-  if (name !== "call_tool") return name;
-  try {
-    const parsed = z.looseObject({ tool_name: z.string() }).safeParse(JSON.parse(args));
-    return parsed.success ? parsed.data.tool_name : name;
-  } catch {
-    return name; // the model wrote arguments that aren't JSON
-  }
 }

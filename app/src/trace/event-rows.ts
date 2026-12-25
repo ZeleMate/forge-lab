@@ -1,6 +1,7 @@
 // Flattens one Turn's persisted events into rows a learner can scan. Pure, so it's
 // tested against payloads recorded from a live TrueForge (mcp/fixtures-results).
 
+import { calledTool } from "@forge-lab/lib/tool-calls";
 import type { TrueForgeApi } from "@truefoundry/trueforge-sdk";
 
 export type SessionEvent = TrueForgeApi.SessionEvent;
@@ -16,27 +17,14 @@ export type TraceRow = {
 };
 
 const MAIN_THREAD = "main";
-const CALL_TOOL = "call_tool";
 
 export const shortId = (id: string) => id.slice(-8);
 const tokens = (n: number) => `${n.toLocaleString("en-US")} tokens`;
 
-// A deferred tool runs through the `call_tool` meta-tool, so its real name is inside the
-// arguments. The model wrote those, so they're checked before use, never assumed.
-function deferredToolName(argumentsJson: string): string | undefined {
-  try {
-    const parsed: unknown = JSON.parse(argumentsJson);
-    if (typeof parsed !== "object" || parsed === null || !("tool_name" in parsed)) return undefined;
-    return typeof parsed.tool_name === "string" ? parsed.tool_name : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function toolLabel(call: TrueForgeApi.ToolCall): string {
-  const { name, arguments: args } = call.function;
-  const deferred = name === CALL_TOOL ? deferredToolName(args) : undefined;
-  return deferred ? `${deferred} via ${CALL_TOOL}` : name;
+// A deferred tool runs through the `call_tool` meta-tool; the row names both.
+function toolLabel({ function: { name, arguments: args } }: TrueForgeApi.ToolCall): string {
+  const tool = calledTool(name, args);
+  return tool === name ? name : `${tool} via ${name}`;
 }
 
 // Tool call ids only say which call they answer; the name lives on the model.message.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { WireEvent } from "./experiment";
 import { readThreads } from "./threads";
+import type { WireEvent } from "./turn-run";
 
 const created = (id: string, call: string, brief = `brief ${id}`): WireEvent => ({
   type: "thread.created",

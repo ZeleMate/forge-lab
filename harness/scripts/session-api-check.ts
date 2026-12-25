@@ -15,6 +15,7 @@ import {
   api,
   createTurn,
   type Event,
+  listAll,
   ORIGIN,
   openExperimentSession,
   request,
@@ -140,16 +141,8 @@ const probe = startProbeMcp(PROBE_PORT, [
 
 // ---------- helpers ----------
 
-async function allTurns(sessionId: string): Promise<Turn[]> {
-  const out: Turn[] = [];
-  let token: string | null | undefined;
-  do {
-    const q = new URLSearchParams({ limit: "25", ...(token ? { page_token: token } : {}) });
-    const page = await api<Turn[]>("GET", `/sessions/${sessionId}/turns?${q}`);
-    out.push(...page.data);
-    token = page.pagination?.next_page_token;
-  } while (token);
-  return out;
+function allTurns(sessionId: string): Promise<Turn[]> {
+  return listAll<Turn>(`/sessions/${sessionId}/turns`);
 }
 
 // One Turn, start to finish, with an explicit previous Turn (or "none").

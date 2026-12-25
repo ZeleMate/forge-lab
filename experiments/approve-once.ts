@@ -10,8 +10,11 @@
 
 import { allEvents, listAll, request } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import { type Answered, runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns } from "./lib/runs";
+import type { TurnRun } from "./lib/turn-run";
+import type { Answered } from "./lib/turns";
+import { verdict } from "./lib/verdict";
 
 const TOOL = "get_chat_turn";
 // 0.184 named the inner object `action`; since 0.185 it is `policy` (core/events/schema.ts).
@@ -165,8 +168,4 @@ function openRequests(events: readonly { type: string; tool_calls?: unknown }[])
         )
       : [],
   );
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

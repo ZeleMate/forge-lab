@@ -8,9 +8,11 @@
 
 import { readPin } from "@forge-lab/lib/snapshot";
 import type { WireSpec } from "@forge-lab/lib/trueforge";
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { withServer } from "./lib/spec";
+import type { TurnRun } from "./lib/turn-run";
+import { type Verdict, verdict } from "./lib/verdict";
 
 const SESSION = "ses_missing_annotation_gates";
 const TURN = "turn_missing_annotation_gates";
@@ -227,8 +229,4 @@ function codeModeLines(runs: TurnRun[]) {
     calls: wireCalls(runs).map((c) => `${c.name}→${c.tool}`),
     approvals: r.approvals.map((a) => `${a.tool}:${a.decision}`),
   };
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

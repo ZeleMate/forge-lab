@@ -12,8 +12,10 @@
 import { fromWire, openActions } from "@forge-lab/lib/open-actions";
 import { listAll, request, waitTurn } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import { runExperiment, type TurnRun, type Verdict, type WireEvent, wholeTurn } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
+import { type TurnRun, type WireEvent, wholeTurn } from "./lib/turn-run";
+import { verdict } from "./lib/verdict";
 
 const FORK_MESSAGE = "Reply with exactly the word: forked. Don't call any tool.";
 // A tool call id no Turn has, for the probe that names a call that isn't pending.
@@ -296,8 +298,4 @@ function inOrder(labels: string[], story: string[]): boolean {
 function responseFor(run: TurnRun, toolCallId: string | undefined): string | undefined {
   const found = readRuns([run]).responses.find((r) => r.toolCallId === toolCallId);
   return found && contentText(found.content);
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

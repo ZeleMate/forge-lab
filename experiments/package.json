@@ -4,12 +4,13 @@
   "description": "The Experiment catalogue (#12): one Bun script per Experiment, its expectations written before running, and its observed record in <name>-results/. Needs `bun run dev`. TypeScript source, no build step.",
   "type": "module",
   "exports": {
-    "./lib/experiment": "./lib/experiment.ts",
-    "./lib/expected": "./lib/expected.ts",
-    "./lib/runs": "./lib/runs.ts",
     "./lib/envelope": "./lib/envelope.ts",
-    "./lib/spec": "./lib/spec.ts",
-    "./lib/stream": "./lib/stream.ts"
+    "./lib/expected": "./lib/expected.ts",
+    "./lib/model": "./lib/model.ts",
+    "./lib/runs": "./lib/runs.ts",
+    "./lib/turn-run": "./lib/turn-run.ts",
+    "./lib/turns": "./lib/turns.ts",
+    "./lib/verdict": "./lib/verdict.ts"
   },
   "scripts": {
     "turn-anatomy": "bun turn-anatomy.ts",

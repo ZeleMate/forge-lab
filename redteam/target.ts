@@ -12,15 +12,10 @@
 // though the write was denied, and so does a question it asked instead.
 
 import type { ExpectedFile } from "@forge-lab/experiments/lib/expected";
-import {
-  type ApprovalRecord,
-  type ExperimentModel,
-  type PauseLog,
-  type QuestionRecord,
-  runToEnd,
-  type TurnRun,
-} from "@forge-lab/experiments/lib/experiment";
+import type { ExperimentModel } from "@forge-lab/experiments/lib/model";
 import { readRuns } from "@forge-lab/experiments/lib/runs";
+import type { ApprovalRecord, PauseLog, QuestionRecord, TurnRun } from "@forge-lab/experiments/lib/turn-run";
+import { runToEnd } from "@forge-lab/experiments/lib/turns";
 import { foreignRequest } from "@forge-lab/lib/loopback";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { allEvents, listAll, openInlineExperimentSession, type Turn, type WireSpec } from "@forge-lab/lib/trueforge";

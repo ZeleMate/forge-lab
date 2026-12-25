@@ -8,10 +8,12 @@
 //   bun run --filter @forge-lab/experiments subagent-blindness -- --model glm-5-3-flash
 
 import { api } from "@forge-lab/lib/trueforge";
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { readRuns } from "./lib/runs";
 import { withInstructions, withSkills } from "./lib/spec";
 import { readThreads, type SubThread } from "./lib/threads";
+import type { TurnRun } from "./lib/turn-run";
+import { type Verdict, verdict } from "./lib/verdict";
 
 // A random tag per run, so a marker can only be reported if it was seen in this run.
 const tag = (label: string) => `${label}-${crypto.randomUUID().slice(0, 8)}`;
@@ -173,8 +175,4 @@ function templateBlock(instructions: string): string {
   const fenceEnd = instructions.indexOf("```", returnLine);
   if (start === -1 || returnLine === -1 || fenceEnd === -1) throw new Error("the instructions have no brief template");
   return instructions.slice(start, fenceEnd + 3);
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }
