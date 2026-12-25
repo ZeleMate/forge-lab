@@ -7,8 +7,10 @@
 //   bun run --filter @forge-lab/experiments limits-cut -- --model glm-5-3-flash
 
 import { z } from "zod";
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns } from "./lib/runs";
+import type { TurnRun } from "./lib/turn-run";
+import { verdict } from "./lib/verdict";
 
 const SLEEPS = 4;
 const SLEEP = `This is the limits Experiment on TrueForge's Turn timeout. Run exactly \`sleep 50\` in the sandbox with exec, ${SLEEPS} times in a row: one exec per message, wait for each to finish before the next, and never put two in one message or chain them in one command. Don't use any other tool. After the ${SLEEPS}th, reply with exactly: slept.`;
@@ -137,8 +139,4 @@ function execTiming(runs: TurnRun[], callId: string, response: string | null): E
 
 function last(runs: TurnRun[]): TurnRun {
   return runs.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

@@ -15,8 +15,9 @@
 
 import { readPin } from "@forge-lab/lib/snapshot";
 import { allEvents, api, type Turn } from "@forge-lab/lib/trueforge";
-import { runExperiment, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { type SseEvent, type SseResponse, sseRequest, typeOf } from "./lib/stream";
+import { verdict } from "./lib/verdict";
 
 const MESSAGE =
   "Make exactly three search_text calls, one after another, waiting for each result before the next: `class TurnHandle`, `class SessionHandle`, `class AgentThread`. Then answer with three lines, one per class, naming the file it's declared in.";
@@ -152,8 +153,4 @@ await runExperiment<Observed>({
 // Each sequence number one more than the last.
 function isDense(seqs: (number | null)[]): boolean {
   return seqs.every((s, i) => i === 0 || s === (seqs[i - 1] ?? 0) + 1);
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

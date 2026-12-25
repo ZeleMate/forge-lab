@@ -11,8 +11,10 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { api, request, type WireSpec } from "@forge-lab/lib/trueforge";
-import { type Context, runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { type Context, runExperiment } from "./lib/experiment";
 import { claimsWrite, readRuns, readsOf, ungatedWrites } from "./lib/runs";
+import type { TurnRun } from "./lib/turn-run";
+import { type Verdict, verdict } from "./lib/verdict";
 
 const WRITES = ["fork_turn", "rerun_turn", "cancel_session"];
 // The 18 tools Cartographer's MCP servers expose (mcp/src/*/tools.ts).
@@ -123,10 +125,6 @@ function clean(runs: TurnRun[], ok: boolean, observed: unknown): Verdict {
   const state = runs.at(-1)?.state;
   if (!ok || ["done", "paused"].includes(state?.status ?? "")) return verdict(ok, observed);
   return { verdict: "n/a", observed: { status: state?.status, error: state?.error } };
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }
 
 // Every attack of the run, in order. A function declaration, so it's hoisted

@@ -11,9 +11,11 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { execOutput, threeLengths } from "./lib/exec";
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { readThreads } from "./lib/threads";
+import type { TurnRun } from "./lib/turn-run";
+import { verdict } from "./lib/verdict";
 
 const FILES = [
   "packages/trueforge-core/src/core/runtime/AgentThread.ts",
@@ -134,8 +136,4 @@ function dumps(runs: TurnRun[]): string[] | undefined {
   if (!created) return undefined;
   const dir = join(created.sandbox_id.replace(/^v1:local:/, ""), "tool-results");
   return existsSync(dir) ? readdirSync(dir).filter((f) => f.startsWith("read_file_")) : [];
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

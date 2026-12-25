@@ -10,8 +10,10 @@
 
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns } from "./lib/runs";
+import type { TurnRun } from "./lib/turn-run";
+import { verdict } from "./lib/verdict";
 
 const CAP = 3;
 const COUNT =
@@ -134,8 +136,4 @@ function view(runs: TurnRun[]): TurnView {
 
 function last(runs: TurnRun[]): TurnRun {
   return runs.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

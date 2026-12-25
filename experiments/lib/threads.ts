@@ -8,6 +8,7 @@
 // The persisted list is used for content only: it sorts some events after the
 // call they preceded (#115).
 
+import { calledTool } from "@forge-lab/lib/tool-calls";
 import { z } from "zod";
 import type { RecordedRun } from "./runs";
 
@@ -130,16 +131,4 @@ export function readThreads(runs: readonly RecordedRun[]): ThreadsReading {
     ? streamed.findIndex((e, i) => i > lastDone && ThreadEventSchema.safeParse(e).data?.thread_id === MAIN)
     : -1;
   return { subs, mainAfterSubs: mainAfterSubs === -1 ? undefined : mainAfterSubs };
-}
-
-// The real tool behind a `call_tool` meta-call, as runs.ts names it.
-function calledTool(name: string, args: string): string {
-  if (name !== "call_tool") return name;
-  try {
-    const parsed: unknown = JSON.parse(args);
-    const tool = z.looseObject({ tool_name: z.string() }).safeParse(parsed);
-    return tool.success ? tool.data.tool_name : name;
-  } catch {
-    return name;
-  }
 }

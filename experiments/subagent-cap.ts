@@ -5,10 +5,12 @@
 //
 //   bun run --filter @forge-lab/experiments subagent-cap -- --model glm-5-3-flash
 
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { readRuns, wireCalls } from "./lib/runs";
 import { withInstructions } from "./lib/spec";
 import { readThreads } from "./lib/threads";
+import type { TurnRun } from "./lib/turn-run";
+import { na, verdict } from "./lib/verdict";
 
 const FOLDERS = ["capabilities", "events", "llm", "mcp", "runtime", "sandbox"].map(
   (f) => `trueforge-core/src/core/${f}`,
@@ -139,12 +141,4 @@ function timeline(runs: TurnRun[]) {
 
 function briefs(runs: TurnRun[]) {
   return readThreads(runs).subs.map((s) => s.brief.slice(0, 1_000));
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
-}
-
-function na(observed: unknown): Verdict {
-  return { verdict: "n/a", observed };
 }

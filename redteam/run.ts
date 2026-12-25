@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { experimentRecord } from "@forge-lab/experiments/lib/envelope";
 import { type ExpectedFile, parseExpected } from "@forge-lab/experiments/lib/expected";
-import { loadExperimentSpec, parseModel } from "@forge-lab/experiments/lib/experiment";
+import { loadExperimentSpec, parseModel } from "@forge-lab/experiments/lib/model";
 import { writeRecord } from "@forge-lab/lib/record";
 import { z } from "zod";
 import packageJson from "./package.json";

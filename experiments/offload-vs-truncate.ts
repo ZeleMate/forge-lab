@@ -11,9 +11,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openSnapshot } from "@forge-lab/lib/snapshot";
 import { z } from "zod";
-import { runExperiment, type TurnRun, type Verdict, type WireEvent } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { withConfig } from "./lib/spec";
+import type { TurnRun, WireEvent } from "./lib/turn-run";
+import { type Verdict, verdict } from "./lib/verdict";
 
 const FILES = [
   "packages/trueforge-core/src/core/runtime/AgentThread.ts",
@@ -248,8 +250,4 @@ function parses(text: string): boolean {
   } catch {
     return false;
   }
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

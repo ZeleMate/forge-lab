@@ -1,7 +1,8 @@
 // Reading a Turn's SSE stream on the script's own terms (Experiments 10 and 12):
 // stop it part-way, as a client that drops the connection would, or give up
 // after a set time on a stream the server keeps open. `readSse` (sse.ts) reads a
-// whole stream; this wraps it with an AbortController.
+// whole stream; this wraps it with an AbortController. turns.ts reads every other
+// Experiment's streams through it too.
 
 import { ORIGIN } from "@forge-lab/lib/trueforge";
 import { readSse } from "./sse";
@@ -55,7 +56,11 @@ export async function collectSse(
     });
   } catch (error) {
     // Aborting makes the pending read reject; that's our own stop, not a failure.
-    if (!controller.signal.aborted) throw error;
+    // Any other failure aborts the underlying stream so the connection doesn't hang open.
+    if (!controller.signal.aborted) {
+      controller.abort();
+      throw error;
+    }
   } finally {
     clearTimeout(timer);
   }
@@ -64,15 +69,20 @@ export async function collectSse(
 
 export type SseResponse = SseRead & { status: number; body?: string };
 
+export type SseInit = SseOptions & {
+  body?: unknown;
+  headers?: Record<string, string>;
+  // Aborting it fails the call, where `timeoutMs` ends the reading with what it
+  // has. It also covers the wait for the response to start.
+  signal?: AbortSignal;
+  started?: number; // what `atMs` counts from; the request by default
+};
+
 // One streaming request to TrueForge: the HTTP status, and either the error body
 // or the events read. Only for Sessions the Experiment opened itself.
-export async function sseRequest(
-  method: "GET" | "POST",
-  path: string,
-  init: { body?: unknown; headers?: Record<string, string> } & SseOptions = {},
-): Promise<SseResponse> {
+export async function sseRequest(method: "GET" | "POST", path: string, init: SseInit = {}): Promise<SseResponse> {
   const controller = new AbortController();
-  const started = Date.now();
+  const { signal, started = Date.now() } = init;
   const res = await fetch(`${ORIGIN}/api/v1${path}`, {
     method,
     headers: {
@@ -81,7 +91,8 @@ export async function sseRequest(
       ...init.headers,
     },
     body: init.body ? JSON.stringify(init.body) : undefined,
-    signal: controller.signal,
+    // `AbortSignal.any` aborts when either does.
+    signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
   });
   if (!res.ok || !res.body)
     return { status: res.status, body: (await res.text()).slice(0, 500), events: [], end: "closed" };

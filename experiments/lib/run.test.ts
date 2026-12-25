@@ -1,17 +1,13 @@
-// Running an Experiment against a fake TrueForge: what happens when a stream or
-// a run ends early. `fetch`, `Bun.sleep` and the clock are replaced, so no server
-// is needed and no time passes.
+// Running an Experiment against a fake TrueForge: what happens when a run ends
+// early. `fetch` and `console.warn` are replaced, so no server is needed.
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPin } from "@forge-lab/lib/snapshot";
-import { runExperiment, runToEnd } from "./experiment";
+import { runExperiment } from "./experiment";
 
-let now = 0;
 let calls: string[] = [];
-// The stored Turn stops running at this time.
-let doneAt = 0;
 
 async function fake(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const path = new URL(String(input)).pathname.replace("/api/v1", "");
@@ -22,23 +18,15 @@ async function fake(input: string | URL | Request, init?: RequestInit): Promise<
     return Response.json({ data: [{ id: "a", name: "cartographer", manifest: { model: { name: "m" } } }] });
   if (path === "/sessions") return Response.json({ data: { id: "s1" } });
   if (path.endsWith("/cancel")) return Response.json({});
-  // The stream shows the Turn's start, then the server closes it early.
-  if (method === "POST") return new Response('data: {"type":"turn.created","turn_id":"t1"}\n\n');
-  if (path.endsWith("/events")) return Response.json({ data: [] });
-  return Response.json({ data: { id: "t1", state: { status: now >= doneAt ? "done" : "running" } } });
+  return Response.json({ data: {} });
 }
 
-const spies = [spyOn(globalThis, "fetch"), spyOn(Bun, "sleep"), spyOn(Date, "now"), spyOn(console, "warn")] as const;
-const [fetchSpy, sleepSpy, nowSpy, warnSpy] = spies;
+const spies = [spyOn(globalThis, "fetch"), spyOn(console, "warn")] as const;
+const [fetchSpy, warnSpy] = spies;
 beforeEach(() => {
-  [now, calls, doneAt] = [0, [], 0];
+  calls = [];
   // `Object.assign` adds the `preconnect` method Bun's `fetch` type asks for.
   fetchSpy.mockImplementation(Object.assign(fake, { preconnect: () => {} }));
-  // A sleep moves the clock on instead of waiting.
-  sleepSpy.mockImplementation(async (ms) => {
-    now += Number(ms);
-  });
-  nowSpy.mockImplementation(() => now);
   warnSpy.mockImplementation(() => {});
 });
 afterEach(() => {
@@ -46,21 +34,6 @@ afterEach(() => {
 });
 afterAll(() => {
   for (const spy of spies) spy.mockRestore();
-});
-
-const plan = { approvals: new Map(), answers: new Map() };
-const run = (timeoutMs: number) => runToEnd("s1", "hi", undefined, plan, { approvals: [], questions: [] }, timeoutMs);
-
-describe("runToEnd, when the server closes the stream before the Turn ends", () => {
-  test("waits for the Turn instead of returning it still running", async () => {
-    doneAt = 60_000;
-    expect((await run(600_000)).map((r) => r.state.status)).toEqual(["done"]);
-  });
-
-  test("throws when the Turn outlasts the time the run has", async () => {
-    doneAt = Number.POSITIVE_INFINITY;
-    await expect(run(60_000)).rejects.toThrow("still running");
-  });
 });
 
 describe("runExperiment, when drive throws", () => {

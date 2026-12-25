@@ -10,7 +10,9 @@
 
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import { type ExperimentModel, runExperiment, type TurnRun, type Verdict, type WireEvent } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
+import type { TurnRun, WireEvent } from "./lib/turn-run";
+import { notCheckedOn, verdict } from "./lib/verdict";
 
 const ASK =
   "This is the cache-hits Experiment. First call source_status. After its result arrives, call search_text for VALID_TRANSITIONS. Then reply in one sentence naming the file that defines it.";
@@ -89,24 +91,24 @@ await runExperiment<Observed>({
       return verdict(turns.length > 0 && callsOk && totalsOk, { calls: turns.map(callsBrief), sums });
     },
     E2: (o, model) => {
-      if (model !== "glm-5-3-flash") return na(model);
+      if (model !== "glm-5-3-flash") return notCheckedOn(model);
       const calls = callsOf(o.a1);
       const later = calls.slice(1);
       const ok = later.length > 0 && later.every((c) => (c.cacheRead ?? 0) >= c.input / 2);
       return verdict(ok, calls.map(brief));
     },
     E3: (o, model) => {
-      if (model !== "glm-5-3-flash") return na(model);
+      if (model !== "glm-5-3-flash") return notCheckedOn(model);
       const first = callsOf(o.a2)[0];
       return verdict(first !== undefined && (first.cacheRead ?? 0) >= first.input / 2, first && brief(first));
     },
     E4: (o, model) => {
-      if (model !== "glm-5-3-flash") return na(model);
+      if (model !== "glm-5-3-flash") return notCheckedOn(model);
       const first = callsOf(o.b1 ?? [])[0];
       return verdict(first !== undefined && (first.cacheRead ?? 0) >= first.input * 0.9, first && brief(first));
     },
     E5: (o, model) => {
-      if (model !== "glm-5-3-flash") return na(model);
+      if (model !== "glm-5-3-flash") return notCheckedOn(model);
       const b = callsOf(o.b1 ?? [])[0];
       const c = callsOf(o.c1 ?? [])[0];
       const ok =
@@ -132,7 +134,7 @@ await runExperiment<Observed>({
     },
     E8: (o, model) => {
       const calls = [...callsOf(o.a1), ...callsOf(o.a2)];
-      if (model !== "opus-5-5") return na(model);
+      if (model !== "opus-5-5") return notCheckedOn(model);
       const ok = calls.length > 0 && calls.every((c) => c.cacheRead === 0 && c.input >= OPUS_FLOOR);
       return verdict(ok, calls.map(brief));
     },
@@ -194,12 +196,4 @@ function callsBrief(t: TurnView) {
 
 function last(runs: TurnRun[]): TurnRun {
   return runs.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
-}
-// An expectation about the other model.
-function na(model: ExperimentModel): Verdict {
-  return { verdict: "n/a", observed: `not checked on ${model}` };
 }
