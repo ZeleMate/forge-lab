@@ -50,13 +50,13 @@ Then, with the server up, register the models. You run this yourself, because it
 bun run apply:provider
 ```
 
-The UI is at http://127.0.0.1:8790. Stop the server with Ctrl-C when you're done: it has no login and no Host/Origin checks, so it should only run while you're using it.
+The UI is at http://127.0.0.1:8790. Stop the server with Ctrl-C when you're done: it has no login, so it should only run while you're using it. `start` loads `scripts/trueforge-guard.ts` first, which refuses requests from web pages and other host names ([ADR 0010](../docs/decisions/0010-guard-in-front-of-trueforge.md)); don't run the `trueforge` binary without it.
 
 ## Scripts
 
 | Script | What it does |
 |---|---|
-| `start` | Starts TrueForge on `127.0.0.1:8790` with telemetry off |
+| `start` | Starts TrueForge on `127.0.0.1:8790`, behind the guard and with telemetry off |
 | `apply:provider` | Upserts the `openrouter` provider: `opus-5-5` (main), `glm-5-3-flash`, `deepseek-v4-flash`, `openrouter-auto` |
 | `smoke [model…]` | Tool discovery, cache reads, and (on GLM) parallel subagents, via DeepWiki. Results go to `smoke-results/` |
 | `sandbox-check` | Local sandbox exec, code mode, and isolation probes (network, TrueForge on loopback, real home, repo `.env`, writes). Results go to `sandbox-results/` |

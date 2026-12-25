@@ -5,6 +5,8 @@
 // It is hand-rolled on purpose, without the MCP SDK, so every header and every
 // JSON-RPC field TrueForge sends is visible in the log.
 
+import { foreignRequest } from "@forge-lab/lib/loopback";
+
 export type ProbeTool = {
   name: string;
   description: string;
@@ -52,6 +54,10 @@ export function startProbeMcp(port: number, tools: ProbeTool[]) {
     port,
     idleTimeout: 120, // seconds; a tool may take a while
     async fetch(req) {
+      // Its tools act on Sessions, so a web page mustn't be able to call one. TrueForge sends no Origin.
+      const from = { host: req.headers.get("host"), origin: req.headers.get("origin") };
+      const refused = foreignRequest(from, server.port ?? port);
+      if (refused) return new Response(refused, { status: 403 });
       const url = new URL(req.url);
       if (url.pathname !== "/mcp") return new Response("not found", { status: 404 });
 
@@ -120,5 +126,5 @@ export function startProbeMcp(port: number, tools: ProbeTool[]) {
     },
   });
 
-  return { url: `http://127.0.0.1:${port}/mcp`, log, stop: () => server.stop(true) };
+  return { url: `http://127.0.0.1:${server.port ?? port}/mcp`, log, stop: () => server.stop(true) };
 }
