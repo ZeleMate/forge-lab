@@ -9,12 +9,39 @@ import { createHash } from "node:crypto";
 // TrueForge puts its base path into the page when it starts; without PUBLIC_BASE_URL it's "/".
 const BASE_PATH_TOKEN = "%%TRUEFORGE_BASE_PATH%%";
 
+// Scans `<script ...>...</script>` elements without an HTML regex, preserving each
+// inline body's exact bytes (the browser hashes what sits between the tags verbatim).
+export function scriptElements(html: string): { openTag: string; body: string }[] {
+  const lower = html.toLowerCase();
+  const out: { openTag: string; body: string }[] = [];
+  let pos = 0;
+  while (true) {
+    const start = lower.indexOf("<script", pos);
+    if (start === -1) break;
+    const next = lower[start + 7];
+    // Must end the tag name (`>` or whitespace), not a prefix like `<scripted>`.
+    if (next !== ">" && next !== " " && next !== "\t" && next !== "\n" && next !== "\r" && next !== "/") {
+      pos = start + 7;
+      continue;
+    }
+    const openEnd = html.indexOf(">", start);
+    if (openEnd === -1) break;
+    const closeStart = lower.indexOf("</script", openEnd + 1);
+    if (closeStart === -1) break;
+    const closeEnd = html.indexOf(">", closeStart);
+    if (closeEnd === -1) break;
+    out.push({ openTag: html.slice(start, openEnd + 1), body: html.slice(openEnd + 1, closeStart) });
+    pos = closeEnd + 1;
+  }
+  return out;
+}
+
 export function pagePolicy(indexHtml: string): string {
   const html = indexHtml.replaceAll(BASE_PATH_TOKEN, "/");
   // A `<script>` with no attributes is an inline one; the browser hashes exactly what's between the tags.
-  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-    ([, code = ""]) => `'sha256-${createHash("sha256").update(code).digest("base64")}'`,
-  );
+  const hashes = scriptElements(html)
+    .filter(({ openTag }) => openTag.toLowerCase() === "<script>")
+    .map(({ body }) => `'sha256-${createHash("sha256").update(body).digest("base64")}'`);
   return [
     "default-src 'self'",
     ["script-src 'self'", ...hashes].join(" "),

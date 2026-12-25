@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createConnection } from "node:net";
 import { HOST } from "@forge-lab/lib/ports";
-import { pagePolicy } from "./lib/page-policy";
+import { pagePolicy, scriptElements } from "./lib/page-policy";
 
 const REPO = `${import.meta.dir}/../..`;
 const HARNESS_DIR = `${import.meta.dir}/..`;
@@ -187,8 +187,12 @@ describe("the page policy", () => {
   // A TrueForge bump can add an inline script in a form the policy doesn't allow yet.
   test("allows every inline script of the installed TrueForge page", async () => {
     const html = await read("harness/node_modules/@truefoundry/trueforge/dist/_frontend/index.html");
-    const inline = [...html.matchAll(/<script\b[^>]*>/g)].filter(([tag]) => !/\ssrc=/.test(tag));
+    const inline = scriptElements(html).filter(({ openTag }) => !/\ssrc=/i.test(openTag));
     expect(pagePolicy(html).match(/'sha256-/g)?.length ?? 0).toBe(inline.length);
+  });
+
+  test("hashes inline scripts regardless of tag casing", () => {
+    expect(pagePolicy("<SCRIPT>window.x = 1;</SCRIPT>")).toBe(pagePolicy("<script>window.x = 1;</script>"));
   });
 
   test("is the chat app's policy, but for the script rule and framing", async () => {
