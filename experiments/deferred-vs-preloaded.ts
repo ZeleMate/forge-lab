@@ -139,7 +139,7 @@ await runExperiment<Observed>({
       const responses = readRuns(runs).persisted.filter(
         (e) => e.type === "tool.response" && ids.has(String((e as { tool_call_id?: unknown }).tool_call_id)),
       );
-      const keys = [...new Set(responses.flatMap((e) => Object.keys(e)))].toSorted();
+      const keys = [...new Set(responses.flatMap((e) => Object.keys(e)))].toSorted((a, b) => a.localeCompare(b, "en"));
       const naming = ["tool", "tool_name", "name", "tool_info", "server", "mcp_server", "server_name"];
       return verdict(responses.length > 0 && !keys.some((k) => naming.includes(k)), {
         responses: responses.length,
