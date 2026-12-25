@@ -8,7 +8,7 @@ The user enters every live key ([AGENTS.md](../AGENTS.md)). Agents read variable
 |---|---|---|---|
 | OpenRouter API key (dedicated, low credit limit) | git-ignored root `.env`, registered with `bun run apply:provider`; TrueForge then keeps it in its local SQLite, unencrypted | the local TrueForge server | when the project ends, or on leak |
 | `OPENAI_API_KEY` (the triage judge; `OPENROUTER_API_KEY` works instead, for `gpt-oss-20b`) | git-ignored `mcp/.env` | the MCP server only, never TrueForge | when the project ends, or on leak |
-| The owner's `gh` token | macOS keychain, through `gh auth login` | the owner and local agents | keep only the scopes this repo needs: `repo`, `read:org`, `workflow` |
+| The owner's `gh` token | macOS keychain, through `gh auth login` | the owner and local agents | keep only the scopes this repo needs, `repo`, `read:org` and `workflow`, plus `gist`, which `gh` asks for at every login (accepted in the [threat model](THREAT_MODEL.md), §6). No `delete_repo` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | GitHub Actions secret | `claude-review.yml` | yearly (the token expires after 1 year) or on leak |
 | `SONARQUBE_TOKEN` (SonarQube Cloud user token) | the owner's keychain, passed only to the Claude Code process (`docs/SETUP.md`); never in a file | `.mcp.json` (SonarQube MCP server, read through `${SONARQUBE_TOKEN:-}`, so a shell or CI job without the token still parses the config) | yearly, or on leak |
 | `TEMPLATE_READ_TOKEN` (only if the template repo is private) | GitHub Actions secret | `template-update.yml` | fine-grained PAT, contents:read on the template repo, ≤ 1 year |

@@ -34,7 +34,7 @@ Tagged source releases, cut by hand.
 
 1. CI is green on the commit, and no accepted advisory in `osv-scanner.toml` is past its date.
 2. Every live check in the table under the [threat model](../THREAT_MODEL.md)'s §5 ran on the TrueForge version being released, and after the last change to what it checks.
-3. Every row in the threat model is mitigated, partly mitigated or accepted; none is open. For `v1.0.0` one is left: ASI03, the scopes of the owner's `gh` token (`docs/secrets.md`).
+3. Every row in the threat model is mitigated, partly mitigated or accepted; none is open. *(2026-12-25: the last open one, ASI03, is accepted since the owner reduced the `gh` token's scopes, see `docs/secrets.md`.)*
 4. Immutable releases are on (Settings → General → Releases), so a published release's tag can't be moved.
 
 ### Consequences
