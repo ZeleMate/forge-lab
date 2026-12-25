@@ -11,6 +11,6 @@
   },
   "dependencies": {
     "@forge-lab/lib": "workspace:*",
-    "@truefoundry/trueforge-sdk": "0.189.0"
+    "@truefoundry/trueforge-sdk": "0.190.0"
   }
 }

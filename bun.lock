@@ -7,7 +7,7 @@
       "dependencies": {
         "@forge-lab/agents": "workspace:*",
         "@forge-lab/lib": "workspace:*",
-        "@truefoundry/trueforge-sdk": "0.189.0",
+        "@truefoundry/trueforge-sdk": "0.190.0",
         "zod": "4.6.7",
       },
       "devDependencies": {
@@ -20,15 +20,15 @@
       "name": "@forge-lab/agents",
       "dependencies": {
         "@forge-lab/lib": "workspace:*",
-        "@truefoundry/trueforge-sdk": "0.189.0",
+        "@truefoundry/trueforge-sdk": "0.190.0",
       },
     },
     "app": {
       "name": "@forge-lab/app",
       "dependencies": {
         "@forge-lab/lib": "workspace:*",
-        "@truefoundry/trueforge-sdk": "0.189.0",
-        "@truefoundry/trueforge-ui": "0.189.0",
+        "@truefoundry/trueforge-sdk": "0.190.0",
+        "@truefoundry/trueforge-ui": "0.190.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
@@ -54,8 +54,8 @@
         "@forge-lab/lib": "workspace:*",
       },
       "devDependencies": {
-        "@truefoundry/trueforge": "0.189.0",
-        "@truefoundry/trueforge-sdk": "0.189.0",
+        "@truefoundry/trueforge": "0.190.0",
+        "@truefoundry/trueforge-sdk": "0.190.0",
         "ts-morph": "28.0.0",
       },
     },
@@ -70,7 +70,7 @@
       "dependencies": {
         "@forge-lab/lib": "workspace:*",
         "@modelcontextprotocol/server": "2.6.0",
-        "@truefoundry/trueforge-sdk": "0.189.0",
+        "@truefoundry/trueforge-sdk": "0.190.0",
         "openai": "7.79.0",
         "ts-morph": "28.0.0",
         "zod": "4.6.7",
@@ -372,8 +372,6 @@
 
     "@hono/node-server": ["@hono/node-server@2.1.11", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 
-    "@hono/prometheus": ["@hono/prometheus@1.0.3", "", { "peerDependencies": { "hono": ">=3.0.0", "prom-client": "^15.0.0" } }, "sha512-oOBMk2yJL62l6unLkFrAct5IJejSac0yYjomxZuPqDTGKWPcmPD94zQGkLQNdzPRCOW9jEUN3QfxL0Rh5kiNOA=="],
-
     "@hono/swagger-ui": ["@hono/swagger-ui@0.6.2", "", { "peerDependencies": { "hono": ">=4.0.0" } }, "sha512-EDLlBS+LwpAhhh5K45YH85Yyk9GJuD2E7rKdjTZsBObksXaBz+8jPsen5XZqOS9unw6H1CDq0LKzp0c51K6lsA=="],
 
     "@hono/zod-openapi": ["@hono/zod-openapi@1.6.3", "", { "dependencies": { "@asteasolutions/zod-to-openapi": "^9.1.0", "@hono/zod-validator": "^0.9.1", "openapi3-ts": "^4.5.0" }, "peerDependencies": { "hono": ">=4.10.0", "zod": "^4.0.0" } }, "sha512-VYR82Y60plu8g3pN60OUXMVKpmxh3R04Qs++3DY9vtwZ9/sA/BRY0PcRIR+Z37/3itWtM7pYwT9bKiH9JhqV6Q=="],
@@ -631,6 +629,8 @@
     "@pondwader/socks5-server": ["@pondwader/socks5-server@1.0.10", "", {}, "sha512-bQY06wzzR8D2+vVCUoBsr5QS2U6UgPUQRmErNwtsuI6vLcyRKkafjkr3KxbtGFf9aBBIV2mcvlsKD1UYaIV+sg=="],
 
     "@posthog/core": ["@posthog/core@1.23.1", "", { "dependencies": { "cross-spawn": "^7.0.6" } }, "sha512-GViD5mOv/mcbZcyzz3z9CS0R79JzxVaqEz4sP5Dsea178M/j3ZWe6gaHDZB9yuyGfcmIMQ/8K14yv+7QrK4sQQ=="],
+
+    "@prometheus-io/client": ["@prometheus-io/client@0.16.1", "", { "dependencies": { "@opentelemetry/api": "^1.4.0", "tdigest": "^0.1.1" } }, "sha512-XkFPsGFGoSs/UMg/vh0QLDpanl/tsrOV5PLHdpGe8Ho+ir/Llhytr15j6y8ZwLrpIGzK9gTVVpIalA6C4UjUZw=="],
 
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 
@@ -894,15 +894,19 @@
 
     "@tanstack/react-query": ["@tanstack/react-query@5.108.7", "", { "dependencies": { "@tanstack/query-core": "5.108.7" }, "peerDependencies": { "@types/react": "^18 || ^19", "react": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-vM3UWn7Q+0GYWrYl3ijwJMr6M77tbZfxNZjnsgT2yYAbr3D5jL7JqfLS/yWCICeAc3TWLCIvshTxH0i3+vqL5A=="],
 
-    "@truefoundry/trueforge": ["@truefoundry/trueforge@0.189.0", "", { "dependencies": { "@anthropic-ai/sandbox-runtime": "0.0.77", "@aws-sdk/client-s3": "3.1176.0", "@aws-sdk/s3-request-presigner": "3.1176.0", "@daytona/sdk": "^0.218.0", "@getzep/zep-cloud": "^4.1.0", "@hono/node-server": "^2.1.6", "@hono/prometheus": "^1.0.3", "@hono/swagger-ui": "^0.6.1", "@hono/zod-openapi": "^1.6.3", "@modelcontextprotocol/sdk": "^1.32.0", "@opentelemetry/api": "1.9.1", "@opentelemetry/exporter-prometheus": "0.222.0", "@opentelemetry/sdk-metrics": "2.11.0", "@sentry/node": "^10.75.3", "@truefoundry/trueforge-core": "0.189.0", "@truefoundry/trueforge-sdk": "0.189.0", "async-mutex": "^0.5.0", "better-sqlite3": "^13.0.3", "cron-parser": "^5.10.1", "env-paths": "^4.0.0", "hono": "^4.13.11", "jose": "^6.2.12", "kysely": "^0.29.6", "lru-cache": "^11.5.3", "openid-client": "^6.8.8", "pg": "^8.23.0", "prom-client": "^15.1.3", "redis": "^5.12.1", "ulid": "^3.0.2", "undici": "7.30.1", "winston": "^3.19.0", "yaml": "^2.9.1", "zod": "^4.6.7" }, "bin": { "trueforge": "./dist/cli.js" } }, "sha512-4BqHm1r8srdjlpajq5JupjZNTvDj519iYyEppmZGcGBxWLINVyDWeQky+czzCvAnwyVIeEqUhJM+Hsc7UptjbA=="],
+    "@tanstack/react-table": ["@tanstack/react-table@8.21.3", "", { "dependencies": { "@tanstack/table-core": "8.21.3" }, "peerDependencies": { "react": ">=16.8", "react-dom": ">=16.8" } }, "sha512-5nNMTSETP4ykGegmVkhjcS8tTLW6Vl4axfEGQN3v0zdHYbK4UfoqfPChclTrJ4EoK9QynqAu9oUf8VEmrpZ5Ww=="],
 
-    "@truefoundry/trueforge-assistant-ui-runtime": ["@truefoundry/trueforge-assistant-ui-runtime@0.189.0", "", { "dependencies": { "@assistant-ui/core": "^0.2.22", "@assistant-ui/store": "^0.2.21", "assistant-stream": "^0.3.27" }, "peerDependencies": { "@types/react": "*", "react": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-EZkEEkpyYyRVQsS6YBdK9nS5GWfhTEwgyvn+UkJSOjCzP1z0IyT4bTF5Ruvq24PJt/nIKoCsqkVnCZREbuSvSw=="],
+    "@tanstack/table-core": ["@tanstack/table-core@8.21.3", "", {}, "sha512-ldZXEhOBb8Is7xLs01fR3YEc3DERiz5silj8tnGkFZytt1abEvl/GhUmCE0PMLaMPTa3Jk4HbKmRlHmu+gCftg=="],
 
-    "@truefoundry/trueforge-core": ["@truefoundry/trueforge-core@0.189.0", "", { "dependencies": { "@ai-sdk/alibaba": "^2.0.56", "@ai-sdk/anthropic": "^4.0.65", "@ai-sdk/google": "^4.0.82", "@ai-sdk/moonshotai": "^3.0.58", "@ai-sdk/openai": "^4.0.78", "@ai-sdk/openai-compatible": "^3.0.57", "@ai-sdk/provider": "^4.0.18", "@ai-sdk/provider-utils": "^5.0.49", "@daytona/sdk": "^0.218.0", "@hono/zod-openapi": "^1.6.3", "@modelcontextprotocol/sdk": "^1.32.0", "@nats-io/nats-core": "3.4.0", "@opentelemetry/api": "^1.9.1", "@opentelemetry/core": "^2.11.0", "ai": "^7.0.118", "dedent": "^1.7.2", "openai": "^7.57.0", "parallel-web": "^1.3.3", "ulid": "^3.0.2", "undici": "7.30.1", "winston": "^3.19.0", "ws": "^8.22.0", "zod": "^4.6.7" }, "peerDependencies": { "redis": "^5.10.0" } }, "sha512-WwCyQ0x0mtdhXL3gfUnEToH0bfyCXdIKHbtR/8Dkm5ramccF19YmroA381jzvhkKXllJ+Nmyl7UNwJeVPQfg4Q=="],
+    "@truefoundry/trueforge": ["@truefoundry/trueforge@0.190.0", "", { "dependencies": { "@anthropic-ai/sandbox-runtime": "0.0.77", "@aws-sdk/client-s3": "3.1176.0", "@aws-sdk/s3-request-presigner": "3.1176.0", "@daytona/sdk": "^0.218.0", "@getzep/zep-cloud": "^4.1.0", "@hono/node-server": "^2.1.6", "@hono/swagger-ui": "^0.6.1", "@hono/zod-openapi": "^1.6.3", "@modelcontextprotocol/sdk": "^1.32.0", "@opentelemetry/api": "1.9.1", "@opentelemetry/exporter-prometheus": "0.222.0", "@opentelemetry/sdk-metrics": "2.11.0", "@prometheus-io/client": "^0.16.1", "@sentry/node": "^10.75.3", "@truefoundry/trueforge-core": "0.190.0", "@truefoundry/trueforge-sdk": "0.190.0", "async-mutex": "^0.5.0", "better-sqlite3": "^13.0.3", "cron-parser": "^5.10.1", "env-paths": "^4.0.0", "hono": "^4.13.11", "jose": "^6.2.12", "kysely": "^0.29.6", "lru-cache": "^11.5.3", "openid-client": "^6.8.8", "pg": "^8.23.0", "redis": "^5.12.1", "ulid": "^3.0.2", "undici": "7.30.1", "winston": "^3.19.0", "yaml": "^2.9.1", "zod": "^4.6.7" }, "bin": { "trueforge": "./dist/cli.js" } }, "sha512-ZM8nCkvzeOVnPwHlEMDjPp9R/YDiAl1iARsNnZUnQI/O/xZIFU2b2E3fgrmW6qEPdSbmYV8HTRxi6f0lVHqiGg=="],
 
-    "@truefoundry/trueforge-sdk": ["@truefoundry/trueforge-sdk@0.189.0", "", {}, "sha512-6XvRgQuWnJA42E0c8Twh7MvaEA1rGgBEbSJTD0ZT/TWvUtbZfnCsVSuA+gdUhcbVxcylvQcosBErsO0DH4Lcxg=="],
+    "@truefoundry/trueforge-assistant-ui-runtime": ["@truefoundry/trueforge-assistant-ui-runtime@0.190.0", "", { "dependencies": { "@assistant-ui/core": "^0.2.22", "@assistant-ui/store": "^0.2.21", "assistant-stream": "^0.3.27" }, "peerDependencies": { "@types/react": "*", "react": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-5mSq5ZZmO/lR3cyl51btwczk6Mxy9R5nzJMcBE40GHpKVSHMR2GHlfEAmhlzEOcYUPGFI2FqM7f61R8+f7EWfg=="],
 
-    "@truefoundry/trueforge-ui": ["@truefoundry/trueforge-ui@0.189.0", "", { "dependencies": { "@assistant-ui/core": "0.2.22", "@assistant-ui/react": "0.14.27", "@openuidev/react-headless": "^0.9.4", "@openuidev/react-lang": "^0.2.9", "@openuidev/react-ui": "^0.13.2", "@tanstack/react-query": "^5.104.5", "@truefoundry/trueforge-assistant-ui-runtime": "0.189.0", "@truefoundry/trueforge-sdk": "0.189.0", "chart.js": "^4.5.1", "clsx": "^2.1.1", "lucide-react": "^1.73.0", "mermaid": "^11.17.2", "monaco-editor": "^0.57.0", "partial-json": "^0.1.7", "react-chartjs-2": "^5.3.1", "react-markdown": "^10.1.0", "react-resizable-panels": "^4.12.3", "react-router-dom": "^6 || ^7", "react-syntax-highlighter": "^16.1.1", "remark-gfm": "^4.0.1", "tailwind-merge": "^3.6.0", "thinking-orbs": "^0.3.1", "zod": "^4.6.7" }, "peerDependencies": { "@types/react": "*", "react": "^18 || ^19", "react-dom": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-jsJN4LccOhnV6/ijFwCcHdijN537058yE9W6kGkIBS83r/3F5wkyh3rCzjkLYMALsGox1yjvMKWkgnHVd8aXXg=="],
+    "@truefoundry/trueforge-core": ["@truefoundry/trueforge-core@0.190.0", "", { "dependencies": { "@ai-sdk/alibaba": "^2.0.56", "@ai-sdk/anthropic": "^4.0.65", "@ai-sdk/google": "^4.0.82", "@ai-sdk/moonshotai": "^3.0.58", "@ai-sdk/openai": "^4.0.78", "@ai-sdk/openai-compatible": "^3.0.57", "@ai-sdk/provider": "^4.0.18", "@ai-sdk/provider-utils": "^5.0.49", "@daytona/sdk": "^0.218.0", "@hono/zod-openapi": "^1.6.3", "@modelcontextprotocol/sdk": "^1.32.0", "@nats-io/nats-core": "3.4.0", "@opentelemetry/api": "^1.9.1", "@opentelemetry/core": "^2.11.0", "ai": "^7.0.118", "dedent": "^1.7.2", "openai": "^7.57.0", "parallel-web": "^1.3.3", "ulid": "^3.0.2", "undici": "7.30.1", "winston": "^3.19.0", "ws": "^8.23.2", "zod": "^4.6.7" }, "peerDependencies": { "redis": "^5.10.0" } }, "sha512-mu8Dr+E/M1Ooyz5ttjNO84Czr5cBmphiRhL2stCQv6i46eNYTs4UVPqcfl6U8zP4RjOmVjMVFPzCFWVtMbPuAw=="],
+
+    "@truefoundry/trueforge-sdk": ["@truefoundry/trueforge-sdk@0.190.0", "", {}, "sha512-+AxrX4XTr9/nuYs3+ESwjaS9Wy1PrfEqLWe0aaYaGiQVhB7QsRbqOh8CblIZIXRUCENgQT+PghpMniZhoc9y8g=="],
+
+    "@truefoundry/trueforge-ui": ["@truefoundry/trueforge-ui@0.190.0", "", { "dependencies": { "@assistant-ui/core": "0.2.22", "@assistant-ui/react": "0.14.27", "@openuidev/react-headless": "^0.9.4", "@openuidev/react-lang": "^0.2.9", "@openuidev/react-ui": "^0.13.2", "@tanstack/react-query": "^5.104.5", "@tanstack/react-table": "^8.21.3", "@truefoundry/trueforge-assistant-ui-runtime": "0.190.0", "@truefoundry/trueforge-sdk": "0.190.0", "chart.js": "^4.5.1", "clsx": "^2.1.1", "lucide-react": "^1.73.0", "mermaid": "^11.17.2", "monaco-editor": "^0.57.0", "partial-json": "^0.1.7", "react-chartjs-2": "^5.3.1", "react-markdown": "^10.1.0", "react-resizable-panels": "^4.12.3", "react-router-dom": "^6 || ^7", "react-syntax-highlighter": "^16.1.1", "remark-gfm": "^4.0.1", "tailwind-merge": "^3.6.0", "thinking-orbs": "^0.3.1", "zod": "^4.6.7" }, "peerDependencies": { "@types/react": "*", "react": "^18 || ^19", "react-dom": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-ebPnY8LypgBhsCefXUJ8v06Xb3QktFdhpl32BkTOwvMozcZ45QSLnJ3vJLG19YDw4SDFVLq4c6xwWK+JeEyzYA=="],
 
     "@ts-morph/common": ["@ts-morph/common@0.29.1", "", { "dependencies": { "minimatch": "^11.0.1", "path-browserify": "^1.0.1", "tinyglobby": "^0.2.14" } }, "sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q=="],
 
@@ -2008,8 +2012,6 @@
 
     "prismjs": ["prismjs@1.30.0", "", {}, "sha512-DEvV2ZF2r2/63V+tK8hQvrR2ZGn10srHbXviTlcv7Kpzw8jWiNTqbVgjO3IY8RxrrOUF8VPMQQFysYYYv0YZxw=="],
 
-    "prom-client": ["prom-client@15.1.3", "", { "dependencies": { "@opentelemetry/api": "^1.4.0", "tdigest": "^0.1.1" } }, "sha512-6ZiOBfCywsD4k1BN9IX0uZhF+tJkV8q8llP64G5Hajs4JOeVLPCwpPVcpXy3BwYiUGgyJzsJJQeOIv7+hDSq8g=="],
-
     "promise-limit": ["promise-limit@2.7.0", "", {}, "sha512-7nJ6v5lnJsXwGprnGXga4wx6d1POjvi5Qmf1ivTRxTjH4Z/9Czja/UCMLVmB9N93GeWOU93XaFaEt6jbuoagNw=="],
 
     "promptfoo": ["promptfoo@0.128.0", "", { "dependencies": { "@anthropic-ai/sdk": "1.15.0", "@apidevtools/json-schema-ref-parser": "^16.1.0", "@hono/node-server": "2.1.11", "@inquirer/checkbox": "^5.3.1", "@inquirer/confirm": "^6.4.1", "@inquirer/core": "^12.1.1", "@inquirer/editor": "^5.5.0", "@inquirer/input": "^5.2.1", "@inquirer/search": "^4.4.1", "@inquirer/select": "^5.3.1", "@libsql/client": "^0.18.0", "@opentelemetry/api": "^1.10.0", "@opentelemetry/context-async-hooks": "^3.0.0", "@opentelemetry/core": "3.1.2", "@opentelemetry/exporter-trace-otlp-http": "^0.302.0", "@opentelemetry/resources": "^3.0.0", "@opentelemetry/sdk-trace": "^3.0.0", "@opentelemetry/semantic-conventions": "^1.40.0", "acorn": "^8.19.0", "ai": "^6.0.286", "ajv": "^8.18.0", "ajv-formats": "^3.0.1", "async": "^3.2.6", "binary-extensions": "^3.2.0", "cache-manager": ">=7.2.8 <7.2.10", "chalk": "^6.0.0", "chokidar": "6.0.0", "cli-progress": "^3.12.0", "cli-table3": "^0.6.5", "commander": "^15.0.0", "compression": "^1.8.2", "cors": "^2.8.6", "cross-spawn": "^8.0.0", "csv-parse": "^7.0.3", "csv-stringify": "^6.9.0", "dedent": "^1.7.2", "drizzle-orm": "^0.45.3", "express": "^5.3.0", "exsolve": "^1.2.0", "fast-deep-equal": "^3.1.3", "fast-xml-parser": "^5.12.1", "fastest-levenshtein": "^1.0.16", "glob": "14.0.7", "http-z": "^8.1.1", "js-rouge": "^3.2.1", "js-yaml": "5.5.0", "json5": "^2.2.3", "keyv": "^6.1.0", "keyv-file": "^5.3.3", "lru-cache": "^11.5.3", "minimatch": "^11.0.10", "nunjucks": "^3.2.4", "openai": "^7.65.0", "opener": "^1.5.2", "ora": "^10.0.0", "parse5": "^8.1.1", "posthog-node": "~5.24.10", "protobufjs": "^8.8.1", "proxy-agent": "^8.0.3", "proxy-from-env": "^2.1.0", "python-shell": "^5.0.0", "rfdc": "^1.4.1", "saxes": "^6.0.0", "semver": "^7.7.4", "signal-exit": "4.1.0", "socket.io": "^4.8.4", "socket.io-client": "^4.8.4", "text-extensions": "^3.1.0", "tsx": "^4.23.11", "undici": ">=7.30.2 <8", "winston": "^3.19.0", "ws": "^8.23.1", "zod": "^4.6.7" }, "optionalDependencies": { "@aws-sdk/client-bedrock-agent-runtime": "^3.1045.0", "@aws-sdk/client-bedrock-runtime": "^3.1045.0", "@aws-sdk/client-s3": "^3.1003.0", "@aws-sdk/client-sagemaker-runtime": "^3.1045.0", "@aws-sdk/credential-provider-sso": "^3.972.16", "@aws/bedrock-token-generator": "^1.1.0", "@azure-rest/core-client": "^2.9.0", "@azure/identity": "^4.14.1", "@azure/msal-node": "^7.1.0", "@azure/storage-blob": "^12.31.0", "@fal-ai/client": "~1.11.0", "@modelcontextprotocol/sdk": "^1.32.2", "@modelcontextprotocol/server-filesystem": "2.4.1", "@smithy/node-http-handler": "^4.4.14", "google-auth-library": "^11.3.4", "hono": "^4.13.23", "natural": "^8.2.6", "node-sql-parser": "^5.4.0", "pdf-parse": "^2.4.5", "read-excel-file": "^9.3.19", "sharp": "^0.35.5" }, "peerDependencies": { "@anthropic-ai/claude-agent-sdk": "*", "@huggingface/transformers": "*", "@ibm-cloud/watsonx-ai": "*", "@langfuse/client": "*", "@openai/agents": "*", "@openai/codex-sdk": "*", "@openai/codex-security": ">=0.2.0 <0.12.0", "@opencode-ai/sdk": "*", "@slack/web-api": "*", "ibm-cloud-sdk-core": "*", "jks-js": "^1.1.5", "playwright": "*", "playwright-extra": "*", "puppeteer-extra-plugin-stealth": "*" }, "optionalPeers": ["@anthropic-ai/claude-agent-sdk", "@huggingface/transformers", "@ibm-cloud/watsonx-ai", "@langfuse/client", "@openai/agents", "@openai/codex-sdk", "@openai/codex-security", "@opencode-ai/sdk", "@slack/web-api", "ibm-cloud-sdk-core", "jks-js", "playwright", "playwright-extra", "puppeteer-extra-plugin-stealth"], "bin": { "pf": "dist/src/entrypoint.js", "promptfoo": "dist/src/entrypoint.js" } }, "sha512-+c17BKaVzPvDZsBDt6JK8RB3v/ll2Wu9y3dNmIYLFEpovl2Z5CHbK3C+ErdWaEqIzo2Tsu8JHddge6oB7aRTeg=="],
@@ -2640,6 +2642,8 @@
 
     "@openuidev/react-ui/zustand": ["zustand@4.5.7", "", { "dependencies": { "use-sync-external-store": "^1.2.2" }, "peerDependencies": { "@types/react": ">=16.8", "immer": ">=9.0.6", "react": ">=16.8" }, "optionalPeers": ["@types/react", "immer", "react"] }, "sha512-CHOUy7mu3lbD6o6LJLfllpjkzhHXSBlX8B9+qPddUsIfeF5S/UZ5q0kmCsnRqT1UHFQZchNFDDzMbQsuesHWlw=="],
 
+    "@prometheus-io/client/@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
+
     "@sentry/node-core/@opentelemetry/core": ["@opentelemetry/core@2.11.0", "", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, "sha512-7YP44XH0tV6+Mb54x2YGf84i7yi+31MBZlE8JwvozkxyTvXbSp10X7cI7YE49ChJ3shMJoBmCJF3+1QFBJctGA=="],
 
     "@sentry/node-core/@opentelemetry/exporter-trace-otlp-http": ["@opentelemetry/exporter-trace-otlp-http@0.301.2", "", { "dependencies": { "@opentelemetry/otlp-exporter-base": "0.301.2", "@opentelemetry/otlp-transformer": "0.301.2", "@opentelemetry/sdk-trace": "3.1.1" }, "peerDependencies": { "@opentelemetry/api": "^1.10.0" } }, "sha512-mGyy0Jv/jgEnVdLME6SyxzPJgZml2vIZAJTF1/SKoM8baqDFsQSeFQ15vjo3qDxTOnbf04t2Y62oofsUy0ETDw=="],
@@ -2685,6 +2689,8 @@
     "@truefoundry/trueforge-core/@opentelemetry/core": ["@opentelemetry/core@2.11.0", "", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.10.0" } }, "sha512-7YP44XH0tV6+Mb54x2YGf84i7yi+31MBZlE8JwvozkxyTvXbSp10X7cI7YE49ChJ3shMJoBmCJF3+1QFBJctGA=="],
 
     "@truefoundry/trueforge-core/ai": ["ai@7.0.179", "", { "dependencies": { "@ai-sdk/gateway": "4.0.152", "@ai-sdk/provider": "4.0.39", "@ai-sdk/provider-utils": "5.0.83" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-WT2ad3qEQPLne/5RDE/utNMSKYUuNpnGkI46AO/6Lv+IbEJ3kRwbatLX3HNfk25Y7N8LpdqOcSnMLcdw11VyIQ=="],
+
+    "@truefoundry/trueforge-core/ws": ["ws@8.23.4", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw=="],
 
     "@typespec/ts-http-runtime/http-proxy-agent": ["http-proxy-agent@7.0.2", "", { "dependencies": { "agent-base": "^7.1.0", "debug": "^4.3.4" } }, "sha512-T1gkAiYYDWYx3V5Bmyu7HcfcvL7mUrTWiM6yOfa3PIphViJ/gFPbvidQ+veqSOHci/PxBcDabeUNCzpOODJZig=="],
 
@@ -2783,8 +2789,6 @@
     "parse-entities/@types/unist": ["@types/unist@2.0.11", "", {}, "sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA=="],
 
     "postcss/source-map-js": ["source-map-js@1.3.0", "", {}, "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q=="],
-
-    "prom-client/@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 
     "promptfoo/@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 
