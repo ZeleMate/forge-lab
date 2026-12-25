@@ -14,7 +14,9 @@ set -euo pipefail
 OWNER="ZeleMate"
 REPO="forge-lab"
 VISIBILITY="public"
-DESCRIPTION="Learning repo: Cartographer, an agent on the TrueForge harness (TS + Bun)"
+# Single-quoted, so a backtick or $ in the description stays text.
+# shellcheck disable=SC2016
+DESCRIPTION='Learning repo: Cartographer, an agent on the TrueForge harness (TS + Bun)'
 ANSWERS=".copier-answers.yml"
 SETTINGS=.github/settings-requirements.json
 SECRETS=.github/secret-requirements.json
