@@ -11,7 +11,7 @@
 .vscode/*
 !.vscode/extensions.json
 
-# Virtualenvs (the CI tools in .github/tools have one)
+# Virtualenvs (Copier's folder, .copier, has one too)
 .venv/
 
 # Claude Code personal files and worktrees
@@ -29,7 +29,7 @@ dist/
 logs/
 
 # Keep last: template files that broad rules above (`.python-version`, `/*.json`) must not hide.
-!.github/tools/.python-version
+!.copier/.python-version
 
 # promptfoo database, cache and logs (redteam/run.ts sets PROMPTFOO_CONFIG_DIR)
 redteam/.promptfoo/

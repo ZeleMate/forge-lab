@@ -27,7 +27,8 @@ jobs:
     steps:
       - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
         id: metadata
-      # A grouped PR reports its highest update type.
+      # A grouped PR reports its highest update type. An update whose type can't be told (it is empty when
+      # Dependabot gives no versions) may be a major, so it waits for a person too.
       - name: Enable auto-merge for minor and patch updates
         if: >-
           contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type)

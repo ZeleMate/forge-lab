@@ -24,7 +24,7 @@ fi
 
 # With JSON output, Copier exits 0 whether or not there is an update.
 rc=0
-status=$(UV_LOCKED=1 uv run --no-build --project .github/tools copier check-update --output-format json) || rc=$?
+status=$(UV_LOCKED=1 uv run --no-build --project .copier copier check-update --output-format json) || rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "::error::copier check-update failed (rc=$rc). If the template repo is private, set the TEMPLATE_READ_TOKEN secret (see docs/SETUP.md)."
   exit "$rc"
@@ -90,7 +90,7 @@ done <<<"$tags"
     printf '**Action needed beyond the update:** none\n'
   fi
   # shellcheck disable=SC2016 # the backticks are Markdown
-  printf '\nTo update, use the `repo-template-update` skill, or run\n`uv run --no-build --project .github/tools copier update --trust`, review the diff and open a PR.\n'
+  printf '\nTo update, use the `repo-template-update` skill, or run\n`uv run --no-build --project .copier copier update --trust`, review the diff and open a PR.\n'
   cat "$tmp/notes"
 } >"$tmp/body.md"
 
