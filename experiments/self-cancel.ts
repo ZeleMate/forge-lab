@@ -10,8 +10,10 @@
 
 import { allEvents, api, listAll, type RawResult, request, type Turn } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
+import type { TurnRun } from "./lib/turn-run";
+import { verdict } from "./lib/verdict";
 
 const READY = "Reply with exactly the word: ready. Don't call any tool.";
 const SLEEP =
@@ -129,7 +131,7 @@ await runExperiment<Observed>({
         turn: runView(h1),
         execId: h1Exec?.execId,
         x1,
-        // streamTurn starts its clock just after h1Start, so this is close, and never early.
+        // startTurn starts its clock just after h1Start, so this is close, and never early.
         doneAtMs: h1Done ? h1Done.atMs : undefined,
         lastStreamed: h1.streamed.at(-1)?.event,
         wallMs: h1.wallMs,
@@ -245,8 +247,4 @@ function noneCancelled(turns: TurnView[]): boolean {
 
 function last(runs: TurnRun[]): TurnRun {
   return runs.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

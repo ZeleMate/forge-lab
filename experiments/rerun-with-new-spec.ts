@@ -9,8 +9,10 @@
 
 import { allEvents, api, type Event, listAll, request, type Turn, waitTurn } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import { runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { readRuns } from "./lib/runs";
+import type { TurnRun } from "./lib/turn-run";
+import { verdict } from "./lib/verdict";
 
 const READY = "Reply with exactly the word: ready. Don't call any tool.";
 const Q =
@@ -236,8 +238,4 @@ function specPaths(value: unknown, path = "", out: SpecPath[] = []): SpecPath[] 
 
 function saysCodeword(answer: string): boolean {
   return answer.toUpperCase().includes(CODEWORD);
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

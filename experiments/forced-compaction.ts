@@ -7,9 +7,11 @@
 //   bun run --filter @forge-lab/experiments forced-compaction -- --model glm-5-3-flash
 
 import { z } from "zod";
-import { runExperiment, type TurnRun, type Verdict, type WireEvent } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { readRuns } from "./lib/runs";
 import { withConfig } from "./lib/spec";
+import type { TurnRun, WireEvent } from "./lib/turn-run";
+import { verdict } from "./lib/verdict";
 
 const THRESHOLD = 9_000;
 // The summarization prompt's own size, added to the last usage before comparing (ContextCompaction.ts:45).
@@ -225,8 +227,4 @@ function firstOf<T>(runs: TurnRun[], schema: z.ZodType<T>): T | undefined {
 
 function threadOf(event: WireEvent): unknown {
   return event.thread_id;
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
 }

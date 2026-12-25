@@ -9,7 +9,7 @@
 // Needs TrueForge running (`bun run dev`) to read the Sessions back.
 
 import { parseExpected } from "@forge-lab/experiments/lib/expected";
-import { parseModel } from "@forge-lab/experiments/lib/experiment";
+import { parseModel } from "@forge-lab/experiments/lib/model";
 import { writeRecord } from "@forge-lab/lib/record";
 import { z } from "zod";
 import { sessionToolCalls } from "./target";

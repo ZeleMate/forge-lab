@@ -8,9 +8,11 @@
 
 import { readPin } from "@forge-lab/lib/snapshot";
 import type { WireSpec } from "@forge-lab/lib/trueforge";
-import { type ExperimentModel, runExperiment, type TurnRun, type Verdict } from "./lib/experiment";
+import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, type WireCall, wireCalls } from "./lib/runs";
 import { withServer, withSessionsDeferred } from "./lib/spec";
+import type { TurnRun } from "./lib/turn-run";
+import { na, notCheckedOn, verdict } from "./lib/verdict";
 
 const LIST =
   "Without calling any tool, list the exact names of every function you can call directly, comma-separated, nothing else.";
@@ -70,14 +72,14 @@ await runExperiment<Observed>({
   },
   checks: {
     E1: ({ mechanics: m }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const registered = initsBeforeFirstModelCall(m.listing.registered);
       const nonePreloaded = initsBeforeFirstModelCall(m.listing.nonePreloaded);
       const ok = registered.length === 1 && registered[0]?.join() === "source" && nonePreloaded.length === 0;
       return verdict(ok, { registered, nonePreloaded });
     },
     E2: ({ mechanics: m }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const t = breakdowns(m).map((b) => b.tool_definitions ?? -1);
       const [reg = -1, none = -1, all = -1] = t;
       return verdict(none === 0 && none < reg && reg < all, {
@@ -87,7 +89,7 @@ await runExperiment<Observed>({
       });
     },
     E3: ({ mechanics: m }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const [reg = -1, none = -1, all = -1] = breakdowns(m).map((b) => b.harness ?? -1);
       const drop = reg - all;
       return verdict(reg === none && drop >= 10 && drop <= 60, {
@@ -98,7 +100,7 @@ await runExperiment<Observed>({
       });
     },
     E4: ({ mechanics: m }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const names = (runs: TurnRun[]) =>
         readRuns(runs)
           .answer.split(/[\s,`]+/)
@@ -114,7 +116,7 @@ await runExperiment<Observed>({
       return verdict(ok, { registered: reg, nonePreloaded: none, allPreloaded: all });
     },
     E5: ({ mechanics: m }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const deferred = allWireCalls(m).filter((c) => c.name === "call_tool");
       const wrapper = (info: unknown) =>
         JSON.stringify(info) === JSON.stringify({ type: "truefoundry-system", name: "call_tool" });
@@ -129,7 +131,7 @@ await runExperiment<Observed>({
       );
     },
     E6: ({ mechanics: m }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const ids = new Set(
         allWireCalls(m)
           .filter((c) => c.name === "call_tool")
@@ -147,18 +149,18 @@ await runExperiment<Observed>({
       });
     },
     E7: ({ mechanics: m }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const calls = wireCalls(m.noDiscovery);
       const target = calls.findIndex((c) => c.name === "call_tool" && c.tool === "find_declaration");
       const before = calls.slice(0, Math.max(target, 0)).map((c) => c.name);
       const text = responseTo(m.noDiscovery, calls[target]);
       const observed = { calls: calls.map((c) => c.name), response: text.slice(0, 400) };
       if (target === -1) return { verdict: "not met", observed };
-      if (before.some((n) => DISCOVERY_TOOLS.includes(n))) return na(model, { ...observed, note: "model discovered" });
+      if (before.some((n) => DISCOVERY_TOOLS.includes(n))) return na({ ...observed, note: "model discovered" });
       return verdict(text.includes("VALID_TRANSITIONS") && !text.includes('"error"'), observed);
     },
     E8: ({ mechanics: m, trueforge = "0.184.2" }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const call = wireCalls(m.viaCallTool).find((c) => c.name === "call_tool" && c.tool === "source_status");
       const text = responseTo(m.viaCallTool, call);
       return verdict(call !== undefined && text.includes(trueforge), {
@@ -167,7 +169,7 @@ await runExperiment<Observed>({
       });
     },
     E9: ({ mechanics: m }, model) => {
-      if (!m) return na(model);
+      if (!m) return notCheckedOn(model);
       const events = readRuns(m.midTurnInit).persisted;
       const firstModel = events.findIndex((e) => e.type === "model.message");
       const inits = events.flatMap((e, i) =>
@@ -224,11 +226,4 @@ function allWireCalls(m: Mechanics): WireCall[] {
 function responseTo(runs: TurnRun[], call: WireCall | undefined): string {
   if (!call) return "";
   return contentText(readRuns(runs).responses.find((r) => r.toolCallId === call.id)?.content);
-}
-
-function verdict(ok: boolean, observed: unknown): Verdict {
-  return { verdict: ok ? "met" : "not met", observed };
-}
-function na(model: ExperimentModel, observed: unknown = `not checked on ${model}`): Verdict {
-  return { verdict: "n/a", observed };
 }

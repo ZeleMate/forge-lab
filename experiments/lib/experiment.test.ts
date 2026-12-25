@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { Decision } from "./expected";
-import { answerPause, rescoreRecord, type TurnRun, wholeTurn } from "./experiment";
+import { answerPause } from "./pause";
+import { type TurnRun, wholeTurn } from "./turn-run";
+import { checkRecord, matchChecks, na, notCheckedOn, rescoreRecord, verdict } from "./verdict";
 
 const call = (name: string, args: string, id = "c1") => ({ id, function: { name, arguments: args } });
 
@@ -189,6 +191,39 @@ describe("wholeTurn", () => {
     const whole = wholeTurn(runs);
     expect(whole.state.status).toBe("done");
     expect(whole.persisted.map((e) => e.id)).toEqual(["b", "c"]);
+  });
+
+  test("throws when given no runs", () => {
+    expect(() => wholeTurn([])).toThrow("at least one TurnRun");
+  });
+});
+
+describe("verdict helpers", () => {
+  test("verdict, na and notCheckedOn build the expected shapes", () => {
+    expect(verdict(true, 1)).toEqual({ verdict: "met", observed: 1 });
+    expect(verdict(false, 0)).toEqual({ verdict: "not met", observed: 0 });
+    expect(na("skipped")).toEqual({ verdict: "n/a", observed: "skipped" });
+    expect(notCheckedOn("glm-5-3-flash")).toEqual({ verdict: "n/a", observed: "not checked on glm-5-3-flash" });
+  });
+
+  test("matchChecks throws on missing or extra checks", () => {
+    const ok = { E1: () => verdict(true, null) };
+    expect(() => matchChecks(["E1"], ok)).not.toThrow();
+    expect(() => matchChecks(["E1", "E2"], ok)).toThrow(/missing E2/);
+    expect(() => matchChecks([], ok)).toThrow(/extra E1/);
+  });
+
+  test("checkRecord passes when verdicts match and throws when any verdict changed", () => {
+    const saved = {
+      model: "openrouter/glm-5-3-flash",
+      verdicts: { E1: { verdict: "met", observed: 2 } },
+      observed: { n: 2 },
+    };
+    const checks = { E1: (o: { n: number }) => verdict(o.n > 1, o.n) };
+    expect(() => checkRecord(saved, ["E1"], checks, "glm-5-3-flash")).not.toThrow();
+    expect(() => checkRecord({ ...saved, observed: { n: 0 } }, ["E1"], checks, "glm-5-3-flash")).toThrow(
+      /E1 is not met, the Record says met/,
+    );
   });
 });
 

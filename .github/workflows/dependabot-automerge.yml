@@ -5,7 +5,8 @@ name: Dependabot automerge
 # - TrueForge's packages: they are 0.x, so a breaking release counts as "minor", and a bump
 #   needs live checks that CI can't run (docs/runbooks/trueforge-bump.md);
 # - claude-code-action: it runs with the repo's Claude token and may comment on PRs, and
-#   the Claude review doesn't look at Dependabot's PRs.
+#   the Claude review doesn't look at Dependabot's PRs;
+# - fetch-metadata: its output decides below what merges without a person.
 # It merges the way the repo allows: the methods the repo settings and every ruleset on the
 # base branch permit, preferring squash, then a merge commit, then rebase.
 # Kept in this repo, not in the central workflow repo, because it holds write permissions.
@@ -16,29 +17,56 @@ on:
 permissions: {}
 
 jobs:
-  automerge:
+  # The third-party action gets a read-only token, in a job of its own. A PR that bumps it runs
+  # the new version before anyone has looked at it, so it must never share a job with write access.
+  metadata:
     # The PR author, not github.actor: anyone who pushes to the branch becomes the actor.
     if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      update-type: ${{ steps.metadata.outputs.update-type }}
+      dependency-names: ${{ steps.metadata.outputs.dependency-names }}
+    steps:
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
+        id: metadata
+
+  automerge:
+    needs: metadata
+    # A grouped PR reports its highest update type. An update whose type can't be told (it is empty when
+    # Dependabot gives no versions) may be a major, so it waits for a person too.
+    if: >-
+      contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), needs.metadata.outputs.update-type)
+      && !contains(needs.metadata.outputs.dependency-names, '@truefoundry/')
+      && !contains(needs.metadata.outputs.dependency-names, 'anthropics/claude-code-action')
+      && !contains(needs.metadata.outputs.dependency-names, 'dependabot/fetch-metadata')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
     steps:
-      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
-        id: metadata
-      # A grouped PR reports its highest update type. An update whose type can't be told (it is empty when
-      # Dependabot gives no versions) may be a major, so it waits for a person too.
       - name: Enable auto-merge for minor and patch updates
-        if: >-
-          contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.metadata.outputs.update-type)
-          && !contains(steps.metadata.outputs.dependency-names, '@truefoundry/')
-          && !contains(steps.metadata.outputs.dependency-names, 'anthropics/claude-code-action')
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.ref }}
         run: |
+          # Don't take fetch-metadata's word for whether a PR touches a sensitive workflow:
+          # a compromised bump to fetch-metadata runs in the metadata job and could spoof its outputs.
+          changed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          if [ -z "$changed" ]; then
+            echo "::error::PR returned no changed files"
+            exit 1
+          fi
+          if grep -Eq '^\.github/workflows/(dependabot-automerge|claude-review)\.yml$' <<< "$changed"; then
+            echo "PR modifies a sensitive workflow; waiting for manual review."
+            exit 0
+          fi
           # A setting the token can't see (null) counts as allowed; the rulesets still narrow it.
           allowed=$(gh api "repos/$GITHUB_REPOSITORY" --jq '[
             (select(.allow_squash_merge != false) | "squash"),

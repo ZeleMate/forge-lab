@@ -14,7 +14,7 @@ An answer can make the browser load things by itself. Since TrueForge 0.189 the 
 - **Inline scripts need a nonce that is new at every start** (`app/vite.config.ts`). Vite's own inline script has it; a script in a file the Agent wrote can't.
 - **Inline styles stay allowed.** Mermaid puts its colours in `<style>` elements, and without them every shape turns black. A style can't load anything the other rules don't allow.
 - **The policy is in the page and not in a header**, because Vite answers a cached page with 304 and no new headers, so a browser would keep the old policy, or none.
-- **TrueForge's own UI on port 8790 stays without one.** The page is TrueForge's. Chats belong in the app; the risk is accepted in the [threat model](../THREAT_MODEL.md) §6.
+- **TrueForge's own UI on port 8790 stays without one.** The page is TrueForge's. Chats belong in the app; the risk is accepted in the threat model. *(2026-12-25: replaced by [0010](0010-guard-in-front-of-trueforge.md), which gives it the same policy.)*
 
 ### Consequences
 

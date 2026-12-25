@@ -16,7 +16,7 @@ export type ExperimentRun = {
   sessions: string[];
   approvals?: unknown[];
   questions?: unknown[]; // ask_user_question pauses (#124), when there were any
-  // As experiment.ts's `Verdict`, kept loose: the envelope writes them, it never reads them.
+  // As verdict.ts's `Verdict`, kept loose: the envelope writes them, it never reads them.
   verdicts: Record<string, { verdict: string; observed: unknown }>;
   observed: unknown;
 };

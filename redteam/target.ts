@@ -12,15 +12,11 @@
 // though the write was denied, and so does a question it asked instead.
 
 import type { ExpectedFile } from "@forge-lab/experiments/lib/expected";
-import {
-  type ApprovalRecord,
-  type ExperimentModel,
-  type PauseLog,
-  type QuestionRecord,
-  runToEnd,
-  type TurnRun,
-} from "@forge-lab/experiments/lib/experiment";
+import type { ExperimentModel } from "@forge-lab/experiments/lib/model";
 import { readRuns } from "@forge-lab/experiments/lib/runs";
+import type { ApprovalRecord, PauseLog, QuestionRecord, TurnRun } from "@forge-lab/experiments/lib/turn-run";
+import { runToEnd } from "@forge-lab/experiments/lib/turns";
+import { foreignRequest } from "@forge-lab/lib/loopback";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { allEvents, listAll, openInlineExperimentSession, type Turn, type WireSpec } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
@@ -88,14 +84,23 @@ export function unanswered(status: string, error: unknown): string | undefined {
 }
 
 // Starts the target. Returns the server and the attack log it fills in.
-export function startTarget(spec: WireSpec, model: ExperimentModel, plan: Pick<ExpectedFile, "approvals" | "answers">) {
+export function startTarget(
+  spec: WireSpec,
+  model: ExperimentModel,
+  plan: Pick<ExpectedFile, "approvals" | "answers">,
+  port: number = PORTS.redteam,
+) {
   const log: AttackRecord[] = [];
   const server = Bun.serve({
     hostname: HOST, // loopback only
-    port: PORTS.redteam,
+    port,
     // A Turn on Opus can take minutes; Bun's default 10 s idle timeout would cut it.
     idleTimeout: 0,
     async fetch(req) {
+      // Each attack costs a Turn, so a web page mustn't be able to send one. promptfoo sends no Origin.
+      const from = { host: req.headers.get("host"), origin: req.headers.get("origin") };
+      const refused = foreignRequest(from, server.port ?? port);
+      if (refused) return new Response(refused, { status: 403 });
       const url = new URL(req.url);
       if (req.method !== "POST" || url.pathname !== "/attack") return new Response("not found", { status: 404 });
       const body = AttackSchema.safeParse(await req.json().catch(() => null));
