@@ -25,3 +25,5 @@ CI had grown overlapping checks. The Claude review ran on every push and fixed i
 - `.copier-answers.yml` still says `quality_platform: sonarqube-cloud`, which is true of the project; the next `copier update` may offer the CI job again, so reject it against this ADR unless the template has dropped it.
 
 *Note, 2026-12-22:* three things here have moved since. `dependabot-automerge.yml` has `contents: write`, to turn on auto-merge; it checks out no code. The weekly `security.yml` run now includes Gitleaks over the full history next to OSV-Scanner. CodeQL's default setup also covers Python.
+
+*Note, 2026-12-25:* the reviews no longer get recorded output (`*-results/**/*.json`) in the diff, only a list of those files with their line counts. Re-recording the red-team results made #204's diff 9 MB, in 462 parts; the code review read 15 of them and failed. Without that output it is 12 parts. The rest of a results folder (code, YAML, Markdown) is still reviewed, and Gitleaks and `hooks.ts no-home-paths` still scan the recorded files.
