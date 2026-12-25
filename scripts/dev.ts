@@ -163,6 +163,20 @@ async function waitFor(ready: () => Promise<boolean>, timeoutMs: number): Promis
   return false;
 }
 
+// Asks TrueForge under a host name that isn't ours, as a DNS-rebinding page would.
+async function refusesForeignHost(): Promise<boolean> {
+  try {
+    const res = await fetch(`${TRUEFORGE_ORIGIN}/healthz`, {
+      headers: { host: "rebound.invalid" },
+      signal: AbortSignal.timeout(5_000),
+    });
+    await res.body?.cancel();
+    return res.status === 403;
+  } catch {
+    return false;
+  }
+}
+
 // ---------- the stack ----------
 
 // Refuse before starting anything if one of our ports is taken, e.g. by a
@@ -195,12 +209,18 @@ const snapshot = start("snap", [BUN, "scripts/snapshot.ts", "ensure"], {
   env: snapshotEnv,
   expectExit: true,
 });
-start("tf", ["node_modules/.bin/trueforge"], { cwd: join(REPO_ROOT, "harness"), env: { ...baseEnv, ...trueforgeEnv } });
+// On Node, with the guard loaded first: it refuses other hosts and pages (ADR 0010).
+start("tf", ["node", "--import", "./scripts/trueforge-guard.ts", "node_modules/.bin/trueforge"], {
+  cwd: join(REPO_ROOT, "harness"),
+  env: { ...baseEnv, ...trueforgeEnv },
+});
 
 // 2. /healthz, then the version check against the pin.
 if (!(await waitFor(async () => (await serverVersion()) !== "unreachable", 30_000))) {
   await fail(`TrueForge didn't answer ${TRUEFORGE_ORIGIN}/healthz within 30 s`);
 }
+// A TrueForge release could serve HTTP in a way the guard doesn't see. Then don't run it.
+if (!(await refusesForeignHost())) await fail("TrueForge answers a foreign Host, so its guard isn't working");
 const version = await checkServerVersion();
 if (!version.ok) await fail(`TrueForge reports ${version.server}, but snapshot.json pins ${version.pinned}`);
 console.log(`dev: TrueForge ${version.server} is up and matches the pin`);
