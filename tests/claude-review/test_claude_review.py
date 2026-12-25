@@ -31,6 +31,7 @@ def script(step):
     return scripts(step)[0]
 
 
+HAND = script("Hand Claude the diff")
 SPLIT = script("Split the diff into readable parts")
 CHECK = script("Check that the whole diff was read")
 
@@ -99,7 +100,7 @@ DONE = [{"type": "result", "subtype": "success", "is_error": False}]
 
 class Workflow(unittest.TestCase):
     def test_both_jobs_carry_the_same_scripts(self):
-        for step in ("Split the diff into readable parts", "Check that the whole diff was read"):
+        for step in ("Hand Claude the diff", "Split the diff into readable parts", "Check that the whole diff was read"):
             copies = scripts(step)
             self.assertEqual(len(copies), 2, step)
             self.assertEqual(copies[0], copies[1], step)
@@ -148,6 +149,52 @@ class Workflow(unittest.TestCase):
         self.assertEqual(text.count("Edit(./.review/comment.md)"), 2)
         self.assertNotIn("Edit(./.review/**)", text)
         self.assertNotIn(".review/pr.diff", text)
+
+
+class Hand(ReviewTest):
+    """The diff Claude gets, from a real git repo: a base commit and one commit on top."""
+
+    def setUp(self):
+        super().setUp()
+        # A git hook runs with GIT_DIR set to this repo, and then `git init` below would change its
+        # config instead of making a new repo. So no GIT_* variable reaches the git calls here.
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    def git(self, *args):
+        config = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                  "-c", "core.hooksPath=/dev/null")
+        return subprocess.run(["git", *config, *args], cwd=self.dir, env=self.env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def hand(self, files):
+        """Commit `files` on top of an empty base and run the step; the diff and the recorded-output list."""
+        self.git("init", "-q")
+        self.git("commit", "-q", "--allow-empty", "-m", "base")
+        base = self.git("rev-parse", "HEAD").strip()
+        for name in files:
+            path = self.dir / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("one\ntwo\n", encoding="utf-8")
+        self.git("add", "--", *files)
+        self.git("commit", "-q", "-m", "change")
+        subprocess.run(["bash", "-e", "-c", HAND], cwd=self.dir, check=True, capture_output=True,
+                       env={**self.env, "BASE": base, "RUNNER_TEMP": str(self.dir)})
+        return ((self.dir / "pr.diff").read_text(encoding="utf-8"),
+                (self.dir / ".review" / "recorded-output.txt").read_text(encoding="utf-8"))
+
+    def test_recorded_output_is_listed_and_not_in_the_diff(self):
+        recorded = ["top-results/a.json", "mcp/smoke-results/b.json", "redteam/x-results/opus/c.json"]
+        diff, listed = self.hand([*recorded, "mcp/src/server.ts"])
+        self.assertEqual(re.findall(r"^diff --git a/(\S+)", diff, re.M), ["mcp/src/server.ts"])
+        self.assertEqual(sorted(listed.splitlines()), sorted(f"2\t0\t{name}" for name in recorded))
+
+    def test_everything_else_stays_in_the_diff(self):
+        # Code or prose in a results folder, and JSON whose folder only looks like one, are still reviewed.
+        files = ["bun.lock", "mcp/package.json", "mcp/smoke-results/run.ts", "mcp/smoke-results/README.md",
+                 "redteam/x-results/tests.yaml", "src/results/d.json", "src/my-results.json"]
+        diff, listed = self.hand(files)
+        self.assertEqual(sorted(re.findall(r"^diff --git a/(\S+)", diff, re.M)), sorted(files))
+        self.assertEqual(listed, "")
 
 
 class Split(ReviewTest):

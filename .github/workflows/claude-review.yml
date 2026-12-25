@@ -96,13 +96,17 @@ jobs:
           path: .claude-plugins/mattpocock-skills
           persist-credentials: false
       # The whole diff stays outside the workspace; Claude gets it in parts (next step).
+      # Recorded output (`*-results/**/*.json`) is left out: it is data no reviewer reads line by line,
+      # and re-recorded results made a 9 MB diff that the code review didn't get through (#204). Claude gets
+      # its file names and line counts instead. Any other file in those folders stays in the diff.
       - name: Hand Claude the diff
         env:
           BASE: ${{ needs.gate.outputs.base }}
         run: |
           rm -rf .review
           mkdir -p .review/diff
-          git diff "$BASE"...HEAD > "$RUNNER_TEMP/pr.diff"
+          git diff "$BASE"...HEAD -- . ':(exclude,glob)**/*-results/**/*.json' > "$RUNNER_TEMP/pr.diff"
+          git diff --numstat "$BASE"...HEAD -- ':(glob)**/*-results/**/*.json' > .review/recorded-output.txt
           git log --format='%h %s%n%n%b' "$BASE"..HEAD > .review/pr-log.txt
       # Claude's tools cut long output to a short preview, so a large diff is only readable in parts.
       # Each part fits one default `Read` (2,000 lines, 2,000 characters a line, 25,000 tokens) and sits
@@ -203,6 +207,8 @@ jobs:
               (`git diff <base>...HEAD`) is in ${{ steps.split.outputs.parts }} file(s),
               `.review/diff/part-001.diff` to `.review/diff/${{ steps.split.outputs.last }}`, and
               the PR's commits are in .review/pr-log.txt. Read the repo's files directly for context.
+              Recorded output is not in the diff: .review/recorded-output.txt lists those files (lines
+              added, lines removed, path; empty if there are none). Open one only to check a claim.
             - Diff parts: give each sub-agent the list of parts in place of the diff command. Each
               sub-agent must read every part itself with the `Read` tool, without `offset` or
               `limit`, before it reports a finding. It reads several in one turn and skips none,
@@ -369,13 +375,17 @@ jobs:
           fetch-depth: 0 # reviews the whole PR (merge-base diff), not one commit
           persist-credentials: false
       # The whole diff stays outside the workspace; Claude gets it in parts (next step).
+      # Recorded output (`*-results/**/*.json`) is left out: it is data no reviewer reads line by line,
+      # and re-recorded results made a 9 MB diff that the code review didn't get through (#204). Claude gets
+      # its file names and line counts instead. Any other file in those folders stays in the diff.
       - name: Hand Claude the diff
         env:
           BASE: ${{ needs.gate.outputs.base }}
         run: |
           rm -rf .review
           mkdir -p .review/diff
-          git diff "$BASE"...HEAD > "$RUNNER_TEMP/pr.diff"
+          git diff "$BASE"...HEAD -- . ':(exclude,glob)**/*-results/**/*.json' > "$RUNNER_TEMP/pr.diff"
+          git diff --numstat "$BASE"...HEAD -- ':(glob)**/*-results/**/*.json' > .review/recorded-output.txt
           git log --format='%h %s%n%n%b' "$BASE"..HEAD > .review/pr-log.txt
       # Claude's tools cut long output to a short preview, so a large diff is only readable in parts.
       # Each part fits one default `Read` (2,000 lines, 2,000 characters a line, 25,000 tokens) and sits
@@ -438,7 +448,8 @@ jobs:
             can't run git here. Read every one of them yourself with the `Read` tool, without
             `offset` or `limit`, before you report any finding. Read several in one turn. Do not
             skip tests, fixtures or lockfiles: the job fails if a part was not read in full. Read
-            the surrounding code as needed to confirm a finding.
+            the surrounding code as needed to confirm a finding. Recorded output is not in the diff:
+            .review/recorded-output.txt lists those files (lines added, lines removed, path).
 
             Report only high-confidence vulnerabilities this diff introduces, each with a concrete
             exploit path: injection (command, SQL, path traversal, template), authn/authz flaws,

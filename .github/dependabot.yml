@@ -55,8 +55,13 @@ updates:
       # and until then its red `deps` job would hold up every other update.
       trueforge:
         patterns: ["@truefoundry/*"]
+      # Apart, because a Biome minor or patch can change the formatting, and then `lint` is red
+      # until someone runs `bun run format` on the PR's branch. The other updates don't wait for it.
+      biome:
+        patterns: ["@biomejs/*"]
+        update-types: [minor, patch]
       bun-minor-patch:
-        exclude-patterns: ["@truefoundry/*"]
+        exclude-patterns: ["@truefoundry/*", "@biomejs/*"]
         update-types: [minor, patch]
     commit-message:
       prefix: deps
