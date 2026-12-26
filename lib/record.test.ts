@@ -4,7 +4,7 @@
 // replaced, so no TrueForge server is needed.
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { TRUEFORGE_ORIGIN } from "./ports";
 import { rewriteRecord, saveRecord, writeRecord } from "./record";
@@ -14,6 +14,7 @@ const experiment = { id: "01exp", title: "an Experiment Session title", metadata
 // What a record holds: a sandbox path, and a `list_sessions` result nested as a JSON string.
 const value = {
   sandbox: `${homedir()}/Library/x`,
+  listing: `-rw-r--r--  1 ${userInfo().username}  staff  12 notes.md`,
   content: JSON.stringify({ sessions: [chat, experiment] }),
 };
 
@@ -33,6 +34,7 @@ afterAll(() => fetchSpy.mockRestore());
 function expectRedacted(text: string) {
   expect(text).toContain("/Users/<user>/Library/x");
   expect(text).not.toContain(homedir());
+  expect(text).toContain("1 <user>  staff");
   expect(text).not.toContain("Lisbon");
   expect(text).toContain("[title of chat 01chat redacted]");
   // An Experiment Session's title isn't the user's, so it stays.

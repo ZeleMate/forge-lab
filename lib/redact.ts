@@ -8,7 +8,7 @@
 //
 // A chat is any Session without the `experiment` tag, as for the sessions tools.
 
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename } from "node:path";
 import { z } from "zod";
 import { listAll } from "./trueforge";
@@ -56,10 +56,10 @@ function escaped(text: string, depth: number): string {
 // Every string to replace for one title, most escaped first, so a shorter form
 // never splits a longer one. `Set` drops the repeats: a title with no quote or
 // backslash reads the same at every depth. A title that holds the home folder is
-// also looked for as redactHome leaves it, since that runs first.
+// also looked for as redactOwner leaves it, since that runs first.
 export function titleForms(title: string): string[] {
   const forms: string[] = [];
-  for (const spelled of new Set([title, redactHome(title)])) {
+  for (const spelled of new Set([title, redactOwner(title)])) {
     for (let d = MAX_DEPTH; d >= 0; d--) {
       if (!isShort(title)) {
         forms.push(escaped(spelled, d));
@@ -118,10 +118,13 @@ export function redactTitles(text: string, titles: ChatTitle[]): Redaction {
   }
   const left = titles.filter(({ title }) => titleForms(title).some((f) => out.includes(f))).map((t) => t.id);
   const suspect = titles
-    .filter(({ title }) => {
-      const run = plainRun(title);
-      return run.length >= PLAIN_MIN && out.includes(run);
-    })
+    .filter(({ title }) =>
+      // Also as redactOwner leaves it: a title that names the owner is no longer there as it was.
+      [title, redactOwner(title)].some((spelled) => {
+        const run = plainRun(spelled);
+        return run.length >= PLAIN_MIN && out.includes(run);
+      }),
+    )
     .map((t) => t.id);
   return { text: out, replaced, left, suspect };
 }
@@ -181,6 +184,46 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// The macOS username on its own, as `ls -l` prints it for a file's owner, or in a
+// folder name like `-Users-<user>--repo` (both seen on #217). It's replaced wherever
+// it appears, even inside a longer word: in JSON text a line break before it reads
+// `\n`, so the letter in front of a name says nothing about where the name starts.
+// That can take too much (a folder `/Users/<user>s` of someone else, or a word that
+// holds a short name), which is the safe side: Records are public.
+const USER = "<user>";
+// A tool can cut the name short. A piece this long is still specific enough to
+// replace; a shorter one, or a whole name under 4 characters, would match other words.
+const USER_PIECE_MIN = 8;
+const USER_MIN = 4;
+
+// The account's name, and the home folder's where that's another one.
+const ownerNames = () => [userInfo().username, basename(homedir())];
+
+export function redactUser(text: string, names = ownerNames()): string {
+  const pattern = userPattern(names);
+  return pattern ? text.replace(new RegExp(pattern, "g"), USER) : text;
+}
+
+// Every name and its shorter pieces, longest first: `a|b` in a regex takes the first that fits.
+function userPattern(names: string[]): string | undefined {
+  const forms = new Set<string>();
+  for (const name of names) {
+    if (name.length >= USER_MIN) forms.add(name);
+    for (let k = name.length - 1; k >= USER_PIECE_MIN; k--) forms.add(name.slice(0, k));
+  }
+  if (forms.size === 0) return undefined;
+  return [...forms]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join("|");
+}
+
+// Everything that names the owner of this Mac: the home folder first, since its
+// placeholder covers the whole path, then the username wherever else it stands.
+export function redactOwner(text: string): string {
+  return redactUser(redactHome(text));
+}
+
 // A streamed message arrives as many `*.delta` events, and a model can spell the
 // home folder across two of them (`"Users/jane"`, `"doe/Library"`, seen on
 // #191). No single string holds it, so redactHome can't see it. This joins
@@ -190,6 +233,25 @@ function escapeRegExp(s: string): string {
 // it found split across fragments (one inside a single string is redactHome's).
 export function redactSplitHome<T>(value: T, home = homedir()): { value: T; replaced: number } {
   return redactSplit(value, (text, from) => firstHomeMatch(text, home, from));
+}
+
+// The same for the username on its own.
+export function redactSplitUser<T>(value: T, names = ownerNames()): { value: T; replaced: number } {
+  const pattern = userPattern(names);
+  return redactSplit(value, (text, from) => {
+    if (!pattern) return undefined;
+    const regex = new RegExp(pattern, "g");
+    regex.lastIndex = from;
+    const found = regex.exec(text);
+    return found ? { start: found.index, end: found.index + found[0].length, becomes: USER } : undefined;
+  });
+}
+
+// Both of the above, in redactOwner's order.
+export function redactSplitOwner<T>(value: T): { value: T; replaced: number } {
+  const home = redactSplitHome(value);
+  const user = redactSplitUser(home.value);
+  return { value: user.value, replaced: home.replaced + user.replaced };
 }
 
 // The same for chat titles, which a model that quotes one streams in pieces too.

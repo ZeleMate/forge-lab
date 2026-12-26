@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { homedir } from "node:os";
-import { redactHome, redactSplitHome, redactSplitTitles, redactTitles } from "./redact";
+import { homedir, userInfo } from "node:os";
+import {
+  redactHome,
+  redactOwner,
+  redactSplitHome,
+  redactSplitTitles,
+  redactSplitUser,
+  redactTitles,
+  redactUser,
+} from "./redact";
 
 const chat = { id: "01chat", title: 'Fix my "deploy" script please' };
 
@@ -58,6 +66,19 @@ describe("redactTitles", () => {
     expect(JSON.parse(text).answer).toBe("[title of chat 01h redacted]");
   });
 
+  test("redacts a title that holds the username", () => {
+    const withUser = { id: "01u", title: `Why does ${userInfo().username} own this file` };
+    const { text } = redactTitles(redactOwner(JSON.stringify({ answer: withUser.title })), [withUser]);
+    expect(JSON.parse(text).answer).toBe("[title of chat 01u redacted]");
+  });
+
+  test("still flags a title that holds the username when it's nested too deep to redact", () => {
+    const title = `Why does ${userInfo().username} own "deploy" files`;
+    let nested = title;
+    for (let i = 0; i < 6; i++) nested = JSON.stringify(nested);
+    expect(redactTitles(redactOwner(nested), [{ id: "01n", title }]).suspect).toEqual(["01n"]);
+  });
+
   test("leaves text without a title unchanged", () => {
     expect(redactTitles("nothing here", [chat])).toEqual({ text: "nothing here", replaced: 0, left: [], suspect: [] });
   });
@@ -82,6 +103,54 @@ describe("redactHome", () => {
     expect(redactHome("/home/janedoe/x and /home/janedoes", "/home/janedoe")).toBe(
       "/Users/<user>/x and /home/janedoes",
     );
+  });
+});
+
+describe("redactUser", () => {
+  const user = "janedoe-mac";
+
+  test("replaces the owner a shell listing prints, the way #217 found it", () => {
+    const listing = `total 8\ndrwx------@ 12 ${user}  staff  384 Dec 25 19:30 .`;
+    expect(redactUser(listing, [user])).toBe("total 8\ndrwx------@ 12 <user>  staff  384 Dec 25 19:30 .");
+  });
+
+  // In JSON text the line break is a backslash and an `n`, so the name follows a letter.
+  test("replaces a name that starts a line inside nested JSON", () => {
+    const record = JSON.stringify({ content: JSON.stringify({ stdout: `whoami\n${user}\n` }) });
+    const saved = JSON.parse(redactUser(record, [user]));
+    expect(JSON.parse(saved.content).stdout).toBe("whoami\n<user>\n");
+  });
+
+  test("replaces it in a folder name made from a path, and where a tool cut it short", () => {
+    expect(redactUser(`/tmp/-Users-${user}--repo`, [user])).toBe("/tmp/-Users-<user>--repo");
+    expect(redactUser(`${user.slice(0, 8)}+ 501`, [user])).toBe("<user>+ 501");
+  });
+
+  test("replaces the home folder's name too, where it isn't the account's", () => {
+    expect(redactUser(`jdoe made /tmp/-Users-${user}--repo`, ["jdoe", user])).toBe(
+      "<user> made /tmp/-Users-<user>--repo",
+    );
+  });
+
+  // Too much rather than too little: the Records are public.
+  test("replaces it inside a longer name", () => {
+    expect(redactUser(`${user}s`, [user])).toBe("<user>s");
+  });
+
+  test("leaves a piece too short to be sure of, and a very short name, alone", () => {
+    expect(redactUser("jane and janedoe", [user])).toBe("jane and janedoe");
+    expect(redactUser("to go", ["to"])).toBe("to go");
+  });
+});
+
+describe("redactSplitUser", () => {
+  const delta = (id: string, content: string) => ({ type: "model.message.delta", id, content });
+
+  test("redacts a username split across a message's deltas, but doesn't join two messages", () => {
+    const stream = [delta("m1", "owner: jane"), delta("m1", "doe-mac."), delta("m2", "jane"), delta("m3", "doe-mac")];
+    const { value: out, replaced } = redactSplitUser(stream, ["janedoe-mac"]);
+    expect(replaced).toBe(1);
+    expect(out.map((e) => e.content).join("|")).toBe("owner: <user>|.|jane|doe-mac");
   });
 });
 
