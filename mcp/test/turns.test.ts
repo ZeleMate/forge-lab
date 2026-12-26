@@ -1,8 +1,8 @@
 // The Turn reader (turns.ts) against the fake TrueForge: second pages, caps and
 // the `cut` flag, waiting on the fake clock, and the Turn-state facts.
 import { describe, expect, test } from "bun:test";
+import { createSessionPolicy } from "../src/sessions/access";
 import type { SessionEvent } from "../src/sessions/api";
-import { ownSessionFinder } from "../src/sessions/own";
 import {
   allEvents,
   allSessions,
@@ -131,8 +131,8 @@ describe("findSession", () => {
     fake.addMcpInitialize("o1", "conn");
     // 30 Sessions updated since, so `own` is on the second page of 25.
     for (let i = 0; i < 30; i++) fake.addSession(`later-${i}`);
-    const own = await ownSessionFinder(fake, "conn")();
-    expect(own).toMatchObject({ sessionId: "own", runningTurnId: "o1", detected: true });
+    const policy = createSessionPolicy(fake, "conn");
+    expect(await policy.authorizeRead(await fake.getSession("own"))).toEqual({ ok: true });
     expect(sessionReads(fake)).toBe(2);
   });
 

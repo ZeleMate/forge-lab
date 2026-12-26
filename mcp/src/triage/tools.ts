@@ -9,7 +9,7 @@ import type { CallToolResult, McpServer, ToolAnnotations } from "@modelcontextpr
 import { z } from "zod";
 import type { Clock } from "../clock";
 import { fitList, guarded, listCut, maxChars, ok, refuse, SourceCitation } from "../result";
-import { classify, refusalFor } from "../sessions/access";
+import { createSessionPolicy } from "../sessions/access";
 import type { SessionEvent, SessionsApi } from "../sessions/api";
 import { excerpt, SessionCitation, textOf } from "../sessions/project";
 import { sum } from "../sessions/shared";
@@ -98,6 +98,7 @@ const BudgetView = z.object({
 
 export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
   const { decide, budget } = deps;
+  const policy = createSessionPolicy(deps.sessions);
   const sha7 = deps.source.sha.slice(0, 7);
 
   const budgetView = () => {
@@ -309,10 +310,10 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       const names = args.predicates.map((p) => p.name);
       if (new Set(names).size !== names.length) return refuse("two predicates share a name", "give each a unique name");
       // Event text goes to an outside API, so only Experiment Sessions without
-      // chat content qualify (#57); the access policy says which (access.ts).
+      // chat content qualify (#57); the Session policy says which (access.ts).
       const session = await deps.sessions.getSession(args.session_id);
-      const refused = refusalFor(await classify(deps.sessions, session), { action: "judge" });
-      if (refused) return refused;
+      const allowed = await policy.authorizeJudge(session);
+      if (!allowed.ok) return allowed.refusal;
       // Page through the Turn until `limit` events match, so the type filter
       // sees past the first 100, up to MAX_EVENT_PAGES pages.
       const { items: events, cut } = await allEvents(deps.sessions, args.session_id, args.turn_id, {

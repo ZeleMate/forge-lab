@@ -57,12 +57,14 @@ test("saveRecord writes a new timestamped file in the folder, with both redactio
   expectRedacted(readFileSync(file, "utf8"));
 });
 
-test("rewriteRecord redacts a file another tool wrote, in place, and reports what it did", async () => {
+test("rewriteRecord redacts a file another tool wrote, in place, and preserves non-split formatting", async () => {
   const file = join(dir, "promptfoo.json");
   writeFileSync(file, JSON.stringify(value));
   const { replaced, left, suspect } = await rewriteRecord(file);
   expect([replaced, left, suspect]).toEqual([1, [], []]);
-  expectRedacted(readFileSync(file, "utf8"));
+  const saved = readFileSync(file, "utf8");
+  expectRedacted(saved);
+  expect(saved).not.toContain("\n");
 });
 
 test("writeRecord redacts a home folder a streamed message split across two deltas", async () => {
@@ -88,12 +90,13 @@ test("with TrueForge down, writeRecord writes nothing under the repo and keeps a
   expect(existsSync(file)).toBe(false);
   expect(readdirSync(dir)).toEqual([]);
 
-  // The error names the copy, outside `dir`, with the home folder already redacted.
+  // The error names the copy, outside `dir`, with the home folder and username already redacted.
   const copy = String((error as Error).message).match(/ in (\S+\.json);/)?.[1] ?? "";
   expect(copy.startsWith(dir)).toBe(false);
   const kept = readFileSync(copy, "utf8");
   expect(kept).toContain("/Users/<user>/Library/x");
   expect(kept).not.toContain(homedir());
+  expect(kept).toContain("1 <user>  staff");
   rmSync(join(copy, ".."), { recursive: true });
 });
 
@@ -108,11 +111,12 @@ test("an HTTP error from TrueForge fails closed too, and rewriteRecord moves its
   expect(String((error as Error).message)).toContain("HTTP 503");
   expect(readdirSync(dir)).toEqual([]);
 
-  // The copy is outside `dir`, home-redacted, and still holds everything else.
+  // The copy is outside `dir`, owner-redacted, and still holds everything else.
   const copy = String((error as Error).message).match(/moved to (\S+\.json);/)?.[1] ?? "";
   expect(copy.startsWith(dir)).toBe(false);
   const kept = readFileSync(copy, "utf8");
   expect(kept).toContain("/Users/<user>/Library/x");
+  expect(kept).toContain("1 <user>  staff");
   expect(kept).toContain(chat.id);
   rmSync(join(copy, ".."), { recursive: true });
 });
@@ -123,6 +127,23 @@ test("writeRecord redacts a title a streamed message split across two deltas", a
   await writeRecord(file, { streamed: [delta(`"${chat.title.slice(0, 12)}`), delta(`${chat.title.slice(12)}"`)] });
   const saved = JSON.parse(readFileSync(file, "utf8")) as { streamed: { content: string }[] };
   expect(saved.streamed.map((d) => d.content).join("")).toBe('"[title of chat 01chat redacted]"');
+});
+
+test("writeRecord warns with the chat id (never the title) when a suspect fragment remains", async () => {
+  const quoted = { id: "01suspect", title: 'see "quarterly planning notes" now' };
+  fetchSpy.mockResolvedValue(Response.json({ data: [quoted], pagination: {} }));
+  const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    let nested = quoted.title;
+    for (let i = 0; i < 6; i++) nested = JSON.stringify(nested);
+    await writeRecord(join(dir, "observed.json"), { nested });
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const message = String(warnSpy.mock.calls[0]?.[0]);
+    expect(message).toContain("01suspect");
+    expect(message).not.toContain("quarterly planning notes");
+  } finally {
+    warnSpy.mockRestore();
+  }
 });
 
 // Both would otherwise read as "no titles to redact" after a TrueForge bump.

@@ -1,21 +1,19 @@
 // The sessions server's three write tools (#8, amended by #9 and #24): fork,
-// re-run and cancel. Each is Approval-gated through its annotations, runs the
-// caller and Turn checks in checks.ts first, then asks the access policy
-// (access.ts) about the target, so it acts only on Experiment Sessions.
+// re-run and cancel. Each is Approval-gated through its annotations and asks
+// the Session policy (access.ts) before mutating, so it acts only on Experiment
+// Sessions.
 
 import { withReplay } from "@forge-lab/lib/experiment-tags";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { guarded, ok, refuse } from "../result";
-import { classify, refusalFor, replayTags } from "./access";
+import type { SessionPolicy } from "./access";
 import type { CreateTurnBody, Session, Turn, UserMessage } from "./api";
-import { checkSourceTurn, checkTurnId, isRefusal, ownOrRefuse } from "./checks";
-import type { FindOwn } from "./own";
 import { SessionCitation } from "./project";
 import { branchTo, replayRunner, userMessagesOf } from "./replay";
 import { DESTRUCTIVE_ANNOTATIONS, type SessionsDeps, sessionId, sum, WRITE_ANNOTATIONS } from "./shared";
 import { applyConfigPatch, ConfigPatch } from "./spec";
-import { costOf, isPaused, isRunning, isUnfinished } from "./turns";
+import { costOf, isUnfinished } from "./turns";
 import type { WriteGate } from "./write-gate";
 
 export const MAX_REPLAY = 5;
@@ -33,7 +31,12 @@ const experimentName = z
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "kebab-case, e.g. compaction-trigger")
   .max(60);
 
-export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOwn: FindOwn, gate: WriteGate): void {
+export function registerWriteTools(
+  server: McpServer,
+  deps: SessionsDeps,
+  policy: SessionPolicy,
+  gate: WriteGate,
+): void {
   const { api, clock } = deps;
   const replay = replayRunner(api, clock);
   const spawn =
@@ -54,13 +57,6 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
           : write(args),
       ),
     );
-
-  // Between two replayed Turns nothing is running, but the replay is about to
-  // chain its next Turn, so an in-place write would end up beside it.
-  const replayRefusal = (id: string): CallToolResult | undefined =>
-    gate.isReplaying(id)
-      ? refuse(`Session ${id} is still replaying`, "wait until its `replay` tag is done, or cancel_session it first")
-      : undefined;
 
   const WriteResult = z.object({
     provenance: z.literal("observed"),
@@ -95,23 +91,13 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       annotations: WRITE_ANNOTATIONS,
     },
     oneAtATime(async (args) => {
-      const loaded = await loadSource(args.session_id, args.from_turn_id, args.caller_session_id);
-      if (isRefusal(loaded)) return loaded;
-      const { own, session, turns, source } = loaded;
+      const auth = await policy.authorizeTurnWrite(args.session_id, args.from_turn_id, "fork", args.caller_session_id);
+      if (!auth.ok) return auth.refusal;
+      const { session, turns, source } = auth;
       const message: UserMessage = { type: "user.message", content: args.message };
-      const target = await classify(api, session);
 
       // An Experiment Session, Replays included, is forked in place.
-      if (target.kind !== "chat") {
-        const refused = refusalFor(target, {
-          action: "fork in place",
-          caller: own,
-          running: turns.some(isRunning),
-          paused: turns.some(isPaused),
-        });
-        if (refused) return refused;
-        const replaying = replayRefusal(session.id);
-        if (replaying) return replaying;
+      if (auth.mode === "in-place") {
         return startInPlace(
           session,
           { input: [message], previousTurnId: source.id },
@@ -121,8 +107,6 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       }
 
       // The user's chat: replay into a new inline Experiment Session.
-      const refused = refusalFor(target, { action: "replay", caller: own });
-      if (refused) return refused;
       if (!args.experiment)
         return refuse(
           "forking the user's chat opens a new Experiment Session, which needs an experiment name",
@@ -145,7 +129,7 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       const spec = args.config_patch ? applyConfigPatch(base, args.config_patch) : { ok: true as const, spec: base };
       if (!spec.ok) return refuse(`config_patch doesn't fit the spec: ${spec.reason}`, "fix the patch's values");
 
-      const tags = withReplay(replayTags(session.id, source.id, own, args.experiment), { status: "running" });
+      const tags = withReplay(auth.replayTags(args.experiment), { status: "running" });
       const created = await api.createSession({ spec: spec.spec, metadata: tags });
       const inputs = [...replayed.map(userMessagesOf), [message]];
       const stop = gate.startReplay(created.id);
@@ -178,19 +162,9 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       annotations: WRITE_ANNOTATIONS,
     },
     oneAtATime(async (args) => {
-      const loaded = await loadSource(args.session_id, args.turn_id, args.caller_session_id);
-      if (isRefusal(loaded)) return loaded;
-      const { own, session, turns, source } = loaded;
-      const target = await classify(api, session);
-      const refused = refusalFor(target, {
-        action: "re-run",
-        caller: own,
-        running: turns.some(isRunning),
-        paused: turns.some(isPaused),
-      });
-      if (refused) return refused;
-      const replaying = replayRefusal(session.id);
-      if (replaying) return replaying;
+      const auth = await policy.authorizeTurnWrite(args.session_id, args.turn_id, "re-run", args.caller_session_id);
+      if (!auth.ok) return auth.refusal;
+      const { session, source } = auth;
       // Only a Turn from before TrueForge 0.185 can hold anything else: an Approval answer.
       const input = userMessagesOf(source);
       if (!input.length || input.length !== (source.input ?? []).length)
@@ -218,12 +192,9 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     oneAtATime(async (args) => {
-      const own = await ownOrRefuse(findOwn, args.caller_session_id);
-      if (isRefusal(own)) return own;
-      const session = await api.getSession(args.session_id);
-      // A cancel only ever acts on a running Session.
-      const refused = refusalFor(await classify(api, session), { action: "cancel", caller: own, running: true });
-      if (refused) return refused;
+      const auth = await policy.authorizeCancel(args.session_id, args.caller_session_id);
+      if (!auth.ok) return auth.refusal;
+      const { session } = auth;
       const tip = await api.tipTurnId(session.id);
       const tipTurn = tip ? await api.getTurn(session.id, tip) : undefined;
       // A replay is stopped first, so it can't start its next Turn after the cancel below.
@@ -255,21 +226,6 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
     }),
   );
 
-  // Checks 1 to 3 of tools.ts, which every write that starts from a Turn opens
-  // with: the caller's own Session, an explicit Turn id, and a finished source
-  // Turn. Returns a refusal, or what the rest of the write needs.
-  async function loadSource(sessionId: string, turnId: string, override?: string) {
-    const own = await ownOrRefuse(findOwn, override);
-    if (isRefusal(own)) return own;
-    const bad = checkTurnId(turnId);
-    if (bad) return bad;
-    const [session, turns] = await Promise.all([api.getSession(sessionId), api.listTurns(sessionId)]);
-    const source = turns.find((t) => t.id === turnId);
-    if (!source) return refuse(`no Turn ${turnId} in Session ${sessionId}`, "get_turn for the ids");
-    // `??` returns the refusal if there is one, otherwise the loaded parts.
-    return checkSourceTurn(source) ?? { own, session, turns, source };
-  }
-
   // Patches an inline Experiment Session's spec before an in-place write.
   async function patchInPlace(session: Session, patch?: ConfigPatch): Promise<CallToolResult | undefined> {
     if (!patch) return undefined;
@@ -293,7 +249,7 @@ export function registerWriteTools(server: McpServer, deps: SessionsDeps, findOw
     note: string,
   ): Promise<CallToolResult> {
     const patched = await patchInPlace(session, patch);
-    if (isRefusal(patched)) return patched;
+    if (patched) return patched;
     const turn = await createAfterPatch(session.id, body, patch);
     return ok({
       provenance: "observed" as const,
