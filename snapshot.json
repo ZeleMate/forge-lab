@@ -1,7 +1,7 @@
 {
-  "version": "0.189.0",
-  "sha": "ba069f69e6fa1bedd78a532551cc29e0b3cd68fe",
-  "tagSha": "2e2934829901bcadabeee254b86ce3d32f1608c5",
+  "version": "0.190.0",
+  "sha": "006ffaf59f2b737c580f4a16eb7eb51aa72fc403",
+  "tagSha": "a99606f6336707066328a202752673440d0869a5",
   "repo": "https://github.com/truefoundry/trueforge",
-  "subjectDigest": "e01a879b5afcb2b7639696a3ab926ea6364d4ef0e3e75f62632129a6664670607158b20d5720d6790932f9ccf30af027c32548784a9484933e1ec73b529b636c"
+  "subjectDigest": "64cf270a4bf378e5673f01e510c0e33e9f51fd80e2025d62011b0d9d9527408fceff1648154d9bd84ddf82b996eaa10f7526e6615f074d1c62e9fd25547aa21a"
 }

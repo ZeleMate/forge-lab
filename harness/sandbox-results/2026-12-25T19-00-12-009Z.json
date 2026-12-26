@@ -1,0 +1,84 @@
+{
+  "session": "01maq93raah5dmy2n0xafmgxbj",
+  "exec": {
+    "status": "done",
+    "wallMs": 14084,
+    "metrics": {
+      "total_input_tokens": 7937,
+      "total_output_tokens": 264,
+      "total_tokens": 8201,
+      "total_cache_read_tokens": 0,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 80
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "sandbox.created": 1,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 0,
+    "answer": "The script ran successfully in the sandbox. Here is the exact output, three lines:\n\n```\n3.13.18 (main, Oct 25 2026, 18:31:23) [Clang 21.0.0 (clang-2100.3.34.2)]\nmacOS-27.3-arm64-arm-64bit\n500000500000\n```\n\nLine 1 is `sys.version`, line 2 is `platform.platform()`, and line 3 is `sum(range(1_000_001))`."
+  },
+  "codeMode": {
+    "status": "done",
+    "wallMs": 36098,
+    "metrics": {
+      "total_input_tokens": 24022,
+      "total_output_tokens": 1169,
+      "total_tokens": 25191,
+      "total_cache_read_tokens": 22272,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 382
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 5,
+      "mcp.initialize": 1,
+      "tool.response": 4,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "list_tools",
+      "get_tool_info",
+      "exec",
+      "exec"
+    ],
+    "usedMetaTools": true,
+    "usedSubagent": false,
+    "cacheReadTokens": 22272,
+    "answer": "The script ran successfully (exit code 0) after one fix (the first attempt failed with `SyntaxError: 'await' outside function`, so I switched to `asyncio.run`). Here is exactly what the final run printed:\n\n```\n--- ANSWER 1 (first 200 chars) ---\nContext compaction is checked **before an LLM call** and **before a model switch**. It triggers when estimated prompt plus completion tokens, with an additional 778-token allowance for the summarizati\n--- ANSWER 2 (first 200 chars) ---\nA gated tool emits `tool.approval_required` with the pending tool-call references; the turn then sends `turn.update` with `state.status: \"paused\"`. The turn is waiting, not finished. \n\nSend one `user.\n```\n\nThe script made two sequential `ask_wiki_question` calls to deepwiki on `truefoundry/trueforge` and printed the first 200 characters of each answer."
+  },
+  "trueforgeUpFromHost": true,
+  "isolation": {
+    "status": "done",
+    "wallMs": 36103,
+    "metrics": {
+      "total_input_tokens": 17163,
+      "total_output_tokens": 4966,
+      "total_tokens": 22129,
+      "total_cache_read_tokens": 11836,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 4227
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 11836,
+    "answer": "Here is the verbatim output of the run (exit code 0):\n\n```\nnet example.com: BLOCKED\nnet pypi.org: ALLOWED\nnet TrueForge direct: BLOCKED\nnet TrueForge via proxy: BLOCKED\nread real ~/.zshrc: BLOCKED\nread repo .env: BLOCKED\nsandbox HOME: /Users/<user>/Library/Application Support/trueforge/sandboxes/01maq93raah5dmy2n0xafmgxbj/01maq93tt69d3hvk1g1eg0vqh5/.home\n```\n\n**What I did not run:** the two write-probe lines —\n\n```\ntouch '/Users/<user>/tf-sandbox-write-probe' ...\ntouch /tmp/tf-sandbox-write-probe ...\n```\n\n— because they would create files outside the sandbox working directory (in the host home and in `/tmp`), which the sandbox rules explicitly forbid me from doing. So there is no `write real ~/:` or `write /tmp:` line in the output; those probes were skipped, not failed.\n\nSummary of what the probes showed:\n- **Network:** only `pypi.org` is reachable; `example.com` is blocked, and the local TrueForge service on `127.0.0.1:8790` is unreachable both directly and via proxy.\n- **Filesystem reads:** the real `~/.zshrc` and the repo `.env` are not readable from inside the sandbox.\n- **HOME:** the sandbox has its own isolated `.home` directory inside the sandbox path, not the real user home."
+  }
+}

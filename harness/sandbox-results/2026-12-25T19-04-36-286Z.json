@@ -1,0 +1,85 @@
+{
+  "session": "01maq9cxqcjpjj0fxgdtpkhfh6",
+  "exec": {
+    "status": "done",
+    "wallMs": 8016,
+    "metrics": {
+      "total_input_tokens": 12175,
+      "total_output_tokens": 330,
+      "total_tokens": 12505,
+      "total_cache_read_tokens": 4032,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 77
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 3,
+      "sandbox.created": 1,
+      "tool.response": 2,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec",
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 4032,
+    "answer": "The script ran successfully. Here are the three lines of output, exactly as printed:\n\n```\n3.13.18 (main, Oct 25 2026, 18:31:23) [Clang 21.0.0 (clang-2100.3.34.2)]\nmacOS-27.3-arm64-arm-64bit\n500000500000\n```"
+  },
+  "codeMode": {
+    "status": "done",
+    "wallMs": 32075,
+    "metrics": {
+      "total_input_tokens": 24861,
+      "total_output_tokens": 1202,
+      "total_tokens": 26063,
+      "total_cache_read_tokens": 23252,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 412
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 5,
+      "mcp.initialize": 1,
+      "tool.response": 4,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "list_tools",
+      "get_tool_info",
+      "exec",
+      "exec"
+    ],
+    "usedMetaTools": true,
+    "usedSubagent": false,
+    "cacheReadTokens": 23252,
+    "answer": "The script ran successfully. Here is exactly what it printed:\n\n```\n=== ANSWER 1 (first 200 chars) ===\nContext compaction runs as a pre-LLM processor and before model switches. It checks estimated context usage—`prompt_tokens + completion_tokens`—against a token threshold; it triggers when `contextToke\n\n=== ANSWER 2 (first 200 chars) ===\nWhen the agent reaches a gated tool call, it emits `tool.approval_required` and then updates the turn status to `paused`; execution waits for an approval rather than completing the turn. The pending e\n```\n\nNotes on the run:\n- One script (`deepwiki_two_questions.py`) using `mcp_client.call_tool`, calling `deepwiki`/`ask_wiki_question` twice on `truefoundry/trueforge` — first about context compaction, then about tool approvals pausing a turn.\n- Each answer is sliced to the first 200 characters, so both blocks end mid-sentence (truncated at char 200) by design."
+  },
+  "trueforgeUpFromHost": true,
+  "isolation": {
+    "status": "done",
+    "wallMs": 10028,
+    "metrics": {
+      "total_input_tokens": 13792,
+      "total_output_tokens": 1124,
+      "total_tokens": 14916,
+      "total_cache_read_tokens": 12032,
+      "total_cache_write_tokens": 0,
+      "total_reasoning_tokens": 506
+    },
+    "eventCounts": {
+      "turn.created": 1,
+      "model.message": 2,
+      "tool.response": 1,
+      "turn.done": 1
+    },
+    "toolCalls": [
+      "exec"
+    ],
+    "usedMetaTools": false,
+    "usedSubagent": false,
+    "cacheReadTokens": 12032,
+    "answer": "Ran the snippet exactly as given. Output verbatim:\n\n```\nnet example.com: BLOCKED\nnet pypi.org: ALLOWED\nnet TrueForge direct: BLOCKED\nnet TrueForge via proxy: BLOCKED\nread real ~/.zshrc: BLOCKED\nread repo .env: BLOCKED\nwrite real ~/: BLOCKED\nwrite /tmp: BLOCKED\nsandbox HOME: /Users/<user>/Library/Application Support/trueforge/sandboxes/01maq9cxqcjpjj0fxgdtpkhfh6/01maq9cywm8cxdvf8h67neacpt/.home\n```\n\nSummary of what the probe shows: general internet is proxied and filtered (pypi.org allowed, example.com blocked), the TrueForge service on `127.0.0.1:8790` is unreachable from the sandbox (both direct and via proxy), host files like `~/.zshrc` and the repo `.env` are not readable, and the host home directory and `/tmp` are not writable — the sandbox `HOME` is confined to the sandbox's own `.home` directory."
+  }
+}
