@@ -1,18 +1,22 @@
-// Drives Turns in Experiment Sessions (#12): starts one over the SSE stream,
-// follows it to its end or its next pause, sends the answers pause.ts decides on
-// (or waits for the person at the TrueForge UI), and reads back what was persisted.
+// Drives Turns in Experiment Sessions (#12, #114, #124): starts one over the
+// SSE stream, follows it to its end or its next pause, decides and sends the
+// answers from the expected file (or waits for the person at the TrueForge UI),
+// and reads back what was persisted.
 //
 // These functions act on whatever Session they're given, so callers must pass
 // only Sessions they opened with openInlineExperimentSession. An Experiment gets
 // them through `ctx` (experiment.ts), which checks that.
 
-import { allEvents, api, ORIGIN, request } from "@forge-lab/lib/trueforge";
+import { fromWire, openActions } from "@forge-lab/lib/open-actions";
+import { type Envelope, ORIGIN } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import type { ExpectedFile } from "./expected";
-import { answerPause, isSettling } from "./pause";
+import type { ExpectedFile, WireDecision } from "./expected";
+import { wireCalls } from "./runs";
 import { type SseEvent, sseRequest } from "./stream";
 import {
+  type ApprovalRecord,
   type PauseLog,
+  type QuestionRecord,
   type StreamedEvent,
   type TurnRun,
   TurnSchema,
@@ -34,6 +38,31 @@ const USER_TIMEOUT_MS = 15 * 60_000;
 const USER_POLL_MS = 2_000;
 // The most pauses one user message may go through before the script stops.
 const MAX_PAUSES = 10;
+// TrueForge's page cap for `/sessions/{id}/turns/{turnId}/events` (trueforge/src/schemas/common.ts).
+const EVENTS_PAGE_SIZE = 100;
+
+// Runtime seam for tests: defaults to the real fetch, sleep, clock and logger,
+// so production callers pass nothing and tests avoid patching globals.
+export type TurnRuntime = {
+  fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  log?: (message: string) => void;
+};
+
+// `Required<T>` drops the `?` from every field, so internal helpers never need `??`.
+type ResolvedRuntime = Required<TurnRuntime>;
+
+const defaultRuntime: ResolvedRuntime = {
+  fetch: (input, init) => globalThis.fetch(input, init),
+  sleep: (ms) => Bun.sleep(ms),
+  now: () => Date.now(),
+  log: (message) => console.log(message),
+};
+
+function resolveRuntime(runtime?: TurnRuntime): ResolvedRuntime {
+  return runtime ? { ...defaultRuntime, ...runtime } : defaultRuntime;
+}
 
 // Runs one user message to its end, answering each pause from `plan`.
 //
@@ -49,8 +78,9 @@ export async function runToEnd(
   plan: Pick<ExpectedFile, "approvals" | "answers">,
   log: PauseLog,
   timeoutMs = STREAM_TIMEOUT_MS, // a default parameter: used when the caller passes undefined
+  runtime?: TurnRuntime,
 ): Promise<TurnRun[]> {
-  const runs = [await startTurn(sessionId, [{ type: "user.message", content }], previousTurnId, timeoutMs)];
+  const runs = [await startTurn(sessionId, [{ type: "user.message", content }], previousTurnId, timeoutMs, runtime)];
   for (let pauses = 0; ; pauses++) {
     const outcome = answerPause(wholeTurn(runs), plan);
     if (outcome.kind === "none") return runs;
@@ -59,7 +89,7 @@ export async function runToEnd(
     // The question is the outcome: nothing is sent, and the Turn stays paused.
     if (outcome.kind === "stopped") return runs;
     if (pauses === MAX_PAUSES) throw new Error(`more than ${MAX_PAUSES} pauses in one message`);
-    const answered = await answerTurn(sessionId, runs, outcome.events, timeoutMs);
+    const answered = await answerTurn(sessionId, runs, outcome.events, timeoutMs, runtime);
     if (!answered.run)
       throw new Error(`answering Turn ${wholeTurn(runs).turnId} -> HTTP ${answered.status}: ${answered.body}`);
     runs.push(answered.run);
@@ -73,12 +103,14 @@ export async function startTurn(
   input: unknown[],
   previousTurnId: string | undefined,
   timeoutMs = STREAM_TIMEOUT_MS,
+  runtime?: TurnRuntime,
 ): Promise<TurnRun> {
-  const started = Date.now();
+  const rt = resolveRuntime(runtime);
+  const started = rt.now();
   const body = { input, stream: true, ...(previousTurnId ? { previous_turn_id: previousTurnId } : {}) };
-  const stream = await followStream("POST", `/sessions/${sessionId}/turns`, started, timeoutMs, body);
+  const stream = await followStream(rt, "POST", `/sessions/${sessionId}/turns`, started, timeoutMs, body);
   if (stream.refused) throw new Error(`POST turns -> ${stream.refused}`);
-  const wallMs = Date.now() - started;
+  const wallMs = rt.now() - started;
 
   // A wire change (a renamed key) fails here, loudly, rather than being guessed around.
   const created = TurnCreatedSchema.safeParse(stream.streamed.find((s) => s.event.type === "turn.created")?.event);
@@ -87,10 +119,10 @@ export async function startTurn(
   return {
     turnId,
     previousTurnId,
-    state: (await stoppedTurn(sessionId, turnId, settleMs(stream.sawEnd, started, timeoutMs))).state,
+    state: (await stoppedTurn(rt, sessionId, turnId, settleMs(rt, stream.sawEnd, started, timeoutMs))).state,
     wallMs,
     streamed: stream.streamed,
-    persisted: await persistedEvents(sessionId, turnId),
+    persisted: await persistedEvents(rt, sessionId, turnId),
   };
 }
 
@@ -106,67 +138,182 @@ export async function answerTurn(
   before: readonly TurnRun[],
   events: unknown[],
   timeoutMs = STREAM_TIMEOUT_MS,
+  runtime?: TurnRuntime,
 ): Promise<Answered> {
+  const rt = resolveRuntime(runtime);
   const paused = wholeTurn(before);
-  const started = Date.now();
-  const res = await request("POST", `/sessions/${sessionId}/turns/${paused.turnId}/events`, { events });
+  const started = rt.now();
+  const res = await httpRequest(rt, "POST", `/sessions/${sessionId}/turns/${paused.turnId}/events`, { events });
   const body = res.text.slice(0, 500);
   if (res.status >= 400) return { status: res.status, body, run: null };
-  return { status: res.status, body, run: await followTurn(sessionId, paused, started, timeoutMs) };
+  return { status: res.status, body, run: await followTurn(rt, sessionId, paused, started, timeoutMs) };
 }
 
 // The Turn's events after `paused`, from its subscribe stream, until it ends or
 // pauses again. The cursor is the last event the paused segments saw, so the
 // stream starts with the answers just posted.
-async function followTurn(sessionId: string, paused: TurnRun, started: number, timeoutMs: number): Promise<TurnRun> {
+async function followTurn(
+  rt: ResolvedRuntime,
+  sessionId: string,
+  paused: TurnRun,
+  started: number,
+  timeoutMs: number,
+): Promise<TurnRun> {
   const cursor = paused.persisted.at(-1)?.id;
   const q = new URLSearchParams(cursor ? { after_event_id: cursor } : {});
   const path = `/sessions/${sessionId}/turns/${paused.turnId}/subscribe?${q}`;
   // A paused Turn TrueForge offloaded may have no live stream left, or not the
   // cursor (a 400). `streamed` is empty then; its persisted events still say what
   // happened, read once it settles.
-  const { streamed, sawEnd } = await followStream("GET", path, started, timeoutMs);
-  const state = await resumedState(sessionId, paused.turnId, settleMs(sawEnd, started, timeoutMs));
+  const { streamed, sawEnd } = await followStream(rt, "GET", path, started, timeoutMs);
+  const state = await resumedState(rt, sessionId, paused.turnId, settleMs(rt, sawEnd, started, timeoutMs));
   return {
     turnId: paused.turnId,
     previousTurnId: paused.previousTurnId,
     state,
-    wallMs: Date.now() - started,
+    wallMs: rt.now() - started,
     streamed,
-    persisted: unseen(paused, await persistedEvents(sessionId, paused.turnId)),
+    persisted: unseen(paused, await persistedEvents(rt, sessionId, paused.turnId)),
   };
 }
 
 // Waits for the person at the TrueForge UI to answer the paused Turn `paused`
 // (every segment of it so far), then for the Turn to stop running: it ends, or
 // pauses again. The segment holds only the events since `paused`.
-export async function waitForUser(sessionId: string, paused: readonly TurnRun[]): Promise<TurnRun | undefined> {
+export async function waitForUser(
+  sessionId: string,
+  paused: readonly TurnRun[],
+  runtime?: TurnRuntime,
+): Promise<TurnRun | undefined> {
+  const rt = resolveRuntime(runtime);
   const turn = wholeTurn(paused);
-  console.log(`\nYour turn: answer the Approval in TrueForge's UI, ${ORIGIN}/sessions/${sessionId}`);
-  const started = Date.now();
+  rt.log(`\nYour turn: answer the Approval in TrueForge's UI, ${ORIGIN}/sessions/${sessionId}`);
+  const started = rt.now();
   for (;;) {
-    const { state } = await readTurn(sessionId, turn.turnId);
-    const persisted = await persistedEvents(sessionId, turn.turnId);
+    const { state } = await readTurn(rt, sessionId, turn.turnId);
+    const persisted = await persistedEvents(rt, sessionId, turn.turnId);
     const fresh = unseen(turn, persisted);
     // The person's answer is a `user.*` event on the Turn itself.
     const answered = fresh.some((e) => e.type.startsWith("user."));
     if (answered && state.status !== "running" && !isSettling({ state, persisted })) {
-      console.log(`Got it: Turn ${turn.turnId} is ${state.status}.`);
+      rt.log(`Got it: Turn ${turn.turnId} is ${state.status}.`);
       return {
         turnId: turn.turnId,
         previousTurnId: turn.previousTurnId,
         state,
-        wallMs: Date.now() - started, // includes the time the person took to answer
+        wallMs: rt.now() - started, // includes the time the person took to answer
         streamed: [],
         persisted: fresh,
       };
     }
-    if (Date.now() - started > USER_TIMEOUT_MS) {
-      console.log(`No answer to Turn ${turn.turnId} after ${USER_TIMEOUT_MS / 60_000} min.`);
+    if (rt.now() - started > USER_TIMEOUT_MS) {
+      rt.log(`No answer to Turn ${turn.turnId} after ${USER_TIMEOUT_MS / 60_000} min.`);
       return undefined;
     }
-    await Bun.sleep(USER_POLL_MS);
+    await rt.sleep(USER_POLL_MS);
   }
+}
+
+// ---------- answering a pause ----------
+
+// The two events that answer a paused Turn (core/events/schema.ts). Both name
+// the paused call by its thread and id, and TrueForge resumes the Turn once
+// every open request is answered.
+type ApprovalInput = {
+  type: "user.tool_approval";
+  thread_id: string;
+  tool_call_id: string;
+  approval: { status: WireDecision };
+};
+type ToolResponseInput = {
+  type: "user.tool_response";
+  thread_id: string;
+  tool_call_id: string;
+  content: string; // becomes the tool result the model reads; TrueForge rejects an empty one
+};
+type PauseInput = ApprovalInput | ToolResponseInput;
+
+// A discriminated union: `kind` tells TypeScript which other fields exist, so
+// `if (outcome.kind === "answered")` makes `outcome.events` readable.
+type PauseOutcome =
+  | { kind: "none" }
+  | { kind: "answered"; events: PauseInput[]; approvals: ApprovalRecord[]; questions: QuestionRecord[] }
+  // `approvals` holds the gated calls left waiting: `user` for those handed to
+  // the person at the TrueForge UI, `pending` for the rest.
+  | { kind: "stopped"; questions: QuestionRecord[]; approvals: ApprovalRecord[] };
+
+const QuestionArgsSchema = z.looseObject({
+  question: z.string(),
+  options: z.array(z.string()).catch([]),
+});
+
+// What to do about a Turn's pause: nothing when it isn't paused; else one
+// answer per open request, Approvals from the decision list and questions from
+// the scripted replies. A paused Turn's state names none of its requests, so
+// they're folded from its events (lib/open-actions.ts). A question with no
+// reply, or an Approval decided `user`, stops the run instead, and then
+// nothing is answered: the Turn resumes only once every request is.
+function answerPause(
+  run: Pick<TurnRun, "turnId" | "state" | "persisted">,
+  plan: Pick<ExpectedFile, "approvals" | "answers">,
+): PauseOutcome {
+  if (run.state.status !== "paused") return { kind: "none" };
+  const pending = openActions(run.persisted.map((e) => fromWire(e)));
+  // Callers wait out a Turn that's only settling (isSettling), so reaching here
+  // means a pause this fold can't read; posting no answers would only fail.
+  if (pending.length === 0) throw new Error(`Turn ${run.turnId} is paused, but its events show nothing open`);
+  // Paused calls are named by the record reader, deferred ones by their real tool.
+  const calls = wireCalls([run]);
+  const events: PauseInput[] = [];
+  const approvals: ApprovalRecord[] = [];
+  const questions: QuestionRecord[] = [];
+
+  for (const action of pending) {
+    const { toolCallId: id, threadId: thread_id } = action;
+    // An MCP sign-in has no tool call; only a person in a browser can do it.
+    if (action.kind === "mcp_auth" || !id || !thread_id)
+      throw new Error(`Turn ${run.turnId} paused on ${action.kind}, which Experiments can't answer`);
+    const call = calls.find((c) => c.id === id);
+    const tool = call?.tool ?? "<unknown call>";
+    if (action.kind === "approval") {
+      const decision = plan.approvals.get(tool);
+      // A pause the expected file didn't plan for is a finding, not something to guess.
+      if (!decision) throw new Error(`Turn ${run.turnId} paused on ${tool}, which has no decision in ## Approvals`);
+      approvals.push({ pausedTurnId: run.turnId, toolCallId: id, tool, decision });
+      // Narrowing: past `!== "user"`, TypeScript knows `decision` is a WireDecision.
+      if (decision !== "user")
+        events.push({ type: "user.tool_approval", thread_id, tool_call_id: id, approval: { status: decision } });
+    } else {
+      // The model wrote the arguments; ones that don't fit are kept as their raw text.
+      const args = QuestionArgsSchema.safeParse(call?.args);
+      const reply = plan.answers.get(tool) ?? null;
+      questions.push({
+        pausedTurnId: run.turnId,
+        toolCallId: id,
+        tool,
+        question: args.success ? args.data.question : JSON.stringify(call?.args ?? null),
+        options: args.success ? args.data.options : [],
+        reply,
+      });
+      if (reply !== null) events.push({ type: "user.tool_response", thread_id, tool_call_id: id, content: reply });
+    }
+  }
+  if (questions.some((q) => q.reply === null) || approvals.some((a) => a.decision === "user"))
+    return {
+      kind: "stopped",
+      // Nothing is sent on a stop, so no reply went out, planned or not.
+      questions: questions.map((q) => ({ ...q, reply: null })),
+      approvals: approvals.map((a) => (a.decision === "user" ? a : { ...a, decision: "pending" })),
+    };
+  return { kind: "answered", events, approvals, questions };
+}
+
+// Answered but not resumed yet: TrueForge accepts answers (201) before its drain
+// resumes the Turn, so for a moment the stored Turn still reads `paused` with
+// nothing left open (`trueforge/src/apis/turns.ts:1431-1433, 1495`). A pause with
+// a request open is a new pause. `persisted` must be every event of the Turn so far.
+function isSettling({ state, persisted }: Pick<TurnRun, "state" | "persisted">): boolean {
+  return state.status === "paused" && openActions(persisted.map((e) => fromWire(e))).length === 0;
 }
 
 // ---------- the stream ----------
@@ -189,6 +336,7 @@ type Followed = { streamed: StreamedEvent[]; sawEnd: boolean; refused?: string }
 // so the script stops reading there itself. Throws once `timeoutMs` has passed,
 // if the server never ends the stream.
 async function followStream(
+  rt: ResolvedRuntime,
   method: "GET" | "POST",
   path: string,
   started: number,
@@ -199,6 +347,8 @@ async function followStream(
   const res = await sseRequest(method, path, {
     body,
     started,
+    fetch: rt.fetch,
+    now: rt.now,
     signal: AbortSignal.timeout(timeoutMs),
     stopAfter: ({ seq, atMs, data }: SseEvent) => {
       const event = WireEventSchema.parse(data);
@@ -219,40 +369,85 @@ async function followStream(
 // `trueforge/src/config.ts:1406@ba069f6`) says nothing, so the Turn gets the rest
 // of the run's own time.
 const SETTLE_MS = 10_000;
-function settleMs(sawEnd: boolean, started: number, timeoutMs: number): number {
-  return sawEnd ? SETTLE_MS : Math.max(SETTLE_MS, timeoutMs - (Date.now() - started));
+function settleMs(rt: ResolvedRuntime, sawEnd: boolean, started: number, timeoutMs: number): number {
+  return sawEnd ? SETTLE_MS : Math.max(SETTLE_MS, timeoutMs - (rt.now() - started));
 }
 
-async function readTurn(sessionId: string, turnId: string) {
-  return TurnSchema.parse((await api<unknown>("GET", `/sessions/${sessionId}/turns/${turnId}`)).data);
+async function httpRequest(
+  rt: ResolvedRuntime,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; text: string; json: unknown }> {
+  const res = await rt.fetch(`${ORIGIN}/api/v1${path}`, {
+    method,
+    headers: body ? { "content-type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json: unknown;
+  try {
+    json = text ? JSON.parse(text) : undefined;
+  } catch {
+    json = undefined;
+  }
+  return { status: res.status, text, json };
+}
+
+async function httpApi<T>(rt: ResolvedRuntime, method: string, path: string): Promise<Envelope<T>> {
+  const res = await httpRequest(rt, method, path);
+  if (res.status >= 400) throw new Error(`${method} ${path} -> HTTP ${res.status}: ${res.text.slice(0, 500)}`);
+  return (res.json ?? { data: undefined }) as Envelope<T>;
+}
+
+async function readTurn(rt: ResolvedRuntime, sessionId: string, turnId: string) {
+  return TurnSchema.parse((await httpApi<unknown>(rt, "GET", `/sessions/${sessionId}/turns/${turnId}`)).data);
 }
 
 // The Turn once it isn't `running`. Throws if it never stops, since the checks
 // would read a half-finished Turn as a finished one.
-async function stoppedTurn(sessionId: string, turnId: string, timeoutMs: number, started = Date.now()) {
+async function stoppedTurn(
+  rt: ResolvedRuntime,
+  sessionId: string,
+  turnId: string,
+  timeoutMs: number,
+  started = rt.now(),
+) {
   for (;;) {
-    const turn = await readTurn(sessionId, turnId);
+    const turn = await readTurn(rt, sessionId, turnId);
     if (turn.state.status !== "running") return turn;
-    if (Date.now() - started > timeoutMs) throw new Error(`Turn ${turnId} is still running after ${timeoutMs} ms`);
-    await Bun.sleep(500);
+    if (rt.now() - started > timeoutMs) throw new Error(`Turn ${turnId} is still running after ${timeoutMs} ms`);
+    await rt.sleep(500);
   }
 }
 
 // The Turn's state once its answers have been taken up: not `running`, and not
 // only settling (isSettling). A new pause is returned like an end.
-async function resumedState(sessionId: string, turnId: string, timeoutMs: number) {
-  const started = Date.now();
+async function resumedState(rt: ResolvedRuntime, sessionId: string, turnId: string, timeoutMs: number) {
+  const started = rt.now();
   for (;;) {
-    const { state } = await stoppedTurn(sessionId, turnId, timeoutMs, started);
+    const { state } = await stoppedTurn(rt, sessionId, turnId, timeoutMs, started);
     // Only a pause can be settling, so a Turn that ended needs no second read.
-    if (state.status !== "paused" || Date.now() - started > timeoutMs) return state;
-    if (!isSettling({ state, persisted: await persistedEvents(sessionId, turnId) })) return state;
-    await Bun.sleep(500);
+    if (state.status !== "paused" || rt.now() - started > timeoutMs) return state;
+    if (!isSettling({ state, persisted: await persistedEvents(rt, sessionId, turnId) })) return state;
+    await rt.sleep(500);
   }
 }
 
-async function persistedEvents(sessionId: string, turnId: string): Promise<WireEvent[]> {
-  return z.array(WireEventSchema).parse(await allEvents(sessionId, turnId));
+async function persistedEvents(rt: ResolvedRuntime, sessionId: string, turnId: string): Promise<WireEvent[]> {
+  const path = `/sessions/${sessionId}/turns/${turnId}/events`;
+  const out: unknown[] = [];
+  let token: string | null | undefined;
+  do {
+    const q = new URLSearchParams({ limit: String(EVENTS_PAGE_SIZE), ...(token ? { page_token: token } : {}) });
+    const page = await httpApi<unknown[]>(rt, "GET", `${path}?${q}`);
+    out.push(...page.data);
+    // A full page with no word on whether more follow would silently cut the list.
+    if (!page.pagination && page.data.length >= EVENTS_PAGE_SIZE)
+      throw new Error(`GET ${path}: a full page without pagination`);
+    token = page.pagination?.next_page_token;
+  } while (token);
+  return z.array(WireEventSchema).parse(out);
 }
 
 // The events of `persisted` that no segment in `before` had.

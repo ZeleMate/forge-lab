@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { execOutput, threeLengths } from "./exec";
+import { execOutput, threeLengths } from "./code-mode-chain";
 
 describe("execOutput", () => {
   test("unwraps the command's output from TrueForge's exec JSON", () => {

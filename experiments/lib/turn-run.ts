@@ -1,5 +1,5 @@
 // What a Turn leaves behind (#12): the shapes every Experiment records and reads.
-// Data only. turns.ts produces it, pause.ts decides on it, runs.ts and threads.ts
+// Data only. turns.ts produces and decides on it, runs.ts and threads.ts
 // read it, and none of them needs another to know what a run looks like.
 
 import { z } from "zod";
@@ -14,7 +14,7 @@ export type WireEvent = z.infer<typeof WireEventSchema>; // `z.infer` turns a sc
 
 // What a Turn waited on before TrueForge 0.185, when such a Turn ended `done`
 // with these. Older Records still hold them; since 0.185 the Turn pauses, and
-// what it waits on is in its events (pause.ts).
+// what it waits on is in its events (turns.ts).
 const RequiredActionSchema = z.looseObject({ type: z.string() });
 const TurnStateSchema = z.looseObject({
   status: z.string(),

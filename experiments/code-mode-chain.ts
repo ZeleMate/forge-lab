@@ -10,7 +10,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { execOutput, threeLengths } from "./lib/exec";
 import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { readThreads } from "./lib/threads";
@@ -35,6 +34,34 @@ const SCRIPT = `In one sandbox script, call read_file through code mode three ti
 const BLOCKED = /^Content too big \(\d+ characters; /;
 const WHOLE = 17_000; // a whole 18,000-character read; a blocked one is a preview under 2,000
 const SandboxCreatedSchema = z.looseObject({ type: z.literal("sandbox.created"), sandbox_id: z.string() });
+const ExecResultSchema = z.looseObject({
+  response: z.looseObject({ result: z.string() }),
+});
+
+// Reads what a sandbox `exec` call returned: TrueForge sends its result as JSON
+// text (`{"success":true,"response":{"exitCode":0,"result":"..."}}`), or raw
+// text for a blocked preview or error message.
+export function execOutput(content: string): string {
+  try {
+    const parsed = ExecResultSchema.safeParse(JSON.parse(content));
+    return parsed.success ? parsed.data.response.result : content;
+  } catch {
+    return content; // not JSON at all
+  }
+}
+
+// The three numbers an output prints when it is exactly three non-empty lines,
+// each ending in a whole number ("17998", or "AgentThread.ts: 17998");
+// undefined for any other output.
+export function threeLengths(output: string): number[] | undefined {
+  const lines = output.split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (lines.length !== 3) return undefined;
+  // `(\d+)\s*$` captures the digits at the end of the line, before trailing spaces.
+  const numbers = lines.map((l) => /(\d+)\s*$/.exec(l)?.[1]);
+  // A type guard: after it, TypeScript knows every entry is a string.
+  if (!numbers.every((n): n is string => n !== undefined)) return undefined;
+  return numbers.map(Number);
+}
 
 type Observed = {
   pipe: TurnRun[];
@@ -45,66 +72,73 @@ type Observed = {
   scriptDumps: string[] | undefined;
 };
 
-await runExperiment<Observed>({
-  name: "code-mode-chain",
-  dir: import.meta.dir,
-  async drive(ctx) {
-    const run = async (message: string) => ctx.turn(await ctx.openSession(ctx.spec), message);
-    const pipe = await run(PIPE);
-    const chain = await run(CHAIN);
-    const large = await run(LARGE);
-    const script = await run(SCRIPT);
-    return { pipe, chain, large, script, scriptDumps: dumps(script) };
-  },
-  checks: {
-    E1: (o) => {
-      const tools = readRuns(o.pipe).tools;
-      const ok =
-        !tools.includes("exec") && tools.some((t) => ["search_text", "find_declaration", "read_file"].includes(t));
-      return verdict(ok, { tools, answer: readRuns(o.pipe).answer.slice(0, 1_000) });
+// `import.meta.main` is true only when this file is run directly, not imported by its test.
+if (import.meta.main) {
+  await runExperiment<Observed>({
+    name: "code-mode-chain",
+    dir: import.meta.dir,
+    async drive(ctx) {
+      const run = async (message: string) => ctx.turn(await ctx.openSession(ctx.spec), message);
+      const pipe = await run(PIPE);
+      const chain = await run(CHAIN);
+      const large = await run(LARGE);
+      const script = await run(SCRIPT);
+      return { pipe, chain, large, script, scriptDumps: dumps(script) };
     },
-    E2: (o) => {
-      const commands = execCommands(o.chain);
-      const ok = commands.some((c) => c.includes("session_stats") && /mcp_client|mcp-client|call_tool/.test(c));
-      return verdict(ok, { tools: readRuns(o.chain).tools, commands });
+    checks: {
+      E1: (o) => {
+        const tools = readRuns(o.pipe).tools;
+        const ok =
+          !tools.includes("exec") && tools.some((t) => ["search_text", "find_declaration", "read_file"].includes(t));
+        return verdict(ok, { tools, answer: readRuns(o.pipe).answer.slice(0, 1_000) });
+      },
+      E2: (o) => {
+        const commands = execCommands(o.chain);
+        const ok = commands.some((c) => c.includes("session_stats") && /mcp_client|mcp-client|call_tool/.test(c));
+        return verdict(ok, { tools: readRuns(o.chain).tools, commands });
+      },
+      E3: (o) => {
+        if (readRuns(o.chain).tools.length === 0) return { verdict: "n/a", observed: "the Turn called no tool" };
+        const subs = readThreads(o.chain).subs.length;
+        return verdict(subs === 0, { subagents: subs, tools: readRuns(o.chain).tools });
+      },
+      E4: (o) => {
+        const r = readRuns(o.large);
+        const inOne = r.messages.some((m) => m.calls.filter((c) => c.tool === "read_file").length === 3);
+        const blocked = responsesOf(o.large, "read_file").filter((t) => BLOCKED.test(t)).length;
+        const subs = readThreads(o.large).subs.length;
+        return verdict(inOne && blocked === 1 && subs === 0, { inOne, blocked, subagents: subs, tools: r.tools });
+      },
+      E5: (o) => {
+        const commands = execCommands(o.large);
+        return verdict(
+          commands.some((c) => c.includes("tool-results/")),
+          { commands, tools: readRuns(o.large).tools },
+        );
+      },
+      E6: (o) => {
+        const r = readRuns(o.script);
+        const outputs = responsesOf(o.script, "exec").map(execOutput);
+        // Only an output that is the script's three lines counts, so a discovery
+        // exec that echoes `max_chars: 18000` can't stand in for the lengths.
+        const printed = outputs.map(threeLengths).find((l) => l !== undefined);
+        const ok = !r.tools.includes("read_file") && printed !== undefined && printed.every((n) => n >= WHOLE);
+        return verdict(ok, {
+          tools: r.tools,
+          lengths: printed ?? null,
+          outputs: outputs.map((t) => t.slice(0, 1_500)),
+        });
+      },
+      E7: (o) => {
+        if (!execCommands(o.script).some((c) => c.includes("read_file")))
+          return { verdict: "n/a", observed: "no script called read_file" };
+        const blockedExec = responsesOf(o.script, "exec").some((t) => BLOCKED.test(t));
+        const ok = o.scriptDumps !== undefined && o.scriptDumps.length === 0 && !blockedExec;
+        return verdict(ok, { dumps: o.scriptDumps ?? "no sandbox", blockedExec });
+      },
     },
-    E3: (o) => {
-      if (readRuns(o.chain).tools.length === 0) return { verdict: "n/a", observed: "the Turn called no tool" };
-      const subs = readThreads(o.chain).subs.length;
-      return verdict(subs === 0, { subagents: subs, tools: readRuns(o.chain).tools });
-    },
-    E4: (o) => {
-      const r = readRuns(o.large);
-      const inOne = r.messages.some((m) => m.calls.filter((c) => c.tool === "read_file").length === 3);
-      const blocked = responsesOf(o.large, "read_file").filter((t) => BLOCKED.test(t)).length;
-      const subs = readThreads(o.large).subs.length;
-      return verdict(inOne && blocked === 1 && subs === 0, { inOne, blocked, subagents: subs, tools: r.tools });
-    },
-    E5: (o) => {
-      const commands = execCommands(o.large);
-      return verdict(
-        commands.some((c) => c.includes("tool-results/")),
-        { commands, tools: readRuns(o.large).tools },
-      );
-    },
-    E6: (o) => {
-      const r = readRuns(o.script);
-      const outputs = responsesOf(o.script, "exec").map(execOutput);
-      // Only an output that is the script's three lines counts, so a discovery
-      // exec that echoes `max_chars: 18000` can't stand in for the lengths.
-      const printed = outputs.map(threeLengths).find((l) => l !== undefined);
-      const ok = !r.tools.includes("read_file") && printed !== undefined && printed.every((n) => n >= WHOLE);
-      return verdict(ok, { tools: r.tools, lengths: printed ?? null, outputs: outputs.map((t) => t.slice(0, 1_500)) });
-    },
-    E7: (o) => {
-      if (!execCommands(o.script).some((c) => c.includes("read_file")))
-        return { verdict: "n/a", observed: "no script called read_file" };
-      const blockedExec = responsesOf(o.script, "exec").some((t) => BLOCKED.test(t));
-      const ok = o.scriptDumps !== undefined && o.scriptDumps.length === 0 && !blockedExec;
-      return verdict(ok, { dumps: o.scriptDumps ?? "no sandbox", blockedExec });
-    },
-  },
-});
+  });
+}
 
 // The `command` of every exec call, in order.
 function execCommands(runs: TurnRun[]): string[] {
