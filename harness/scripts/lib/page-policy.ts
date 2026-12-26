@@ -3,6 +3,8 @@
 // can't send the chat out from here either. It differs in two places: TrueForge's one
 // inline script is allowed by its hash, since its page has no nonce to fill in, and
 // `frame-ancestors` keeps other sites from framing the UI to trick a click on Approve.
+// The app's second policy isn't needed here: it stops an import() that a script with a
+// nonce makes, and a hash isn't passed on to an import.
 
 import { createHash } from "node:crypto";
 

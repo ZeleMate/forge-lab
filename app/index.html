@@ -11,6 +11,11 @@
       site after a click on "Show image".
       Scripts: this server's own files, and inline ones that carry the nonce, a random
       value vite.config.ts puts here at each start. Injected text can't know it.
+      The second policy is there because the first can't stop an import(): a script with
+      the nonce passes it on to whatever it imports, from any server. The browser applies
+      both, so a script file has to come from this server too. Its 'unsafe-inline' allows
+      nothing extra, since the first policy still asks an inline script for the nonce.
+      It's script-src-elem because a plain script-src would also refuse blob: workers.
       Inline styles stay allowed: Mermaid colours its diagrams with them.
       It's here and not a header, because a browser that cached the page keeps its old
       headers. See docs/decisions/0007-page-policy-for-the-chat-app.md.
@@ -19,6 +24,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'nonce-__CSP_NONCE__'; worker-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; frame-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
+    <meta http-equiv="Content-Security-Policy" content="script-src-elem 'self' 'unsafe-inline'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cartographer</title>
   </head>
