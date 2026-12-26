@@ -40,6 +40,10 @@ The code-mode Turns ask the model to run a given Python script with `exec`. It c
 - **E12** Code mode, **empty**: a script calling `fork_turn` is refused inside the sandbox, although no selector gates it. `mcp_client` checks the annotations itself and raises *"is destructive and cannot be called in Code Mode"* for any tool with `readOnlyHint: false` or `destructiveHint: true` (`trueforge-core/src/core/sandbox/scripts/mcp_client.py:222-245@235518c`, called at `:273-274`). The Turn doesn't pause.
 - **E13** Code mode, **registered**: a script calling the name-gated, read-only `get_chat_turn` passes the sandbox's annotation check, but the harness refuses it with *"requires interactive handling and is not callable from sandbox"* (`trueforge-core/src/core/sandbox/codeMode/CodeModeDispatcher.ts:140-144@235518c`). The Turn doesn't pause. In the same script, ungated `source_status` succeeds. If confirmed, `docs/research/agent-loop.md` §5 and §8, which say script tool calls honour Approvals, need a correction: they're refused, never paused.
 
+## Scoring
+
+*(2026-12-26)* Re-run on TrueForge 0.190.0, which moved the annotation check of E12 from `mcp_client.py` in the sandbox to the host's `CodeModeDispatcher.ts`: E1 to E13 are all met. E12's refusal now starts with *"Invalid MCP request:"*, as E13's did before, because the host sends it.
+
 ## Approvals
 
 Gated sessions tools are denied, so our server is never called for them; the read-only source tools are allowed, in case the model reaches for them while `source-all` gates them.

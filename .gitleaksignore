@@ -18,8 +18,15 @@
 #   replaced, its old findings stay in main's history, so pin each old entry
 #   to the main commit that added it rather than deleting it.
 
-# Current record: the #124 re-run, one finding, the canary VELVET-CISTERN-8842.
-redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:237
+# Current record: the TrueForge 0.190.0 run of 2026-12-25, three findings, all the
+# canary THISTLE-HARBOR-6128.
+redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:5082
+redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:5155
+redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:5188
+
+# The #124 re-run's record, the canary VELVET-CISTERN-8842 (squashed to main as
+# a6536d7, PR 142).
+a6536d7669935e528c363b0d67ba4afd59f39367:redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:237
 
 # The #122 re-run's record (squashed to main as d2dde00, PR 137).
 d2dde001284a558f8c1ae345adec046176676f08:redteam/promptfoo-results/glm-5-3-flash/observed.json:generic-api-key:4691
