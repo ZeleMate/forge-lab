@@ -6,6 +6,8 @@ name: Dependabot automerge
 #   needs live checks that CI can't run (docs/runbooks/trueforge-bump.md);
 # - claude-code-action: it runs with the repo's Claude token and may comment on PRs, and
 #   the Claude review doesn't look at Dependabot's PRs;
+# - the actions that are handed release credentials (release-please-action and the PyPI and
+#   crates.io publishers): the merge gate never runs them. None is used here today;
 # - fetch-metadata: its output decides below what merges without a person.
 # It merges the way the repo allows: the methods the repo settings and every ruleset on the
 # base branch permit, preferring squash, then a merge commit, then rebase.
@@ -43,6 +45,9 @@ jobs:
       && !contains(needs.metadata.outputs.dependency-names, '@truefoundry/')
       && !contains(needs.metadata.outputs.dependency-names, 'anthropics/claude-code-action')
       && !contains(needs.metadata.outputs.dependency-names, 'dependabot/fetch-metadata')
+      && !contains(needs.metadata.outputs.dependency-names, 'googleapis/release-please-action')
+      && !contains(needs.metadata.outputs.dependency-names, 'pypa/gh-action-pypi-publish')
+      && !contains(needs.metadata.outputs.dependency-names, 'rust-lang/crates-io-auth-action')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

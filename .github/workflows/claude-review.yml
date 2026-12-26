@@ -230,7 +230,9 @@ jobs:
           # `--tools` is the full list of built-in tools, and `dontAsk` replaces the action's default
           # `auto` mode, in which a classifier can approve calls that are not on the allowlist.
           # .git is denied because of that token, /proc and /sys because the job's own environment
-          # (and so the token) shows there. `Read` rules also cover Grep and Glob.
+          # (and so the token) shows there. `Read` rules also cover Grep and Glob. Reading is allowed in
+          # the workspace only: a PR's text could ask for a file elsewhere on the runner and have it
+          # posted in a comment. A bare `Read`, `Glob` or `Grep` would allow the whole disk.
           # `--setting-sources user` loads only the settings the action writes to ~/.claude. The
           # checkout is the PR's head. On `pull_request` the action puts back .claude/, .mcp.json and
           # CLAUDE.md from the base branch before Claude starts, but a manual run has no PR in its
@@ -242,7 +244,7 @@ jobs:
             --plugin-dir .claude-plugins/mattpocock-skills
             --permission-mode dontAsk
             --tools "Skill,Agent,Read,Glob,Grep,Edit,Write"
-            --allowedTools "Skill,Agent,Task,Read,Glob,Grep,Edit(./.review/comment.md)"
+            --allowedTools "Skill,Agent,Task,Read(./**),Edit(./.review/comment.md)"
             --disallowedTools "Bash,Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Read(./.git/**),Edit(./.git/**)"
       # Claude has no shell, so this step posts what it wrote.
       - name: Post the review
@@ -470,7 +472,7 @@ jobs:
             --setting-sources user
             --permission-mode dontAsk
             --tools "Read,Glob,Grep,Edit,Write"
-            --allowedTools "Read,Glob,Grep,Edit(./.review/comment.md)"
+            --allowedTools "Read(./**),Edit(./.review/comment.md)"
             --disallowedTools "Bash,Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Read(./.git/**),Edit(./.git/**)"
             --json-schema '{"type":"object","required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object","required":["file","severity","description"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"severity":{"type":"string","enum":["high","medium","low"]},"category":{"type":"string"},"description":{"type":"string"},"fix":{"type":"string"}}}}}}'
       # Claude has no shell, so this step posts what it wrote.
