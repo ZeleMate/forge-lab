@@ -1,6 +1,7 @@
 // The browser only ever talks to Vite's origin, and Vite forwards /api to TrueForge,
 // so the server needs no CORS and the UI SDK can use a same-origin base URL.
 
+import { fileURLToPath } from "node:url";
 import { HOST, PORTS, TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -19,6 +20,8 @@ export default defineConfig({
   html: { cspNonce },
   plugins: [react(), tailwindcss(), cspNoncePlugin],
   resolve: {
+    // An empty stand-in for a widget that would load its code from a CDN (see the file).
+    alias: { "@openuidev/devtools": fileURLToPath(new URL("./src/no-devtools.ts", import.meta.url)) },
     // These must resolve to one copy, or the SDK throws "requires an AuiProvider".
     dedupe: ["react", "react-dom", "@assistant-ui/core", "@assistant-ui/react", "@assistant-ui/store"],
   },

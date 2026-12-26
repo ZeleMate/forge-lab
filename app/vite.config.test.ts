@@ -71,12 +71,13 @@ describe("the running dev server", () => {
     const html = await (await fetch(`${origin}/`, { headers: { accept: "text/html" } })).text();
     const loadedBefore: string[] = [];
     const nonces: (string | null)[] = [];
-    let rules: string[] = [];
+    // One list of rules per policy. The browser applies every policy in the page.
+    const policies: string[][] = [];
     // Bun's streaming HTML parser: each handler runs as its tag goes by, in page order.
     new HTMLRewriter()
       .on("img, link, style, script", {
         element(el) {
-          if (rules.length === 0) loadedBefore.push(el.tagName);
+          if (policies.length === 0) loadedBefore.push(el.tagName);
         },
       })
       .on("script", {
@@ -86,11 +87,13 @@ describe("the running dev server", () => {
       })
       .on('meta[http-equiv="Content-Security-Policy"]', {
         element(el) {
-          rules = (el.getAttribute("content") ?? "").split("; ");
+          policies.push((el.getAttribute("content") ?? "").split("; "));
         },
       })
       .transform(html);
 
+    const [rules, scriptFiles] = policies;
+    expect(policies).toHaveLength(2);
     expect(rules).toContain("default-src 'self'");
     expect(rules).toContain("img-src 'self' data: blob:");
     expect(rules).toContain("connect-src 'self'");
@@ -99,8 +102,16 @@ describe("the running dev server", () => {
     expect(nonces[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Set(nonces).size).toBe(1);
     expect(rules).toContain(`script-src 'self' 'nonce-${nonces[0]}'`);
+    // A script with the nonce passes it on to what it imports, from any server, so the
+    // second policy has no nonce: script files come from this server only.
+    expect(scriptFiles).toEqual(["script-src 'self' 'unsafe-inline'"]);
     // A policy counts only from where it stands. Vite's own scripts may come before it.
     expect(loadedBefore.filter((tag) => tag !== "script")).toEqual([]);
+  });
+
+  test("the chat UI's devtools widget, which loads its code from a CDN, is replaced", async () => {
+    const found = await vite.environments.client.pluginContainer.resolveId("@openuidev/devtools");
+    expect(found?.id).toBe(`${import.meta.dir}/src/no-devtools.ts`);
   });
 
   test("the page can't be framed", async () => {
