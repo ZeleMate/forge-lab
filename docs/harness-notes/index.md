@@ -29,7 +29,7 @@ Each one is `experiments/<name>.ts` with `<name>.expected.md`, written before th
 |---|---|---|---|
 | 1 | [`turn-anatomy`](../../experiments/turn-anatomy.expected.md) | 1, 3 | Run on 2026-11-28. GLM: 7 met, E6 not met, 2 n/a. Opus: 8 met, E6 and E7 not met. |
 | 2 | [`deferred-vs-preloaded`](../../experiments/deferred-vs-preloaded.expected.md) | 4 | Run on 2026-11-29. GLM: 9 met, E7 n/a. Opus (E10 only): E10 met, the rest n/a. |
-| 3 | [`annotation-gates`](../../experiments/annotation-gates.expected.md) | 5, 6 | Run on 2026-11-30. GLM: 13 met. |
+| 3 | [`annotation-gates`](../../experiments/annotation-gates.expected.md) | 5, 6 | Run on 2026-11-30, and again on 2026-12-26 on 0.190.0, which moved the check on a script's tool calls from the sandbox to the host. GLM: 13 met both times. |
 | 4 | [`approval-pause-resume`](../../experiments/approval-pause-resume.expected.md) | 6 | Rewritten for TrueForge 0.185's paused Turns and run on 2026-12-16 on 0.188.0. GLM: 8 met (E8 after a rescore: the check matched one of the two wordings of the same 409), approved by the user in TrueForge's UI (our chat app can't open inline Experiment Sessions). The Approval now resumes the same Turn, and a second answer after it ends is refused. |
 | 5 | [`forced-compaction`](../../experiments/forced-compaction.expected.md) | 7 | Run on 2026-12-03. GLM: 5 met; E1, E2, E6 and E9 not met. Compaction counts an estimate of messages added since the last call, so it isn't one step late, and a trigger near the fixed prompt compacts twice. |
 | 6 | [`offload-vs-truncate`](../../experiments/offload-vs-truncate.expected.md) | 8 | Run on 2026-12-03. GLM: 8 met, sandbox on and off. |
