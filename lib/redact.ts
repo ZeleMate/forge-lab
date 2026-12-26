@@ -118,10 +118,13 @@ export function redactTitles(text: string, titles: ChatTitle[]): Redaction {
   }
   const left = titles.filter(({ title }) => titleForms(title).some((f) => out.includes(f))).map((t) => t.id);
   const suspect = titles
-    .filter(({ title }) => {
-      const run = plainRun(title);
-      return run.length >= PLAIN_MIN && out.includes(run);
-    })
+    .filter(({ title }) =>
+      // Also as redactOwner leaves it: a title that names the owner is no longer there as it was.
+      [title, redactOwner(title)].some((spelled) => {
+        const run = plainRun(spelled);
+        return run.length >= PLAIN_MIN && out.includes(run);
+      }),
+    )
     .map((t) => t.id);
   return { text: out, replaced, left, suspect };
 }
@@ -185,23 +188,34 @@ function escapeRegExp(s: string): string {
 // folder name like `-Users-<user>--repo` (both seen on #217). It's replaced wherever
 // it appears, even inside a longer word: in JSON text a line break before it reads
 // `\n`, so the letter in front of a name says nothing about where the name starts.
+// That can take too much (a folder `/Users/<user>s` of someone else, or a word that
+// holds a short name), which is the safe side: Records are public.
 const USER = "<user>";
 // A tool can cut the name short. A piece this long is still specific enough to
 // replace; a shorter one, or a whole name under 4 characters, would match other words.
 const USER_PIECE_MIN = 8;
 const USER_MIN = 4;
 
-export function redactUser(text: string, user = userInfo().username): string {
-  const pattern = userPattern(user);
+// The account's name, and the home folder's where that's another one.
+const ownerNames = () => [userInfo().username, basename(homedir())];
+
+export function redactUser(text: string, names = ownerNames()): string {
+  const pattern = userPattern(names);
   return pattern ? text.replace(new RegExp(pattern, "g"), USER) : text;
 }
 
-// The whole name first, then its shorter pieces: `a|b` in a regex takes the first that fits.
-function userPattern(user: string): string | undefined {
-  if (user.length < USER_MIN) return undefined;
-  const forms = [user];
-  for (let k = user.length - 1; k >= USER_PIECE_MIN; k--) forms.push(user.slice(0, k));
-  return forms.map(escapeRegExp).join("|");
+// Every name and its shorter pieces, longest first: `a|b` in a regex takes the first that fits.
+function userPattern(names: string[]): string | undefined {
+  const forms = new Set<string>();
+  for (const name of names) {
+    if (name.length >= USER_MIN) forms.add(name);
+    for (let k = name.length - 1; k >= USER_PIECE_MIN; k--) forms.add(name.slice(0, k));
+  }
+  if (forms.size === 0) return undefined;
+  return [...forms]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join("|");
 }
 
 // Everything that names the owner of this Mac: the home folder first, since its
@@ -222,8 +236,8 @@ export function redactSplitHome<T>(value: T, home = homedir()): { value: T; repl
 }
 
 // The same for the username on its own.
-export function redactSplitUser<T>(value: T, user = userInfo().username): { value: T; replaced: number } {
-  const pattern = userPattern(user);
+export function redactSplitUser<T>(value: T, names = ownerNames()): { value: T; replaced: number } {
+  const pattern = userPattern(names);
   return redactSplit(value, (text, from) => {
     if (!pattern) return undefined;
     const regex = new RegExp(pattern, "g");

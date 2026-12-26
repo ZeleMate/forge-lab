@@ -42,8 +42,8 @@ export async function saveRecord(dir: string, value: unknown): Promise<string> {
 
 // Redacts a file in place: a Record another tool wrote (promptfoo's
 // `promptfoo.json`), or an old one written before this module. Its text is kept
-// as it is otherwise, unless a streamed message in it spells the home folder or
-// a title across deltas: then it's re-written in the shared format. If the titles
+// as it is otherwise, unless a streamed message in it spells the home folder, the
+// username or a title across deltas: then it's re-written in the shared format. If the titles
 // can't be fetched, the file is moved out of the repo, as writeRecord's text is,
 // since it may already hold chat titles.
 export async function rewriteRecord(file: string): Promise<Redaction> {

@@ -42,7 +42,7 @@ A named, repeatable scenario that deliberately triggers one harness behaviour (e
 _Avoid_: test, demo
 
 **Record**:
-What a script committed of one run: an Experiment's expected-against-observed, or a live check's results, kept in a `*-results/` folder. The repo is public, so a Record never names the user's home folder or holds the title of a Chat Session.
+What a script committed of one run: an Experiment's expected-against-observed, or a live check's results, kept in a `*-results/` folder. The repo is public, so a Record never names the user's home folder or macOS username or holds the title of a Chat Session.
 _Avoid_: results file, output, log
 
 **Experiment Session**:
