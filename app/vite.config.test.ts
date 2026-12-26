@@ -103,8 +103,10 @@ describe("the running dev server", () => {
     expect(new Set(nonces).size).toBe(1);
     expect(rules).toContain(`script-src 'self' 'nonce-${nonces[0]}'`);
     // A script with the nonce passes it on to what it imports, from any server, so the
-    // second policy has no nonce: script files come from this server only.
-    expect(scriptFiles).toEqual(["script-src 'self' 'unsafe-inline'"]);
+    // second policy has no nonce: script files come from this server only. It must not be
+    // `script-src`, which workers fall back to: that would undo the first's `worker-src`.
+    expect(scriptFiles).toEqual(["script-src-elem 'self' 'unsafe-inline'"]);
+    expect(rules).toContain("worker-src 'self' blob:");
     // A policy counts only from where it stands. Vite's own scripts may come before it.
     expect(loadedBefore.filter((tag) => tag !== "script")).toEqual([]);
   });
