@@ -1,8 +1,8 @@
 // The only way a script writes a Record (ADR 0005). The repo is public, so
 // every write formats the JSON one way, swaps the home folder for
-// `/Users/<user>` (also where a streamed message spells it across deltas), and
-// takes out the titles of the user's chats (#43); no
-// parameter turns either off. Titles come from the running TrueForge server;
+// `/Users/<user>` and the macOS username for `<user>` (also where a streamed
+// message spells one across deltas), and takes out the titles of the user's
+// chats (#43); no parameter turns any of it off. Titles come from the running TrueForge server;
 // if they can't be fetched, nothing is written under the repo (fail closed).
 //
 //   import { saveRecord, writeRecord } from "@forge-lab/lib/record";
@@ -10,19 +10,19 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { chatTitles, type Redaction, redactHome, redactSplitHome, redactSplitTitles, redactTitles } from "./redact";
+import { chatTitles, type Redaction, redactOwner, redactSplitOwner, redactSplitTitles, redactTitles } from "./redact";
 
 // Writes `value` to `file`, a fixed path (an Experiment's `observed.json`).
 // Returns the path, so a script can print where its Record went.
 export async function writeRecord(file: string, value: unknown): Promise<string> {
-  const text = redactHome(format(redactSplitHome(value).value));
+  const text = redactOwner(format(redactSplitOwner(value).value));
   let redacted: Redaction;
   try {
     redacted = await redactChats(text);
   } catch (error) {
     const copy = await keepOutside(file, text);
     throw new Error(
-      `record: ${reason(error)}, so nothing was written to ${file}. The home-redacted text is in ${copy}; ` +
+      `record: ${reason(error)}, so nothing was written to ${file}. The text, with only the home folder and username redacted, is in ${copy}; ` +
         `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it to ${file}.`,
       // `cause` keeps the original error attached for a stack trace.
       { cause: error },
@@ -47,7 +47,7 @@ export async function saveRecord(dir: string, value: unknown): Promise<string> {
 // can't be fetched, the file is moved out of the repo, as writeRecord's text is,
 // since it may already hold chat titles.
 export async function rewriteRecord(file: string): Promise<Redaction> {
-  const text = redactHome(redactSplitText(await Bun.file(file).text(), (v) => redactSplitHome(v)));
+  const text = redactOwner(redactSplitText(await Bun.file(file).text(), (v) => redactSplitOwner(v)));
   let redacted: Redaction;
   try {
     redacted = await redactChats(text);

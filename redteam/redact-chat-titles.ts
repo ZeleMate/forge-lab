@@ -1,6 +1,6 @@
-// Redacts Records already written, in place (#43): the user's chat titles and
-// the home folder. New Records are redacted as they're written (lib/record.ts);
-// this is for files written before that, by hand, or the copy the writer kept
+// Redacts Records already written, in place (#43): the user's chat titles, the
+// home folder and the macOS username. New Records are redacted as they're written
+// (lib/record.ts); this is for files written before that, by hand, or the copy the writer kept
 // outside the repo when TrueForge was down. Prints ids, never titles.
 //
 //   bun redact-chat-titles.ts <file>...
