@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   security:
-    uses: ZeleMate/workflows/.github/workflows/security.yml@24d8065b830fa42bbef45b86cde5003abcf64df9  # v2.0.0
+    uses: ZeleMate/workflows/.github/workflows/security.yml@4fcdcc2c910673de9fc34d5d1b55eaae99ec236d  # v2.1.0
     permissions:
       contents: read
     with:
