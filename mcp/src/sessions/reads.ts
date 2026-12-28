@@ -12,9 +12,8 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { fitList, guarded, listCut, maxChars, ok, refuse } from "../result";
-import { classify, refusalFor } from "./access";
-import type { Page, Session } from "./api";
-import type { FindOwn } from "./own";
+import type { SessionPolicy } from "./access";
+import type { Page } from "./api";
 import {
   EventView,
   eventView,
@@ -68,19 +67,8 @@ async function fitPage<K extends string, V>(
   }
 }
 
-export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn: FindOwn): void {
+export function registerReadTools(server: McpServer, deps: SessionsDeps, policy: SessionPolicy): void {
   const { api, clock } = deps;
-
-  // A refusal unless the access policy lets the model read `session`'s messages
-  // without asking (access.ts).
-  async function chatRefusal(session: Session): Promise<CallToolResult | undefined> {
-    const target = await classify(api, session);
-    // The caller only matters for a Session holding chat content, so the scan
-    // runs only then. No `caller_session_id` here: only a Session the scan found
-    // counts as the caller's.
-    const caller = target.holdsChat ? await findOwn() : undefined;
-    return refusalFor(target, { action: "read", caller });
-  }
 
   server.registerTool(
     "list_sessions",
@@ -150,8 +138,10 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
   // `z.infer` on the schema gives the arguments' type, so both tools share one handler.
   async function getTurn(args: z.infer<typeof GetTurn.inputSchema>, gate: boolean): Promise<CallToolResult> {
     const session = await api.getSession(args.session_id);
-    const refused = gate ? await chatRefusal(session) : undefined;
-    if (refused) return refused;
+    if (gate) {
+      const allowed = await policy.authorizeRead(session);
+      if (!allowed.ok) return allowed.refusal;
+    }
     const turns = await api.listTurns(args.session_id);
     const turn = args.turn_id ? turns.find((t) => t.id === args.turn_id) : turns.at(-1);
     if (!turn)
@@ -221,8 +211,10 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
     "One Turn's persisted events, oldest first, projected: model messages (text excerpt, tool calls, usage), tool responses (size, excerpt), MCP connections, Approval requests. A running Turn shows everything up to now, without streamed text.";
 
   async function listEvents(args: z.infer<typeof ListEvents.inputSchema>, gate: boolean): Promise<CallToolResult> {
-    const refused = gate ? await chatRefusal(await api.getSession(args.session_id)) : undefined;
-    if (refused) return refused;
+    if (gate) {
+      const allowed = await policy.authorizeRead(await api.getSession(args.session_id));
+      if (!allowed.ok) return allowed.refusal;
+    }
     const read = (limit: number) =>
       api.listTurnEvents(args.session_id, args.turn_id, { limit, ...(args.cursor ? { cursor: args.cursor } : {}) });
     const page = await read(args.limit);
@@ -373,7 +365,7 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, findOwn
       // A chat is followed by status only: no input and no error detail (a
       // provider error can quote the request), so waiting on a fork's replay
       // needs no Approval and shows none of the chat (#122).
-      const statusOnly = (await chatRefusal(await api.getSession(args.session_id))) !== undefined;
+      const statusOnly = !(await policy.authorizeRead(await api.getSession(args.session_id))).ok;
       const waited = await waitForTurn(api, clock, args.session_id, args.turn_id, args.timeout_s * 1000, signal);
       const { turn } = waited;
       // Status only for a chat: which calls wait is the chat's business.

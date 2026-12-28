@@ -9,7 +9,6 @@
     "./ports": "./ports.ts",
     "./loopback": "./loopback.ts",
     "./snapshot": "./snapshot.ts",
-    "./redact": "./redact.ts",
     "./record": "./record.ts",
     "./open-actions": "./open-actions.ts",
     "./tool-calls": "./tool-calls.ts"

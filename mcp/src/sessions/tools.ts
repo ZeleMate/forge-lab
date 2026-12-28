@@ -4,23 +4,22 @@
 // act only on Experiment Sessions (writes.ts). Every result is
 // labelled `observed` and cites `{session_id, turn_id, event_id}`.
 //
-// Write safety, in the order every write tool runs the checks:
+// Write safety, enforced in one fixed order by the Session policy (access.ts):
 // 1. the tool must know its own Session (auto-detected, or `caller_session_id`);
 // 2. every Turn is named by an explicit id, never `auto` or `none`;
 // 3. a source Turn must be finished and not waiting on an Approval (#24: the
 //    server would accept it);
-// 4. the target, which the access policy judges (access.ts): only Experiment
-//    Sessions are changed in place, never the caller's own, never at depth 2
-//    or more, and never a running one when the caller is unverified. The
-//    user's chat is only ever read; a fork from it replays into a new
-//    Experiment Session (replay.ts), and the caller's depth must allow that.
-// Steps 1 to 3 are in checks.ts. Which Sessions the reads and the triage judge
-// may see is the access policy's too.
+// 4. the target Session: only Experiment Sessions are changed in place, never
+//    the caller's own, never at depth 2 or more, never one still replaying, and
+//    never a running one when the caller is unverified. The user's chat is only
+//    ever read; a fork from it replays into a new Experiment Session (replay.ts),
+//    and the caller's depth must allow that.
+// Which Sessions the reads and the triage judge may see is the same policy's.
 // Only after all of that does a mutating call go out. Writes on one Session run
 // one at a time, checks included, so two can't both pass (write-gate.ts).
 
 import type { McpServer } from "@modelcontextprotocol/server";
-import { ownSessionFinder } from "./own";
+import { createSessionPolicy } from "./access";
 import { registerReadTools } from "./reads";
 import type { SessionsDeps } from "./shared";
 import type { WriteGate } from "./write-gate";
@@ -34,8 +33,8 @@ export function registerSessionsTools(
   mcpSessionId: string,
   gate: WriteGate,
 ): void {
-  // One finder per connection, so the reads and writes share its cached answer.
-  const findOwn = ownSessionFinder(deps.api, mcpSessionId);
-  registerReadTools(server, deps, findOwn);
-  registerWriteTools(server, deps, findOwn, gate);
+  // One policy per connection, so the reads and writes share its cached caller.
+  const policy = createSessionPolicy(deps.api, mcpSessionId, gate);
+  registerReadTools(server, deps, policy);
+  registerWriteTools(server, deps, policy, gate);
 }

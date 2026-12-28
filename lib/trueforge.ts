@@ -20,8 +20,22 @@ export type Envelope<T> = { data: T; pagination?: { next_page_token?: string | n
 // record an expected 4xx. `bytes` is the response body size on the wire.
 export type RawResult = { status: number; bytes: number; text: string; json: unknown };
 
-export async function request(method: string, path: string, body?: unknown): Promise<RawResult> {
-  const res = await fetch(`${BASE}${path}`, {
+// Injectable transport seam so callers and tests can swap `fetch` without
+// monkey-patching globals or copying the REST helpers below.
+export type FetchFn = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+export type RequestOptions = { fetch?: FetchFn };
+
+// Defers the `globalThis.fetch` lookup until call time so `spyOn(globalThis, "fetch")` still works.
+export const defaultFetch: FetchFn = (input, init) => globalThis.fetch(input, init);
+
+export async function request(
+  method: string,
+  path: string,
+  body?: unknown,
+  options?: RequestOptions,
+): Promise<RawResult> {
+  const fetchFn = options?.fetch ?? defaultFetch;
+  const res = await fetchFn(`${BASE}${path}`, {
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -37,8 +51,13 @@ export async function request(method: string, path: string, body?: unknown): Pro
 }
 
 // A generic function: the caller says what shape it expects inside `data` (T).
-export async function api<T>(method: string, path: string, body?: unknown): Promise<Envelope<T>> {
-  const res = await request(method, path, body);
+export async function api<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options?: RequestOptions,
+): Promise<Envelope<T>> {
+  const res = await request(method, path, body, options);
   if (res.status >= 400) throw new Error(`${method} ${path} -> HTTP ${res.status}: ${res.text.slice(0, 500)}`);
   return (res.json ?? { data: undefined }) as Envelope<T>;
 }
@@ -95,13 +114,13 @@ function pageSize(path: string): number {
 }
 
 // Every item of a list endpoint, following `next_page_token` across pages.
-export async function listAll<T>(path: string): Promise<T[]> {
+export async function listAll<T>(path: string, options?: RequestOptions): Promise<T[]> {
   const out: T[] = [];
   const limit = pageSize(path);
   let token: string | null | undefined;
   do {
     const q = new URLSearchParams({ limit: String(limit), ...(token ? { page_token: token } : {}) });
-    const page = await api<T[]>("GET", `${path}${path.includes("?") ? "&" : "?"}${q}`);
+    const page = await api<T[]>("GET", `${path}${path.includes("?") ? "&" : "?"}${q}`, undefined, options);
     out.push(...page.data);
     // A full page with no word on whether more follow would silently cut the list.
     if (!page.pagination && page.data.length >= limit) throw new Error(`GET ${path}: a full page without pagination`);
@@ -224,8 +243,8 @@ export async function runTurn(
   return { ...turn, wallMs: Date.now() - started };
 }
 
-export async function allEvents(sessionId: string, turnId: string): Promise<Event[]> {
-  return listAll<Event>(`/sessions/${sessionId}/turns/${turnId}/events`);
+export async function allEvents(sessionId: string, turnId: string, options?: RequestOptions): Promise<Event[]> {
+  return listAll<Event>(`/sessions/${sessionId}/turns/${turnId}/events`, options);
 }
 
 // Pull the facts we care about out of one Turn's events.
