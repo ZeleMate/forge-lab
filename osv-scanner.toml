@@ -14,3 +14,22 @@ reason = "zod 3.25.76 (no patched 3.x) via @ag-ui/core 0.0.53 (@openuidev/react-
 id = "GHSA-238p-pmpm-9mq7"
 ignoreUntil = 2027-01-24
 reason = "katex 0.16 via the TrueForge UI's math rendering (low): only exploitable if Object.prototype is already polluted by some other bug, and the app is loopback only. The fix (0.18.2) is outside its parents' ^0.16 range, and no 0.16.x release carries it."
+
+# node-forge 1.4.4: fixed in 1.4.6 (the first) and 1.5.0 (the other two), both published
+# 2026-12-27, which clear the 7-day release age on 2027-01-03. Then raise the root
+# `override` to 1.5.0 and drop all three entries.
+
+[[IgnoredVulns]]
+id = "GHSA-v27q-xm59-5w47"
+ignoreUntil = 2027-01-07
+reason = "node-forge 1.4.4 via @anthropic-ai/sandbox-runtime 0.0.77 (TrueForge's local sandbox) (medium): it can issue a certificate for the wrong name if the name has characters above 0xFF. Unreachable: sandbox-runtime uses node-forge only for the CA behind its network.tlsTerminate option, which TrueForge 0.190.0 never sets, so no certificate is issued. Re-check if a TrueForge bump sets it."
+
+[[IgnoredVulns]]
+id = "GHSA-4f24-j528-49r3"
+ignoreUntil = 2027-01-07
+reason = "node-forge 1.4.4, same path as GHSA-v27q-xm59-5w47 (low): a re-encoded certificate still verifies. Unreachable: sandbox-runtime never calls cert.verify() or pki.verifyCertificateChain(), and tlsTerminate is never set."
+
+[[IgnoredVulns]]
+id = "GHSA-8vcw-c7rf-mfwq"
+ignoreUntil = 2027-01-07
+reason = "node-forge 1.4.4, same path as GHSA-v27q-xm59-5w47 (low): pki.verifyCertificateChain() skips mail-address name constraints. Unreachable: sandbox-runtime never verifies a chain or reads mail names, and tlsTerminate is never set."
