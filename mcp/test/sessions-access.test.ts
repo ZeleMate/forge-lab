@@ -6,7 +6,13 @@
 // triage-tools) stay the end-to-end net.
 import { describe, expect, test } from "bun:test";
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import { createSessionPolicy, isExperiment, mayHoldChat, type PolicyResult } from "../src/sessions/access";
+import {
+  createReadPolicy,
+  createSessionPolicy,
+  isExperiment,
+  mayHoldChat,
+  type PolicyDecision,
+} from "../src/sessions/access";
 import { type Metadata, type SessionEvent, TooManyTurnsError } from "../src/sessions/api";
 import { WriteGate } from "../src/sessions/write-gate";
 import { FakeSessionsApi } from "./sessions-fake";
@@ -19,7 +25,7 @@ function refusalText(r: CallToolResult): string {
   return r.content[0]?.type === "text" ? r.content[0].text : "";
 }
 
-function expectRefused(decision: PolicyResult<object>, pattern: RegExp) {
+function expectRefused(decision: PolicyDecision, pattern: RegExp) {
   expect(decision.ok).toBe(false);
   if (decision.ok) throw new Error("expected refusal");
   expect(decision.refusal.isError).toBe(true);
@@ -104,7 +110,7 @@ describe("caller detection", () => {
     fake.addSession("own");
     fake.addTurn("own", "o1", { status: "running" });
     fake.addEvent("o1", modelMessage("o1"));
-    const policy = createSessionPolicy(fake, "conn");
+    const policy = createReadPolicy(fake, "conn");
 
     // During the first call: no `mcp.initialize` names this connection yet.
     expectRefused(await policy.authorizeRead(await fake.getSession("own")), /is the user's chat/);
@@ -120,7 +126,7 @@ describe("caller detection", () => {
     fake.addTurn("own", "o1", { status: "running" });
     fake.addMcpInitialize("o1", "conn"); // right after `turn.created`, as a preloaded server's is
     fake.addEvent("o1", modelMessage("o1"));
-    const policy = createSessionPolicy(fake, "conn");
+    const policy = createReadPolicy(fake, "conn");
     const own = await fake.getSession("own");
 
     expect(await policy.authorizeRead(own)).toEqual({ ok: true });
@@ -147,7 +153,7 @@ describe("caller detection", () => {
       toolCallId: "call-0",
       approval: { status: "allow" },
     });
-    const policy = createSessionPolicy(fake, "conn");
+    const policy = createReadPolicy(fake, "conn");
 
     expect(await policy.authorizeRead(await fake.getSession("own"))).toEqual({ ok: true });
   });
@@ -157,7 +163,7 @@ describe("caller detection", () => {
     fake.addSession("own");
     fake.addTurn("own", "p1", { status: "paused" });
     fake.addMcpInitialize("p1", "conn");
-    const policy = createSessionPolicy(fake, "conn");
+    const policy = createReadPolicy(fake, "conn");
 
     expectRefused(await policy.authorizeRead(await fake.getSession("own")), /is the user's chat/);
   });
@@ -286,8 +292,8 @@ describe("authorizeRead", () => {
     const undetected = world({ connected: false });
     expectRefused(await undetected.policy.authorizeRead(await undetected.fake.getSession("own")), /is the user's chat/);
 
-    // A stateless policy (no mcpSessionId) fails closed on Chat Sessions.
-    const stateless = createSessionPolicy(detected.fake);
+    // A stateless read policy (no mcpSessionId) fails closed on Chat Sessions.
+    const stateless = createReadPolicy(detected.fake);
     expectRefused(await stateless.authorizeRead(await detected.fake.getSession("own")), /is the user's chat/);
   });
 
@@ -299,9 +305,9 @@ describe("authorizeRead", () => {
 });
 
 describe("authorizeJudge", () => {
-  test("works on a stateless policy (no mcpSessionId or gate) and refuses even the caller's own chat", async () => {
+  test("works on a stateless read policy (no mcpSessionId or gate) and refuses even the caller's own chat", async () => {
     const { fake } = world();
-    const stateless = createSessionPolicy(fake);
+    const stateless = createReadPolicy(fake);
     expectRefused(
       await stateless.authorizeJudge(await fake.getSession("own")),
       /^refused: Session own is the user's chat, and its events aren't sent to the triage judge\. Try: use list_events and read the events yourself$/,
@@ -314,13 +320,10 @@ describe("authorizeJudge", () => {
 describe("authorizeTurnWrite", () => {
   test("step 2: refuses `auto` and `none` Turn ids for fork and re-run", async () => {
     const { policy } = world();
-    for (const action of ["fork", "re-run"] as const) {
-      for (const turnId of ["auto", "none"]) {
-        expectRefused(
-          await policy.authorizeTurnWrite("exp", turnId, action),
-          new RegExp(`^refused: \`${turnId}\` isn't allowed: every write names an explicit Turn id`),
-        );
-      }
+    for (const turnId of ["auto", "none"]) {
+      const pattern = new RegExp(`^refused: \`${turnId}\` isn't allowed: every write names an explicit Turn id`);
+      expectRefused(await policy.authorizeTurnWrite("exp", turnId, "fork"), pattern);
+      expectRefused(await policy.authorizeTurnWrite("exp", turnId, "re-run"), pattern);
     }
   });
 

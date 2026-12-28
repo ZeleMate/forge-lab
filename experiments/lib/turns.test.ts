@@ -181,27 +181,29 @@ const postedEvents = (requests: RecordedRequest[]) =>
 
 describe("runToEnd, when the server closes the stream before the Turn ends", () => {
   test("waits for the Turn instead of returning it still running", async () => {
-    const h = makeHarness({ endsAt: 60_000 });
-    expect((await h.run()).map((r) => r.state.status)).toEqual(["done"]);
+    const harness = makeHarness({ endsAt: 60_000 });
+    expect((await harness.run()).map((r) => r.state.status)).toEqual(["done"]);
   });
 
   test("throws when the Turn outlasts the time the run has", async () => {
-    const h = makeHarness({ endsAt: NEVER });
-    await expect(h.run(decide("allow"), { approvals: [], questions: [] }, 60_000)).rejects.toThrow("still running");
+    const harness = makeHarness({ endsAt: NEVER });
+    await expect(harness.run(decide("allow"), { approvals: [], questions: [] }, 60_000)).rejects.toThrow(
+      "still running",
+    );
   });
 
   test("throws with the HTTP status when POST /turns is refused", async () => {
-    const h = makeHarness({ createStatus: 422 });
-    await expect(h.run()).rejects.toThrow("POST turns -> HTTP 422: bad turn");
+    const harness = makeHarness({ createStatus: 422 });
+    await expect(harness.run()).rejects.toThrow("POST turns -> HTTP 422: bad turn");
   });
 
   test("throws when the stream has no turn.created event", async () => {
-    const h = makeHarness({ emitCreated: false });
-    await expect(h.run()).rejects.toThrow("turn.created has no turn_id");
+    const harness = makeHarness({ emitCreated: false });
+    await expect(harness.run()).rejects.toThrow("turn.created has no turn_id");
   });
 
   test("follows paginated persisted events across pages", async () => {
-    const h = makeHarness({
+    const harness = makeHarness({
       pageSize: 2,
       initialStatus: "done",
       initialEvents: [
@@ -209,16 +211,16 @@ describe("runToEnd, when the server closes the stream before the Turn ends", () 
         { type: "turn.done", id: "e2", state: { status: "done" } },
       ],
     });
-    const [first] = await h.run();
+    const [first] = await harness.run();
     expect(ids(first)).toEqual(["e0", "e1", "e2"]);
   });
 });
 
 describe("runToEnd, when the Turn pauses", () => {
   test("answers on the same Turn, and splits it into segments that share no event", async () => {
-    const h = makeHarness({ pauses: 1 });
+    const harness = makeHarness({ pauses: 1 });
     const log: PauseLog = { approvals: [], questions: [] };
-    const runs = await h.run(decide("allow"), log);
+    const runs = await harness.run(decide("allow"), log);
 
     expect(runs.map((r) => [r.turnId, r.state.status])).toEqual([
       ["t1", "paused"],
@@ -226,59 +228,59 @@ describe("runToEnd, when the Turn pauses", () => {
     ]);
     expect(ids(runs[0])).toEqual(["e0", "m1", "r1", "p1"]);
     expect(ids(runs[1])).toEqual(["a4", "u1", "x1", "done"]);
-    expect(ids(wholeTurn(runs))).toEqual(h.turn.events.map((e) => e.id));
+    expect(ids(wholeTurn(runs))).toEqual(harness.turn.events.map((e) => e.id));
     expect(log.approvals.map((a) => [a.tool, a.decision])).toEqual([["fork_turn", "allow"]]);
     // One answer, for the paused call; then the stream picks up after the last event seen.
-    expect(postedEvents(h.requests)).toEqual([
+    expect(postedEvents(harness.requests)).toEqual([
       [{ type: "user.tool_approval", thread_id: "main", tool_call_id: "c1", approval: { status: "allow" } }],
     ]);
-    expect(h.requests.find((r) => r.path === "/t1/subscribe")?.query.get("after_event_id")).toBe("p1");
+    expect(harness.requests.find((r) => r.path === "/t1/subscribe")?.query.get("after_event_id")).toBe("p1");
     expect(runs[1]?.streamed.map((s) => s.event.type).at(-1)).toBe("turn.done");
   });
 
   test("a second pause on the same Turn is answered too", async () => {
-    const h = makeHarness({ pauses: 2 });
-    const runs = await h.run();
+    const harness = makeHarness({ pauses: 2 });
+    const runs = await harness.run();
     expect(runs.map((r) => r.state.status)).toEqual(["paused", "paused", "done"]);
-    expect(new Set(runs.flatMap((r) => ids(r))).size).toBe(h.turn.events.length);
+    expect(new Set(runs.flatMap((r) => ids(r))).size).toBe(harness.turn.events.length);
   });
 
   // TrueForge accepts the answers before it resumes the Turn, so the stored Turn
   // reads `paused` a while longer with nothing left to answer.
   test("waits out a Turn that's answered but not resumed yet, instead of answering again", async () => {
-    const h = makeHarness({ pauses: 1, resumeAfterMs: 3_000 });
-    const runs = await h.run();
+    const harness = makeHarness({ pauses: 1, resumeAfterMs: 3_000 });
+    const runs = await harness.run();
     expect(runs.map((r) => r.state.status)).toEqual(["paused", "done"]);
-    expect(postedEvents(h.requests)).toHaveLength(1);
+    expect(postedEvents(harness.requests)).toHaveLength(1);
   });
 
   test("reads what happened from the persisted events when the Turn has no live stream left", async () => {
-    const h = makeHarness({ pauses: 1, subscribeStatus: 400 });
-    const [, resumed] = await h.run();
+    const harness = makeHarness({ pauses: 1, subscribeStatus: 400 });
+    const [, resumed] = await harness.run();
     expect(resumed?.streamed).toEqual([]);
     expect(ids(resumed)).toEqual(["a4", "u1", "x1", "done"]);
   });
 
   test("throws with the server's reason when the answers are refused", async () => {
-    const h = makeHarness({ pauses: 1, answerStatus: 409 });
-    await expect(h.run()).rejects.toThrow("answering Turn t1 -> HTTP 409: refused");
+    const harness = makeHarness({ pauses: 1, answerStatus: 409 });
+    await expect(harness.run()).rejects.toThrow("answering Turn t1 -> HTTP 409: refused");
   });
 
   test("stops a Turn that never stops pausing", async () => {
-    const h = makeHarness({ pauses: NEVER });
-    await expect(h.run()).rejects.toThrow("more than 10 pauses");
+    const harness = makeHarness({ pauses: NEVER });
+    await expect(harness.run()).rejects.toThrow("more than 10 pauses");
   });
 
   test("throws with the full timeout when a resumed Turn stays running past it", async () => {
-    const h = makeHarness({ pauses: 1, resumeAfterMs: 20_000, endsAt: NEVER });
+    const harness = makeHarness({ pauses: 1, resumeAfterMs: 20_000, endsAt: NEVER });
     // Stay settling for 20 s, then move to `running` and never finish.
-    h.turn.onSleep = () => {
-      if (h.now() >= h.turn.resumedAt && h.turn.status === "paused") {
-        h.turn.resumedAt = NEVER;
-        h.turn.status = "running";
+    harness.turn.onSleep = () => {
+      if (harness.now() >= harness.turn.resumedAt && harness.turn.status === "paused") {
+        harness.turn.resumedAt = NEVER;
+        harness.turn.status = "running";
       }
     };
-    await expect(h.run(decide("allow"), { approvals: [], questions: [] }, 30_000)).rejects.toThrow(
+    await expect(harness.run(decide("allow"), { approvals: [], questions: [] }, 30_000)).rejects.toThrow(
       "still running after 30000 ms",
     );
   });
@@ -322,11 +324,11 @@ describe("runToEnd, deciding each pause kind", () => {
   ];
 
   test("answers each paused call from the decision list, deferred ones by their real name", async () => {
-    const h = makeHarness({ initialEvents: twoCalls });
+    const harness = makeHarness({ initialEvents: twoCalls });
     const log: PauseLog = { approvals: [], questions: [] };
-    const runs = await h.run(twoPlan, log);
+    const runs = await harness.run(twoPlan, log);
     expect(runs.map((r) => r.state.status)).toEqual(["paused", "done"]);
-    expect(postedEvents(h.requests)).toEqual([
+    expect(postedEvents(harness.requests)).toEqual([
       [
         { type: "user.tool_approval", thread_id: "main", tool_call_id: "a", approval: { status: "allow" } },
         { type: "user.tool_approval", thread_id: "main", tool_call_id: "b", approval: { status: "deny" } },
@@ -337,61 +339,61 @@ describe("runToEnd, deciding each pause kind", () => {
   });
 
   test("a pause on a tool with no decision throws instead of guessing", async () => {
-    const h = makeHarness({ initialEvents: twoCalls });
-    await expect(h.run(decide("allow"))).rejects.toThrow(/cancel_session/);
-    expect(postedEvents(h.requests)).toEqual([]);
+    const harness = makeHarness({ initialEvents: twoCalls });
+    await expect(harness.run(decide("allow"))).rejects.toThrow(/cancel_session/);
+    expect(postedEvents(harness.requests)).toEqual([]);
   });
 
   test("a Turn that isn't paused needs no answers, whatever its events asked", async () => {
     for (const status of ["done", "error"]) {
-      const h = makeHarness({ initialEvents: twoCalls, initialStatus: status });
-      const runs = await h.run(twoPlan);
+      const harness = makeHarness({ initialEvents: twoCalls, initialStatus: status });
+      const runs = await harness.run(twoPlan);
       expect(runs).toHaveLength(1);
       expect(runs[0]?.state.status).toBe(status);
-      expect(postedEvents(h.requests)).toEqual([]);
+      expect(postedEvents(harness.requests)).toEqual([]);
     }
   });
 
   test("a 0.184 Record's `done` with required_actions isn't a pause to answer", async () => {
-    const h = makeHarness({
+    const harness = makeHarness({
       initialEvents: twoCalls,
       initialStatus: "done",
       requiredActions: [{ type: "tool.approval_required" }],
     });
-    const runs = await h.run(twoPlan);
+    const runs = await harness.run(twoPlan);
     expect(runs).toHaveLength(1);
-    expect(postedEvents(h.requests)).toEqual([]);
+    expect(postedEvents(harness.requests)).toEqual([]);
   });
 
   test("a request answered already in the same Turn isn't answered again", async () => {
-    const h = makeHarness({
+    const harness = makeHarness({
       initialEvents: [...twoCalls, { type: "user.tool_approval", id: "e10", tool_call_id: "a" }],
     });
-    const runs = await h.run(twoPlan);
+    const runs = await harness.run(twoPlan);
     expect(runs.map((r) => r.state.status)).toEqual(["paused", "done"]);
-    expect(postedEvents(h.requests)).toEqual([
+    expect(postedEvents(harness.requests)).toEqual([
       [{ type: "user.tool_approval", thread_id: "main", tool_call_id: "b", approval: { status: "deny" } }],
     ]);
   });
 
   test("a paused Turn with every request answered throws instead of posting no answers", async () => {
-    const h = makeHarness({
+    const harness = makeHarness({
       initialEvents: [
         ...twoCalls,
         { type: "user.tool_approval", id: "e10", tool_call_id: "a" },
         { type: "user.tool_approval", id: "e11", tool_call_id: "b" },
       ],
     });
-    await expect(h.run(twoPlan)).rejects.toThrow(/nothing open/);
-    expect(postedEvents(h.requests)).toEqual([]);
+    await expect(harness.run(twoPlan)).rejects.toThrow(/nothing open/);
+    expect(postedEvents(harness.requests)).toEqual([]);
   });
 
   test("a question with a scripted reply is answered with user.tool_response, in the same batch as the Approval", async () => {
-    const h = makeHarness({ initialEvents: askedEvents });
+    const harness = makeHarness({ initialEvents: askedEvents });
     const log: PauseLog = { approvals: [], questions: [] };
-    const runs = await h.run({ ...twoPlan, answers: new Map([["ask_user_question", "The first"]]) }, log);
+    const runs = await harness.run({ ...twoPlan, answers: new Map([["ask_user_question", "The first"]]) }, log);
     expect(runs.map((r) => r.state.status)).toEqual(["paused", "done"]);
-    expect(postedEvents(h.requests)).toEqual([
+    expect(postedEvents(harness.requests)).toEqual([
       [
         { type: "user.tool_approval", thread_id: "main", tool_call_id: "a", approval: { status: "allow" } },
         { type: "user.tool_response", thread_id: "main", tool_call_id: "q", content: "The first" },
@@ -410,11 +412,11 @@ describe("runToEnd, deciding each pause kind", () => {
   });
 
   test("a question with no reply stops the run and records the question, answering nothing", async () => {
-    const h = makeHarness({ initialEvents: askedEvents });
+    const harness = makeHarness({ initialEvents: askedEvents });
     const log: PauseLog = { approvals: [], questions: [] };
-    const runs = await h.run(twoPlan, log);
+    const runs = await harness.run(twoPlan, log);
     expect(runs.map((r) => r.state.status)).toEqual(["paused"]);
-    expect(postedEvents(h.requests)).toEqual([]);
+    expect(postedEvents(harness.requests)).toEqual([]);
     expect(log).toEqual({
       questions: [
         {
@@ -432,13 +434,13 @@ describe("runToEnd, deciding each pause kind", () => {
   });
 
   test("an unplanned Approval still throws when a question would stop the run", async () => {
-    const h = makeHarness({ initialEvents: askedEvents });
-    await expect(h.run({ approvals: new Map(), answers: new Map() })).rejects.toThrow(/fork_turn/);
-    expect(postedEvents(h.requests)).toEqual([]);
+    const harness = makeHarness({ initialEvents: askedEvents });
+    await expect(harness.run({ approvals: new Map(), answers: new Map() })).rejects.toThrow(/fork_turn/);
+    expect(postedEvents(harness.requests)).toEqual([]);
   });
 
   test("a `user` decision stops the run and sends nothing, even for calls the list could answer", async () => {
-    const h = makeHarness({ initialEvents: twoCalls });
+    const harness = makeHarness({ initialEvents: twoCalls });
     const log: PauseLog = { approvals: [], questions: [] };
     const handOver = {
       approvals: new Map<string, Decision>([
@@ -447,9 +449,9 @@ describe("runToEnd, deciding each pause kind", () => {
       ]),
       answers: new Map<string, string>(),
     };
-    const runs = await h.run(handOver, log);
+    const runs = await harness.run(handOver, log);
     expect(runs.map((r) => r.state.status)).toEqual(["paused"]);
-    expect(postedEvents(h.requests)).toEqual([]);
+    expect(postedEvents(harness.requests)).toEqual([]);
     // One batch must answer every call, so the denial waits for the person too.
     expect(log).toEqual({
       questions: [],
@@ -461,9 +463,9 @@ describe("runToEnd, deciding each pause kind", () => {
   });
 
   test("a `user` stop records a scripted reply as unsent", async () => {
-    const h = makeHarness({ initialEvents: askedEvents });
+    const harness = makeHarness({ initialEvents: askedEvents });
     const log: PauseLog = { approvals: [], questions: [] };
-    const runs = await h.run(
+    const runs = await harness.run(
       {
         approvals: new Map<string, Decision>([["fork_turn", "user"]]),
         answers: new Map([["ask_user_question", "The first"]]),
@@ -471,40 +473,40 @@ describe("runToEnd, deciding each pause kind", () => {
       log,
     );
     expect(runs.map((r) => r.state.status)).toEqual(["paused"]);
-    expect(postedEvents(h.requests)).toEqual([]);
+    expect(postedEvents(harness.requests)).toEqual([]);
     expect(log.questions.map((q) => q.reply)).toEqual([null]);
   });
 
   test("a pause Experiments can't answer, such as MCP auth, throws", async () => {
-    const h = makeHarness({
+    const harness = makeHarness({
       initialEvents: [{ type: "mcp.auth_required", id: "e5", thread_id: null }, pausedUpdate()],
     });
-    await expect(h.run(twoPlan)).rejects.toThrow(/mcp_auth/);
-    expect(postedEvents(h.requests)).toEqual([]);
+    await expect(harness.run(twoPlan)).rejects.toThrow(/mcp_auth/);
+    expect(postedEvents(harness.requests)).toEqual([]);
   });
 });
 
 describe("waitForUser", () => {
   test("returns the segment the person's answer started, once the Turn has moved on", async () => {
-    const h = makeHarness({ pauses: 1, resumeAfterMs: 3_000 });
-    const paused = await h.run(decide("user"));
+    const harness = makeHarness({ pauses: 1, resumeAfterMs: 3_000 });
+    const paused = await harness.run(decide("user"));
     expect(paused.map((r) => r.state.status)).toEqual(["paused"]);
     // The person answers a minute later, while the script polls.
-    h.turn.onSleep = () => {
-      if (h.now() >= 60_000 && h.turn.resumedAt === NEVER && h.turn.status === "paused")
-        h.answer([{ type: "user.tool_approval", tool_call_id: "c1", approval: { status: "allow" } }]);
+    harness.turn.onSleep = () => {
+      if (harness.now() >= 60_000 && harness.turn.resumedAt === NEVER && harness.turn.status === "paused")
+        harness.answer([{ type: "user.tool_approval", tool_call_id: "c1", approval: { status: "allow" } }]);
     };
-    const answered = await waitForUser("s1", paused, h.runtime);
+    const answered = await waitForUser("s1", paused, harness.runtime);
     expect(answered?.state.status).toBe("done");
     expect(ids(answered)).toEqual(["a4", "u1", "x1", "done"]);
     expect(answered?.streamed).toEqual([]);
-    expect(h.logs.some((m) => m.includes("answer the Approval"))).toBe(true);
+    expect(harness.logs.some((m) => m.includes("answer the Approval"))).toBe(true);
   });
 
   test("gives up when nobody answers", async () => {
-    const h = makeHarness({ pauses: 1 });
-    const paused = await h.run(decide("user"));
-    expect(await waitForUser("s1", paused, h.runtime)).toBeUndefined();
-    expect(h.now()).toBeGreaterThan(15 * 60_000);
+    const harness = makeHarness({ pauses: 1 });
+    const paused = await harness.run(decide("user"));
+    expect(await waitForUser("s1", paused, harness.runtime)).toBeUndefined();
+    expect(harness.now()).toBeGreaterThan(15 * 60_000);
   });
 });

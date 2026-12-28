@@ -16,7 +16,7 @@ describe("execOutput", () => {
 describe("threeLengths", () => {
   test("reads three lines that end in numbers, labelled or not", () => {
     expect(threeLengths("17998\n17970\n18017\n")).toEqual([17998, 17970, 18017]);
-    expect(threeLengths("AgentThread.ts: 16033\r\nOrchestrator: 16019\nTurnHandle.ts: 16038")).toEqual([
+    expect(threeLengths("AgentThread.ts: 16033  \r\nOrchestrator: 16019\t\nTurnHandle.ts: 16038")).toEqual([
       16033, 16019, 16038,
     ]);
   });

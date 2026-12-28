@@ -6,7 +6,7 @@
 // packages/trueforge/src/apis/turns.ts:387@235518c). turns.ts reads every other
 // Experiment's streams through this too.
 
-import { ORIGIN } from "@forge-lab/lib/trueforge";
+import { defaultFetch, type FetchFn, ORIGIN } from "@forge-lab/lib/trueforge";
 
 // `seq` is the message's SSE id: null on 0.188's create stream, which sends none.
 export type SseEvent = { seq: number | null; atMs: number; data: unknown };
@@ -33,7 +33,7 @@ export type SseInit = SseOptions & {
   signal?: AbortSignal;
   started?: number; // what `atMs` counts from; the request by default
   // Optional runtime seams for tests and turns.ts; default to global fetch and Date.now.
-  fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  fetch?: FetchFn;
   now?: () => number;
 };
 
@@ -42,8 +42,7 @@ export type SseInit = SseOptions & {
 export async function sseRequest(method: "GET" | "POST", path: string, init: SseInit = {}): Promise<SseResponse> {
   const controller = new AbortController();
   const now = init.now ?? (() => Date.now());
-  const fetchFn =
-    init.fetch ?? ((input: string | URL | Request, reqInit?: RequestInit) => globalThis.fetch(input, reqInit));
+  const fetchFn = init.fetch ?? defaultFetch;
   const { signal, started = now() } = init;
   const res = await fetchFn(`${ORIGIN}/api/v1${path}`, {
     method,

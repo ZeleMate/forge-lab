@@ -3,11 +3,15 @@
 import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
 import { TRUEFORGE_ORIGIN } from "./ports";
 import {
+  allEvents,
+  api,
+  type FetchFn,
   listAll,
   onModel,
   onSmokeModel,
   openExperimentSession,
   openInlineExperimentSession,
+  request,
   SMOKE_MODEL,
   serverVersion,
 } from "./trueforge";
@@ -89,4 +93,25 @@ test("listAll follows the pages, and refuses a full page that doesn't say whethe
   // A short page is the whole list, whatever else is missing.
   fetchSpy.mockResolvedValueOnce(Response.json({ data: rows(2) }));
   expect(await listAll<number>("/sessions")).toHaveLength(2);
+});
+
+test("request, api, listAll and allEvents use an injected fetch without touching globalThis.fetch", async () => {
+  const seen: string[] = [];
+  const customFetch: FetchFn = async (input) => {
+    const url = String(input);
+    seen.push(url);
+    if (url.endsWith("/events?limit=100"))
+      return Response.json({ data: [{ type: "turn.created" }], pagination: { next_page_token: "p2" } });
+    if (url.includes("page_token=p2")) return Response.json({ data: [{ type: "turn.done" }], pagination: {} });
+    return Response.json({ data: { ok: true } });
+  };
+
+  expect((await request("GET", "/ping", undefined, { fetch: customFetch })).status).toBe(200);
+  expect((await api<{ ok: boolean }>("GET", "/ping", undefined, { fetch: customFetch })).data).toEqual({ ok: true });
+  expect((await allEvents("s1", "t1", { fetch: customFetch })).map((e) => e.type)).toEqual([
+    "turn.created",
+    "turn.done",
+  ]);
+  expect(seen).toHaveLength(4);
+  expect(fetchSpy).not.toHaveBeenCalled();
 });

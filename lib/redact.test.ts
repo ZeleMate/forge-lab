@@ -7,6 +7,7 @@ const chat = { id: "01chat", title: 'Fix my "deploy" script please' };
 // Built from a constant so this file holds no home-path-shaped text for the hook to refuse.
 const USERS = "/Users/";
 const noOwner = { home: "", names: [] as string[] };
+const ownerOnly = (home: string, names: readonly string[] = []) => ({ titles: [], home, names });
 
 describe("chat title redaction", () => {
   test("removes a long title at every depth a record nests it", () => {
@@ -91,14 +92,14 @@ describe("chat title redaction", () => {
 describe("home folder redaction", () => {
   test("replaces the home folder, also when the name was cut short", () => {
     const home = `${USERS}janedoe`;
-    const opts = { titles: [], home, names: [] as string[] };
+    const opts = ownerOnly(home);
     expect(redactRecordText(`${home}/x and ${USERS}janed`, opts).text).toBe("/Users/<user>/x and /Users/<user>");
     expect(redactRecordText(`${USERS}janedoes/x`, opts).text).toBe(`${USERS}janedoes/x`);
   });
 
   test("replaces a home folder that ends a sentence, but not one that goes on after a dot", () => {
     const home = `${USERS}janedoe`;
-    const opts = { titles: [], home, names: [] as string[] };
+    const opts = ownerOnly(home);
     expect(redactRecordText(`It is in ${home}. Or ${home}...`, opts).text).toBe(
       "It is in /Users/<user>. Or /Users/<user>...",
     );
@@ -107,7 +108,7 @@ describe("home folder redaction", () => {
 
   // CI runs on Linux, where the home folder isn't under /Users.
   test("replaces a home folder outside /Users exactly, and leaves a longer name alone", () => {
-    const opts = { titles: [], home: "/home/janedoe", names: [] as string[] };
+    const opts = ownerOnly("/home/janedoe");
     expect(redactRecordText("/home/janedoe/x and /home/janedoes", opts).text).toBe(
       "/Users/<user>/x and /home/janedoes",
     );
@@ -116,7 +117,7 @@ describe("home folder redaction", () => {
 
 describe("username redaction", () => {
   const user = "janedoe-mac";
-  const opts = { titles: [], home: "", names: [user] };
+  const opts = ownerOnly("", [user]);
 
   test("replaces the owner a shell listing prints, the way #217 found it", () => {
     const listing = `total 8\ndrwx------@ 12 ${user}  staff  384 Dec 25 19:30 .`;
@@ -136,7 +137,7 @@ describe("username redaction", () => {
   });
 
   test("replaces the home folder's name too, where it isn't the account's", () => {
-    const both = { titles: [], home: "", names: ["jdoe", user] };
+    const both = ownerOnly("", ["jdoe", user]);
     expect(redactRecordText(`jdoe made /tmp/-Users-${user}--repo`, both).text).toBe(
       "<user> made /tmp/-Users-<user>--repo",
     );
@@ -149,7 +150,7 @@ describe("username redaction", () => {
 
   test("leaves a piece too short to be sure of, and a very short name, alone", () => {
     expect(redactRecordText("jane and janedoe", opts).text).toBe("jane and janedoe");
-    expect(redactRecordText("to go", { titles: [], home: "", names: ["to"] }).text).toBe("to go");
+    expect(redactRecordText("to go", ownerOnly("", ["to"])).text).toBe("to go");
   });
 });
 
@@ -169,7 +170,7 @@ describe("split-delta redaction", () => {
     const value = {
       streamed: [wrappedDelta("m1", "root: /"), wrappedDelta("m1", "Users/jane"), wrappedDelta("m1", "doe/Library")],
     };
-    const { text } = redactRecordValue(value, { titles: [], home, names: [] });
+    const { text } = redactRecordValue(value, ownerOnly(home));
     const out = JSON.parse(text) as typeof value;
     expect(joinedWrapped(out.streamed)).toBe("root: /Users/<user>/Library");
     expect(text).not.toContain("jane");
@@ -190,7 +191,7 @@ describe("split-delta redaction", () => {
     };
     // Compact JSON stays compact when no split match occurred.
     const compact = JSON.stringify(value);
-    const { text } = redactRecordText(compact, { titles: [], home, names: [] });
+    const { text } = redactRecordText(compact, ownerOnly(home));
     expect(text).not.toContain("\n");
     expect(JSON.parse(text)).toEqual({ ...value, note: "/Users/<user>" });
   });
@@ -201,11 +202,7 @@ describe("split-delta redaction", () => {
       id: "m1",
       tool_calls: [{ index: 0, function: { arguments: args } }],
     });
-    const { text } = redactRecordValue([call(`{"path":"${USERS}jan`), call('edoe/notes"}')], {
-      titles: [],
-      home,
-      names: [],
-    });
+    const { text } = redactRecordValue([call(`{"path":"${USERS}jan`), call('edoe/notes"}')], ownerOnly(home));
     const out = JSON.parse(text) as ReturnType<typeof call>[];
     expect(out.map((e) => e.tool_calls[0]?.function.arguments).join("")).toBe('{"path":"/Users/<user>/notes"}');
   });
@@ -217,7 +214,7 @@ describe("split-delta redaction", () => {
     });
     // Two calls interleaved, each fragment at position 0: by position they'd scramble each other.
     const stream = [call(0, `${USERS}jan`), call(1, "{"), call(0, "edoe/a"), call(1, "}")];
-    const { text } = redactRecordValue(stream, { titles: [], home, names: [] });
+    const { text } = redactRecordValue(stream, ownerOnly(home));
     const out = JSON.parse(text) as ReturnType<typeof call>[];
     const args = (i: number) =>
       out
@@ -230,7 +227,7 @@ describe("split-delta redaction", () => {
 
   test("redacts a username split across a message's deltas, but doesn't join two messages", () => {
     const stream = [delta("m1", "owner: jane"), delta("m1", "doe-mac."), delta("m2", "jane"), delta("m3", "doe-mac")];
-    const { text } = redactRecordValue(stream, { titles: [], home: "", names: ["janedoe-mac"] });
+    const { text } = redactRecordValue(stream, ownerOnly("", ["janedoe-mac"]));
     const out = JSON.parse(text) as typeof stream;
     expect(out.map((e) => e.content).join("|")).toBe("owner: <user>|.|jane|doe-mac");
   });

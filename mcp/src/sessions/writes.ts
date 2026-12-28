@@ -91,13 +91,18 @@ export function registerWriteTools(
       annotations: WRITE_ANNOTATIONS,
     },
     oneAtATime(async (args) => {
-      const auth = await policy.authorizeTurnWrite(args.session_id, args.from_turn_id, "fork", args.caller_session_id);
-      if (!auth.ok) return auth.refusal;
-      const { session, turns, source } = auth;
+      const decision = await policy.authorizeTurnWrite(
+        args.session_id,
+        args.from_turn_id,
+        "fork",
+        args.caller_session_id,
+      );
+      if (!decision.ok) return decision.refusal;
+      const { session, turns, source } = decision;
       const message: UserMessage = { type: "user.message", content: args.message };
 
       // An Experiment Session, Replays included, is forked in place.
-      if (auth.mode === "in-place") {
+      if (decision.mode === "in-place") {
         return startInPlace(
           session,
           { input: [message], previousTurnId: source.id },
@@ -129,7 +134,7 @@ export function registerWriteTools(
       const spec = args.config_patch ? applyConfigPatch(base, args.config_patch) : { ok: true as const, spec: base };
       if (!spec.ok) return refuse(`config_patch doesn't fit the spec: ${spec.reason}`, "fix the patch's values");
 
-      const tags = withReplay(auth.replayTags(args.experiment), { status: "running" });
+      const tags = withReplay(decision.replayTags(args.experiment), { status: "running" });
       const created = await api.createSession({ spec: spec.spec, metadata: tags });
       const inputs = [...replayed.map(userMessagesOf), [message]];
       const stop = gate.startReplay(created.id);
@@ -162,9 +167,9 @@ export function registerWriteTools(
       annotations: WRITE_ANNOTATIONS,
     },
     oneAtATime(async (args) => {
-      const auth = await policy.authorizeTurnWrite(args.session_id, args.turn_id, "re-run", args.caller_session_id);
-      if (!auth.ok) return auth.refusal;
-      const { session, source } = auth;
+      const decision = await policy.authorizeTurnWrite(args.session_id, args.turn_id, "re-run", args.caller_session_id);
+      if (!decision.ok) return decision.refusal;
+      const { session, source } = decision;
       // Only a Turn from before TrueForge 0.185 can hold anything else: an Approval answer.
       const input = userMessagesOf(source);
       if (!input.length || input.length !== (source.input ?? []).length)
@@ -192,9 +197,9 @@ export function registerWriteTools(
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     oneAtATime(async (args) => {
-      const auth = await policy.authorizeCancel(args.session_id, args.caller_session_id);
-      if (!auth.ok) return auth.refusal;
-      const { session } = auth;
+      const decision = await policy.authorizeCancel(args.session_id, args.caller_session_id);
+      if (!decision.ok) return decision.refusal;
+      const { session } = decision;
       const tip = await api.tipTurnId(session.id);
       const tipTurn = tip ? await api.getTurn(session.id, tip) : undefined;
       // A replay is stopped first, so it can't start its next Turn after the cancel below.

@@ -6,7 +6,9 @@
 // lookup across reads and writes, runs every write check in one fixed order
 // (caller -> Turn id -> source Turn -> target classification & replay gate),
 // and returns a discriminated union (`{ ok: true, ... } | { ok: false, refusal }`)
-// so callers cannot confuse a refusal with an allowed action.
+// so callers cannot confuse a refusal with an allowed action. Read-only callers
+// (like the triage server) use `createReadPolicy`, which exposes no write methods
+// and cannot bypass `WriteGate`.
 
 import { decodeExperimentTags, encodeExperimentTags } from "@forge-lab/lib/experiment-tags";
 import type { CallToolResult } from "@modelcontextprotocol/server";
@@ -41,12 +43,17 @@ type InPlaceWrite = "fork in place" | "re-run" | "cancel";
 
 type Refused = { ok: false; refusal: CallToolResult };
 
-// Every policy method returns either `{ ok: true, ... }` with the data the
-// caller may act on, or `{ ok: false, refusal }`. `Record<never, never>` means
-// an empty object, so `PolicyResult` with no type argument is `{ ok: true } | Refused`.
-export type PolicyResult<T extends object = Record<never, never>> = ({ ok: true } & T) | Refused;
+// Every policy method returns either `{ ok: true, ... }` with any data the
+// caller may act on, or `{ ok: false, refusal }`.
+export type PolicyDecision = { ok: true } | Refused;
+export type PolicyResult<T extends object> = ({ ok: true } & T) | Refused;
 
 export type TurnWriteAction = "fork" | "re-run";
+
+const IN_PLACE_LABEL: Record<TurnWriteAction, InPlaceWrite> = {
+  fork: "fork in place",
+  "re-run": "re-run",
+};
 
 type InPlaceAllowed = { ok: true; mode: "in-place"; session: Session; turns: Turn[]; source: Turn };
 type ReplayAllowed = {
@@ -59,9 +66,12 @@ type ReplayAllowed = {
   replayTags: (experiment: string) => Metadata;
 };
 
-export type SessionPolicy = {
-  authorizeRead(session: Session): Promise<PolicyResult>;
-  authorizeJudge(session: Session): Promise<PolicyResult>;
+export type SessionReadPolicy = {
+  authorizeRead(session: Session): Promise<PolicyDecision>;
+  authorizeJudge(session: Session): Promise<PolicyDecision>;
+};
+
+export type SessionPolicy = SessionReadPolicy & {
   // Overloads narrow the return type by `action`: a `"re-run"` never replays,
   // while `"fork"` may act in place or open a Replay of a Chat Session.
   authorizeTurnWrite: {
@@ -72,12 +82,6 @@ export type SessionPolicy = {
       callerOverride?: string,
     ): Promise<InPlaceAllowed | ReplayAllowed | Refused>;
     (sessionId: string, turnId: string, action: "re-run", callerOverride?: string): Promise<InPlaceAllowed | Refused>;
-    (
-      sessionId: string,
-      turnId: string,
-      action: TurnWriteAction,
-      callerOverride?: string,
-    ): Promise<InPlaceAllowed | ReplayAllowed | Refused>;
   };
   authorizeCancel(sessionId: string, callerOverride?: string): Promise<PolicyResult<{ session: Session }>>;
 };
@@ -95,7 +99,7 @@ const EVENTS_SCANNED = 10;
 // other Sessions keep updating.
 const SESSION_PAGES = 4;
 
-const denied = (reason: string, hint: string): Refused => ({ ok: false, refusal: refuse(reason, hint) });
+const refused = (reason: string, hint: string): Refused => ({ ok: false, refusal: refuse(reason, hint) });
 
 export const isExperiment = (s: Session) => s.metadata.experiment !== undefined;
 
@@ -175,7 +179,7 @@ function buildReplayTags(chatId: string, turnId: string, caller: Caller, experim
 // onto the caller (#21 6.2).
 function checkTurnId(id: string): Refused | undefined {
   if (id === "auto" || id === "none")
-    return denied(`\`${id}\` isn't allowed: every write names an explicit Turn id`, "get_turn to find the Turn's id");
+    return refused(`\`${id}\` isn't allowed: every write names an explicit Turn id`, "get_turn to find the Turn's id");
   return undefined;
 }
 
@@ -183,9 +187,9 @@ function checkTurnId(id: string): Refused | undefined {
 // on an Approval (#24).
 function checkSourceTurn(turn: Turn): Refused | undefined {
   if (isRunning(turn))
-    return denied(`Turn ${turn.id} is still running`, "wait_turn until it finishes, or pick a finished Turn");
+    return refused(`Turn ${turn.id} is still running`, "wait_turn until it finishes, or pick a finished Turn");
   if (isPaused(turn))
-    return denied(
+    return refused(
       `Turn ${turn.id} is paused, waiting on an Approval or answer`,
       "pick an earlier Turn, or answer it in the UI first: the answer resumes that same Turn",
     );
@@ -193,7 +197,7 @@ function checkSourceTurn(turn: Turn): Refused | undefined {
   // after it, and a fork from it would leave that call unanswered.
   const legacy = legacyRequiredActions(turn);
   if (legacy > 0)
-    return denied(
+    return refused(
       `Turn ${turn.id} is waiting on an Approval or answer (${legacy} pending, from before TrueForge 0.185)`,
       "pick an earlier Turn, or the Turn that answered it",
     );
@@ -213,7 +217,7 @@ const chatSubject = (s: Classified) =>
 function readRefusal(s: Classified, caller: Caller | undefined): Refused | undefined {
   if (!s.holdsChat) return undefined;
   if (caller?.detected === true && caller.sessionId === s.id) return undefined;
-  return denied(
+  return refused(
     `${chatSubject(s)}, and its messages are read only with the user's Approval`,
     `${CHAT_READ_TOOLS.join(" or ")}, which ask the user first`,
   );
@@ -223,7 +227,7 @@ function readRefusal(s: Classified, caller: Caller | undefined): Refused | undef
 // content qualify, whoever asks.
 function judgeRefusal(s: Classified): Refused | undefined {
   if (!s.holdsChat) return undefined;
-  return denied(
+  return refused(
     `${chatSubject(s)}, and its events aren't sent to the triage judge`,
     "use list_events and read the events yourself",
   );
@@ -233,7 +237,7 @@ function judgeRefusal(s: Classified): Refused | undefined {
 // shallower Session to fork from.
 function depthRefusal(s: Classified, hint: string): Refused | undefined {
   if (s.depth < MAX_DEPTH) return undefined;
-  return denied(`Session ${s.id} is at depth ${s.depthTag}; writes stop at depth ${MAX_DEPTH}`, hint);
+  return refused(`Session ${s.id} is at depth ${s.depthTag}; writes stop at depth ${MAX_DEPTH}`, hint);
 }
 
 // A replay never touches the Chat Session: it opens a new Replay one level
@@ -244,7 +248,7 @@ function replayRefusal(s: Classified, caller: Caller): Refused | undefined {
   const from = callerDepth(caller);
   const depth = from + 1;
   if (depth < MAX_DEPTH) return undefined;
-  return denied(
+  return refused(
     `I'm running at depth ${from}${caller.detected ? "" : " (assumed, since I couldn't confirm my Session)"}, so a new Experiment Session would be depth ${depth}; writes stop at depth ${MAX_DEPTH}`,
     "fork from inside the user's chat or a depth-0 Session",
   );
@@ -264,14 +268,14 @@ function inPlaceRefusal(
   const cancel = action === "cancel";
   // A Replay is an Experiment Session, so it may be written to in place.
   if (s.kind === "chat")
-    return denied(
+    return refused(
       `Session ${s.id} is not an Experiment Session, so it's read-only`,
       cancel
         ? "the user can stop it in the UI"
         : "fork_turn from it instead, which replays into a new Experiment Session",
     );
   if (s.id === caller.sessionId)
-    return denied(
+    return refused(
       cancel
         ? "cancelling my own Session would end this Turn"
         : `a ${action} in my own Session would move its tip off this Turn`,
@@ -283,7 +287,7 @@ function inPlaceRefusal(
   // would still move the tip off it, out of cancel_session's reach.
   if (!running)
     return paused && !cancel
-      ? denied(
+      ? refused(
           `Session ${s.id} has a paused Turn waiting on the user; a ${action} would leave it where cancel_session can't reach`,
           "answer it in the UI, or cancel_session it first",
         )
@@ -291,7 +295,7 @@ function inPlaceRefusal(
   // A caller named only by `caller_session_id` might really be any running
   // Session, so it may not touch one, not even to cancel it.
   if (!caller.detected)
-    return denied(
+    return refused(
       `I couldn't confirm which Session I'm in, and Session ${s.id} has a running Turn that could be mine`,
       cancel ? "the user can stop it in the UI" : "wait until it finishes, or ask the user to do this in the UI",
     );
@@ -299,17 +303,16 @@ function inPlaceRefusal(
   // cancelled (#21 6.2), but the new Turn becomes the tip, and the running one
   // is left where cancel_session can't reach it.
   if (!cancel)
-    return denied(
+    return refused(
       `Session ${s.id} has a running Turn; a ${action} would run alongside it and leave it where cancel_session can't reach`,
       "wait_turn until it finishes, or cancel_session it first",
     );
   return undefined;
 }
 
-// Creates one policy for an MCP connection. `mcpSessionId` and `gate` are
-// optional so stateless callers (like the triage server's `authorizeJudge`)
-// don't invent fake ones; without them, caller detection fails closed.
-export function createSessionPolicy(api: SessionsApi, mcpSessionId?: string, gate?: WriteGate): SessionPolicy {
+// Shared caller lookup and read/judge checks; write policies build on top of
+// this so reads and writes share one cached own-Session lookup per connection.
+function createReadSide(api: SessionsApi, mcpSessionId?: string) {
   // Which TrueForge Session is calling? (#24) No id arrives with a tool call,
   // but TrueForge opens one MCP connection per Session and persists its
   // `Mcp-Session-Id` in an `mcp.initialize` event. The mapping never changes
@@ -362,25 +365,7 @@ export function createSessionPolicy(api: SessionsApi, mcpSessionId?: string, gat
     return { sessionId: override, depth: depthOf(session.metadata), detected: false };
   }
 
-  // Step 1 of the write order: confirm the caller's own Session.
-  async function ownOrRefuse(override?: string): Promise<PolicyResult<{ caller: Caller }>> {
-    const caller = await findOwn(override);
-    if (!caller)
-      return denied(
-        "can't tell which Session I'm running in, so I can't rule out acting on it",
-        "pass caller_session_id (your Session's id)",
-      );
-    // The detected Session wins over the override (findOwn), so a different id
-    // can only be a mistake or an attempt to dodge the own-Session refusals.
-    if (override && override !== caller.sessionId)
-      return denied(
-        `caller_session_id ${override} isn't the Session I'm running in (${caller.sessionId})`,
-        "leave caller_session_id out; it's only for when I can't tell",
-      );
-    return { ok: true, caller };
-  }
-
-  async function authorizeRead(session: Session): Promise<PolicyResult> {
+  async function authorizeRead(session: Session): Promise<PolicyDecision> {
     const target = await classify(api, session);
     // The caller only matters for a Session holding chat content, so the scan
     // runs only then. No `caller_session_id` here: only a Session the scan found
@@ -389,8 +374,45 @@ export function createSessionPolicy(api: SessionsApi, mcpSessionId?: string, gat
     return readRefusal(target, caller) ?? { ok: true };
   }
 
-  async function authorizeJudge(session: Session): Promise<PolicyResult> {
+  async function authorizeJudge(session: Session): Promise<PolicyDecision> {
     return judgeRefusal(await classify(api, session)) ?? { ok: true };
+  }
+
+  return { findOwn, authorizeRead, authorizeJudge };
+}
+
+// Read-only policy for callers that never write (like the triage server's
+// `authorizeJudge`); without `mcpSessionId`, caller detection fails closed.
+export function createReadPolicy(api: SessionsApi, mcpSessionId?: string): SessionReadPolicy {
+  const { authorizeRead, authorizeJudge } = createReadSide(api, mcpSessionId);
+  return { authorizeRead, authorizeJudge };
+}
+
+// Creates one full read + write policy for an MCP connection. `gate` is
+// required so active-replay checks can never be omitted on write paths.
+export function createSessionPolicy(
+  api: SessionsApi,
+  mcpSessionId: string | undefined,
+  gate: WriteGate,
+): SessionPolicy {
+  const { findOwn, authorizeRead, authorizeJudge } = createReadSide(api, mcpSessionId);
+
+  // Step 1 of the write order: confirm the caller's own Session.
+  async function ownOrRefuse(override?: string): Promise<PolicyResult<{ caller: Caller }>> {
+    const caller = await findOwn(override);
+    if (!caller)
+      return refused(
+        "can't tell which Session I'm running in, so I can't rule out acting on it",
+        "pass caller_session_id (your Session's id)",
+      );
+    // The detected Session wins over the override (findOwn), so a different id
+    // can only be a mistake or an attempt to dodge the own-Session refusals.
+    if (override && override !== caller.sessionId)
+      return refused(
+        `caller_session_id ${override} isn't the Session I'm running in (${caller.sessionId})`,
+        "leave caller_session_id out; it's only for when I can't tell",
+      );
+    return { ok: true, caller };
   }
 
   // Function overloads give `"fork"` and `"re-run"` separate return types while
@@ -412,12 +434,6 @@ export function createSessionPolicy(api: SessionsApi, mcpSessionId?: string, gat
     turnId: string,
     action: TurnWriteAction,
     callerOverride?: string,
-  ): Promise<InPlaceAllowed | ReplayAllowed | Refused>;
-  async function authorizeTurnWrite(
-    sessionId: string,
-    turnId: string,
-    action: TurnWriteAction,
-    callerOverride?: string,
   ): Promise<InPlaceAllowed | ReplayAllowed | Refused> {
     // 1. Caller's own Session.
     const own = await ownOrRefuse(callerOverride);
@@ -428,14 +444,14 @@ export function createSessionPolicy(api: SessionsApi, mcpSessionId?: string, gat
     // 3. Target Session and finished source Turn.
     const [session, turns] = await Promise.all([api.getSession(sessionId), api.listTurns(sessionId)]);
     const source = turns.find((t) => t.id === turnId);
-    if (!source) return denied(`no Turn ${turnId} in Session ${sessionId}`, "get_turn for the ids");
+    if (!source) return refused(`no Turn ${turnId} in Session ${sessionId}`, "get_turn for the ids");
     const badSource = checkSourceTurn(source);
     if (badSource) return badSource;
     // 4. Target Session policy (and active-replay gate for in-place writes).
     const target = await classify(api, session);
     if (action === "fork" && target.kind === "chat") {
-      const refused = replayRefusal(target, own.caller);
-      if (refused) return refused;
+      const blocked = replayRefusal(target, own.caller);
+      if (blocked) return blocked;
       return {
         ok: true,
         mode: "replay",
@@ -445,18 +461,18 @@ export function createSessionPolicy(api: SessionsApi, mcpSessionId?: string, gat
         replayTags: (experiment) => buildReplayTags(session.id, source.id, own.caller, experiment),
       };
     }
-    const refused = inPlaceRefusal(
+    const blocked = inPlaceRefusal(
       target,
-      action === "fork" ? "fork in place" : "re-run",
+      IN_PLACE_LABEL[action],
       own.caller,
       turns.some(isRunning),
       turns.some(isPaused),
     );
-    if (refused) return refused;
+    if (blocked) return blocked;
     // Between two replayed Turns nothing is running, but the replay is about to
     // chain its next Turn, so an in-place write would end up beside it.
-    if (gate?.isReplaying(session.id))
-      return denied(
+    if (gate.isReplaying(session.id))
+      return refused(
         `Session ${session.id} is still replaying`,
         "wait until its `replay` tag is done, or cancel_session it first",
       );
@@ -472,8 +488,8 @@ export function createSessionPolicy(api: SessionsApi, mcpSessionId?: string, gat
     const session = await api.getSession(sessionId);
     // A cancel only ever acts on a running Session, and reads no Turn list so a
     // runaway Experiment Session past MAX_TURNS can still be stopped.
-    const refused = inPlaceRefusal(await classify(api, session), "cancel", own.caller, true, false);
-    if (refused) return refused;
+    const blocked = inPlaceRefusal(await classify(api, session), "cancel", own.caller, true, false);
+    if (blocked) return blocked;
     return { ok: true, session };
   }
 

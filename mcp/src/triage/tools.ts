@@ -9,7 +9,7 @@ import type { CallToolResult, McpServer, ToolAnnotations } from "@modelcontextpr
 import { z } from "zod";
 import type { Clock } from "../clock";
 import { fitList, guarded, listCut, maxChars, ok, refuse, SourceCitation } from "../result";
-import { createSessionPolicy } from "../sessions/access";
+import { createReadPolicy } from "../sessions/access";
 import type { SessionEvent, SessionsApi } from "../sessions/api";
 import { excerpt, SessionCitation, textOf } from "../sessions/project";
 import { sum } from "../sessions/shared";
@@ -98,7 +98,7 @@ const BudgetView = z.object({
 
 export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
   const { decide, budget } = deps;
-  const policy = createSessionPolicy(deps.sessions);
+  const policy = createReadPolicy(deps.sessions);
   const sha7 = deps.source.sha.slice(0, 7);
 
   const budgetView = () => {

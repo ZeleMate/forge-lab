@@ -56,8 +56,8 @@ export function execOutput(content: string): string {
 export function threeLengths(output: string): number[] | undefined {
   const lines = output.split(/\r?\n/).filter((l) => l.trim() !== "");
   if (lines.length !== 3) return undefined;
-  // `(\d+)\s*$` captures the digits at the end of the line, before trailing spaces.
-  const numbers = lines.map((l) => /(\d+)\s*$/.exec(l)?.[1]);
+  // `(?:^|\D)(\d+)$` after `trimEnd()` anchors the start of the digits so the regex runs in linear time.
+  const numbers = lines.map((l) => /(?:^|\D)(\d+)$/.exec(l.trimEnd())?.[1]);
   // A type guard: after it, TypeScript knows every entry is a string.
   if (!numbers.every((n): n is string => n !== undefined)) return undefined;
   return numbers.map(Number);

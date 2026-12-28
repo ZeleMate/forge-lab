@@ -97,8 +97,7 @@ export function redactRecordValue(value: unknown, opts: RedactOptions): Redactio
     target = JSON.parse(JSON.stringify(value));
     splitTitles = redactSplitInPlace(target, ctx).titleReplaced;
   }
-  const result = redactTextPass(format(target), ctx);
-  return { ...result, replaced: splitTitles + result.replaced };
+  return finishRedaction(format(target), splitTitles, ctx);
 }
 
 // Runs the same ordered pipeline on already-serialized text (e.g. a file written
@@ -125,7 +124,11 @@ export function redactRecordText(text: string, opts: RedactOptions): Redaction {
       splitTitles = stats.titleReplaced;
     }
   }
-  const result = redactTextPass(input, ctx);
+  return finishRedaction(input, splitTitles, ctx);
+}
+
+function finishRedaction(text: string, splitTitles: number, ctx: CompiledRedaction): Redaction {
+  const result = redactTextPass(text, ctx);
   return { ...result, replaced: splitTitles + result.replaced };
 }
 
@@ -135,9 +138,8 @@ function format(value: unknown): string {
 }
 
 type PreparedTitle = { chat: ChatTitle; forms: string[] };
-type CompiledRedaction = {
-  homeRegexes: RegExp[];
-  userRegex: RegExp | undefined;
+type OwnerMatchers = { homeRegexes: readonly RegExp[]; userRegex: RegExp | undefined };
+type CompiledRedaction = OwnerMatchers & {
   markRegex: RegExp | undefined;
   // Original order for `left` and `suspect` reporting; longest-first for replacement.
   prepared: PreparedTitle[];
@@ -156,8 +158,9 @@ function compileRedaction(opts: RedactOptions): CompiledRedaction {
   const homeRegexes = homePatterns(home).map((pattern) => new RegExp(`${pattern}${NOT_LONGER}`, "g"));
   const userSource = userPattern(names);
   const userRegex = userSource ? new RegExp(userSource, "g") : undefined;
+  const owner: OwnerMatchers = { homeRegexes, userRegex };
 
-  const prepared = opts.titles.map((chat) => ({ chat, forms: titleForms(chat.title, homeRegexes, userRegex) }));
+  const prepared = opts.titles.map((chat) => ({ chat, forms: titleForms(chat.title, owner) }));
   // Capturing group keeps matched placeholders at odd indices of `split()`,
   // so title passes never re-match a placeholder written by an earlier pass.
   const markRegex =
@@ -202,7 +205,7 @@ function compileRedaction(opts: RedactOptions): CompiledRedaction {
 // present (should never happen). `suspect`: ids whose long plain run is still
 // present, to check by hand.
 function redactTextPass(text: string, ctx: CompiledRedaction): Redaction {
-  let out = redactOwnerText(text, ctx.homeRegexes, ctx.userRegex);
+  let out = redactOwnerText(text, ctx);
   let replaced = 0;
   for (const { chat, forms } of ctx.ordered) {
     for (const form of forms) {
@@ -218,7 +221,7 @@ function redactTextPass(text: string, ctx: CompiledRedaction): Redaction {
   const suspect = ctx.prepared
     .filter(({ chat: { title } }) =>
       // Also as owner redaction leaves it: a title that names the owner is no longer there as it was.
-      [title, redactOwnerText(title, ctx.homeRegexes, ctx.userRegex)].some((spelled) => {
+      [title, redactOwnerText(title, ctx)].some((spelled) => {
         const run = plainRun(spelled);
         return run.length >= PLAIN_MIN && plainChunks.some((chunk) => chunk.includes(run));
       }),
@@ -250,10 +253,10 @@ function replaceOutsideMarks(
 
 // Everything that names the owner of this Mac: the home folder first, since its
 // placeholder covers the whole path, then the username wherever else it stands.
-function redactOwnerText(text: string, homeRegexes: readonly RegExp[], userRegex: RegExp | undefined): string {
+function redactOwnerText(text: string, owner: OwnerMatchers): string {
   let out = text;
-  for (const regex of homeRegexes) out = out.replace(regex, PLACEHOLDER);
-  return userRegex ? out.replace(userRegex, USER) : out;
+  for (const regex of owner.homeRegexes) out = out.replace(regex, PLACEHOLDER);
+  return owner.userRegex ? out.replace(owner.userRegex, USER) : out;
 }
 
 // `text` escaped `depth` times, as JSON writes it inside that many strings.
@@ -267,9 +270,9 @@ function escaped(text: string, depth: number): string {
 // never splits a longer one. `Set` drops the repeats: a title with no quote or
 // backslash reads the same at every depth. A title that names the owner is also
 // looked for as owner redaction leaves it, since that runs first.
-function titleForms(title: string, homeRegexes: readonly RegExp[], userRegex: RegExp | undefined): string[] {
+function titleForms(title: string, owner: OwnerMatchers): string[] {
   const forms: string[] = [];
-  for (const spelled of new Set([title, redactOwnerText(title, homeRegexes, userRegex)])) {
+  for (const spelled of new Set([title, redactOwnerText(title, owner)])) {
     for (let d = MAX_DEPTH; d >= 0; d--) {
       if (!isShort(title)) {
         forms.push(escaped(spelled, d));
