@@ -10,6 +10,7 @@ import type { Clock } from "../src/clock";
 import type { SessionsDeps } from "../src/sessions/tools";
 import { createSourceSnapshot, type SourceSnapshot } from "../src/source/snapshot";
 import { Budget } from "../src/triage/budget";
+import { createTriageJudge, type TriageJudge } from "../src/triage/judge";
 import { FakeSessionsApi } from "./sessions-fake";
 
 export const FIXTURE_TREE = join(import.meta.dir, "fixture-tree");
@@ -56,16 +57,12 @@ export function fakeClock(start = Date.parse("2026-11-01T12:00:00.000Z")): Clock
 // The app's dependencies for a test: a fixture snapshot, plus a fake TrueForge
 // and clock unless the test brings its own. Triage has no backend by default,
 // so its tools answer `unscored`.
-export function testDeps(
-  source: SourceSnapshot,
-  sessions: Partial<SessionsDeps> = {},
-  triage: Partial<AppDeps["triage"]> = {},
-): AppDeps {
-  const clock = fakeClock();
+export function testDeps(source: SourceSnapshot, sessions: Partial<SessionsDeps> = {}, triage?: TriageJudge): AppDeps {
+  const clock = sessions.clock ?? fakeClock();
   return {
     source,
     sessions: { api: new FakeSessionsApi(), clock, ...sessions },
-    triage: { decide: undefined, budget: tmpBudget(clock), ...triage },
+    triage: triage ?? createTriageJudge({ decide: undefined, budget: tmpBudget(clock) }),
   };
 }
 

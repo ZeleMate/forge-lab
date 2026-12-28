@@ -72,8 +72,8 @@ export class Budget {
 
   // Whether a call estimated at `estimateUsd` still fits under the cap, next to
   // the calls that are running. Once the cap is reached, nothing fits, not even
-  // a call estimated at $0.
-  allows(estimateUsd: number): boolean {
+  // a call estimated at $0. Private so callers must reserve rather than check-then-act.
+  private allows(estimateUsd: number): boolean {
     const taken = this.spentToday() + this.reservedUsd;
     return taken < this.capUsd && taken + estimateUsd <= this.capUsd + 1e-12;
   }

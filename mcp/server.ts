@@ -14,6 +14,7 @@ import { sdkSessionsApi } from "./src/sessions/api";
 import { openSourceSnapshot } from "./src/source/snapshot";
 import { Budget } from "./src/triage/budget";
 import { decideFromEnv } from "./src/triage/decide";
+import { createTriageJudge } from "./src/triage/judge";
 
 const started = performance.now();
 const source = openSourceSnapshot();
@@ -26,14 +27,14 @@ const budget = new Budget({
   capUsd: TRIAGE_BUDGET_USD,
   clock: systemClock,
 });
-const decide = decideFromEnv(process.env);
+const judge = createTriageJudge({ decide: decideFromEnv(process.env), budget });
 // Which backend runs, never the key itself.
-console.log(`triage: ${decide?.backend ?? "no backend (set OPENAI_API_KEY in mcp/.env)"}, $${TRIAGE_BUDGET_USD}/day`);
+console.log(`triage: ${judge.backend ?? "no backend (set OPENAI_API_KEY in mcp/.env)"}, $${TRIAGE_BUDGET_USD}/day`);
 
 const app = createApp({
   source,
   sessions: { api: sdkSessionsApi(TRUEFORGE_ORIGIN), clock: systemClock },
-  triage: { decide, budget },
+  triage: judge,
 });
 // Bun closes a connection that sends nothing for `idleTimeout` seconds (10 by
 // default). A tool reply is one JSON body at the end, so a slow call (#56's

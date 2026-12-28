@@ -28,6 +28,7 @@ import type { SessionEvent } from "../src/sessions/api";
 import { openSourceSnapshot } from "../src/source/snapshot";
 import { Budget } from "../src/triage/budget";
 import { DECISIONS_MODEL, decisionsDecide, parseDecision } from "../src/triage/decide";
+import { createTriageJudge } from "../src/triage/judge";
 import { buildScoreRequest, eventInput, LEVELS } from "../src/triage/tools";
 
 if (!process.env.OPENAI_API_KEY) {
@@ -113,7 +114,7 @@ budget.spend(0.5);
 const app = createApp({
   source,
   sessions: { api: undefined as never, clock: systemClock }, // rank_relevance never reads Sessions
-  triage: { decide: counted, budget },
+  triage: createTriageJudge({ decide: counted, budget }),
 });
 const mcp = new Client({ name: "triage-record", version: "0.0.0" });
 await mcp.connect(

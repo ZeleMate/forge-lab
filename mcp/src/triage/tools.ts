@@ -1,7 +1,7 @@
-// The triage server's two tools (#8, #17, #57). They ask a cheap judge (decide.ts)
+// The triage server's two tools (#8, #17, #57). They ask a cheap judge (judge.ts)
 // to rank Source Snapshot files for a question, or to check Session events
-// against yes/no predicates. Both cost money, so every call is checked against
-// the $0.50/day budget first, and each result shows its cost. When there's no
+// against yes/no predicates. Both cost money, so every call goes through the
+// spend-capped TriageJudge, and each result shows its cost. When there's no
 // backend, the budget is spent or a call fails, the result is `unscored` with a
 // reason, never a guess.
 
@@ -12,17 +12,15 @@ import { fitList, guarded, listCut, maxChars, ok, refuse, SourceCitation } from 
 import { createReadPolicy } from "../sessions/access";
 import type { SessionEvent, SessionsApi } from "../sessions/api";
 import { excerpt, SessionCitation, textOf } from "../sessions/project";
-import { sum } from "../sessions/shared";
 import { allEvents, EVENTS_PAGE_SIZE } from "../sessions/turns";
 import type { SourceSnapshot } from "../source/snapshot";
-import type { Budget } from "./budget";
-import { BilledCallError, type Decide, type Judged, type Level, type Question } from "./decide";
+import type { Level, Question } from "./decide";
+import type { JudgeOutcome, TriageJudge } from "./judge";
 
 export type Candidate = { path: string; text: string };
 
 export type TriageDeps = {
-  decide: Decide | undefined;
-  budget: Budget;
+  judge: TriageJudge;
   source: SourceSnapshot;
   sessions: SessionsApi;
   clock: Clock;
@@ -68,12 +66,6 @@ export const LEVELS: readonly Level[] = [
   },
 ];
 
-// What a judge call came to: its answers, or why there are none. Either way
-// with what it cost: a call can be billed and still give no usable answer.
-type Outcome =
-  { ok: true; answers: Judged["answers"]; costUsd: number } | { ok: false; reason: string; costUsd: number };
-const unjudged = (reason: string, costUsd = 0): Outcome => ({ ok: false, reason, costUsd });
-
 type Ranked = { citation: SourceCitation; score: number; level: string };
 
 // The `score` request for a pool of candidates. Candidates get short ids, so
@@ -98,55 +90,9 @@ const BudgetView = z.object({
 });
 
 export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
-  const { decide, budget } = deps;
+  const { judge } = deps;
   const policy = createReadPolicy(deps.sessions);
   const sha7 = deps.source.sha.slice(0, 7);
-
-  const budgetView = () => {
-    const s = budget.status();
-    return { day: s.day, spent_today_usd: s.spentUsd, cap_usd: s.capUsd, left_usd: s.leftUsd };
-  };
-
-  // One judged call, its cost added to the budget, or the reason it has no
-  // answers and what it cost anyway. The estimate is set aside before the call,
-  // so calls running at once can't pass the cap together.
-  async function judge(
-    input: string,
-    questions: Question[],
-    levels: readonly Level[],
-    run: (d: Decide) => Promise<Judged>,
-  ): Promise<Outcome> {
-    if (!decide) return unjudged("no triage backend: neither OPENAI_API_KEY nor OPENROUTER_API_KEY is set in mcp/.env");
-    const estimateUsd = decide.estimateUsd(input, questions, levels);
-    const reserved = budget.reserve(estimateUsd);
-    if (!reserved) {
-      const s = budget.status();
-      return unjudged(
-        `the daily triage budget is spent, or what's left doesn't cover this call ($${s.spentUsd.toFixed(4)} of $${s.capUsd.toFixed(2)} on ${s.day} UTC)`,
-      );
-    }
-    // Adds the call's cost to the budget: the estimate when the real cost is
-    // unknown or isn't a price. Logged, not thrown, when it can't be saved: a
-    // failed counter write must not discard a paid answer.
-    const settle = (costUsd: number | undefined): number => {
-      const usd = costUsd !== undefined && Number.isFinite(costUsd) && costUsd >= 0 ? costUsd : estimateUsd;
-      try {
-        reserved.settle(usd);
-      } catch (error) {
-        console.error(`triage: couldn't save $${usd} of spend: ${error instanceof Error ? error.message : error}`);
-      }
-      return usd;
-    };
-    try {
-      const judged = await run(decide);
-      return { ok: true, answers: judged.answers, costUsd: settle(judged.costUsd) };
-    } catch (error) {
-      const reason = `the ${decide.backend} call failed: ${error instanceof Error ? error.message : String(error)}`;
-      if (error instanceof BilledCallError) return unjudged(reason, settle(error.costUsd));
-      reserved.release();
-      return unjudged(reason);
-    }
-  }
 
   // The fields of a result where nothing was judged, plus whatever `extra` adds.
   function unscoredResult<P extends "source" | "observed", E extends object>(
@@ -160,7 +106,7 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       status: "unscored" as const,
       reason,
       cost_usd: costUsd,
-      budget: budgetView(),
+      budget: judge.budgetView(),
       ...(extra as E),
     };
   }
@@ -214,7 +160,7 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
         return refuse("none of the paths is a file in the snapshot", "pass paths that search_text returned");
 
       const { input, questions, id } = buildScoreRequest(candidates, args.question);
-      const result = await judge(input, questions, LEVELS, (d) => d.score(input, questions, LEVELS, signal));
+      const result = await judge.score(input, questions, LEVELS, signal);
 
       if (!result.ok)
         return ok(
@@ -246,9 +192,9 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
         fitList(
           {
             provenance: "source" as const,
-            budget: budgetView(),
+            budget: judge.budgetView(),
             status: "judged" as const,
-            judged_by: decide?.backend,
+            judged_by: judge.backend,
             unscored,
             cost_usd: result.costUsd,
           },
@@ -326,14 +272,14 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       // Every call is checked against the budget on its own, so the events
       // judged before the cap is reached keep their answers.
       const lastStart = deps.clock.now() + JUDGE_WINDOW_MS;
-      const results = await mapLimit(events, CONCURRENCY, async (e) => {
+      const results = await mapLimit(events, CONCURRENCY, async (e): Promise<JudgeOutcome> => {
         // Nobody reads the answers of a cancelled call, so don't pay for more.
-        if (signal.aborted) return unjudged("the call was cancelled");
-        if (deps.clock.now() > lastStart) return unjudged("not judged: the judge was too slow; ask for fewer events");
-        const input = eventInput(e);
-        return judge(input, args.predicates, [], (d) => d.predicate(input, args.predicates, signal));
+        if (signal.aborted) return { ok: false, reason: "the call was cancelled", costUsd: 0 };
+        if (deps.clock.now() > lastStart)
+          return { ok: false, reason: "not judged: the judge was too slow; ask for fewer events", costUsd: 0 };
+        return judge.predicate(eventInput(e), args.predicates, signal);
       });
-      const costUsd = sum(results.map((r) => r.costUsd));
+      const costUsd = results.reduce((a, b) => a + b.costUsd, 0);
       const rows = events.map((e, i) => {
         const judged = results[i];
         const answers = judged?.ok
@@ -369,9 +315,9 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
           {
             provenance: "observed" as const,
             status: "judged" as const,
-            ...(decide ? { judged_by: decide.backend } : {}),
+            ...(judge.backend ? { judged_by: judge.backend } : {}),
             cost_usd: costUsd,
-            budget: budgetView(),
+            budget: judge.budgetView(),
             ...cutField,
           },
           "events",
@@ -409,7 +355,7 @@ export function eventInput(e: SessionEvent): string {
 }
 
 // Runs `fn` over `items`, at most `limit` at a time, keeping the input's order.
-export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   // Each worker takes the next index until none are left; JavaScript runs one
