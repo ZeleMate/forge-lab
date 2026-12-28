@@ -4,7 +4,7 @@ Findings behind the closed research tickets on the [wayfinder map](https://githu
 
 | Doc | Ticket | Status |
 |---|---|---|
-| [agent-loop.md](agent-loop.md) | [#2](https://github.com/ZeleMate/forge-lab/issues/2) | Current. The core of how a turn runs; seed for the Harness Notes |
+| [agent-loop.md](agent-loop.md) | [#2](https://github.com/ZeleMate/forge-lab/issues/2) | Current. The core of how a turn runs |
 | [ui-sdk-embedding.md](ui-sdk-embedding.md) | [#4](https://github.com/ZeleMate/forge-lab/issues/4) | Current |
 | [paper-sources-mcp.md](paper-sources-mcp.md) | [#5](https://github.com/ZeleMate/forge-lab/issues/5) | **Superseded**: the paper sources are moot (Cartographer replaced Paper Scout); the MCP transport and SDK findings still hold |
 | [agents-as-code.md](agents-as-code.md) | [#6](https://github.com/ZeleMate/forge-lab/issues/6) | Current. The client package is `@truefoundry/trueforge-sdk` |
