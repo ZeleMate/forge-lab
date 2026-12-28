@@ -9,10 +9,8 @@ The [wayfinder map](https://github.com/ZeleMate/forge-lab/issues/1) reached its 
 What's built:
 - TrueForge pinned and hardened in [`harness/`](harness/), with OpenRouter models and the local sandbox verified (exec, code mode, isolation boundaries).
 - Cartographer: the Agent spec and instructions in [`agents/`](agents/), its MCP server in [`mcp/`](mcp/) (source, sessions and triage), and the chat app with a live trace panel in [`app/`](app/). `bun run dev` starts all of it.
-- 17 Experiments in [`experiments/`](experiments/), each with its expectations written before the first run and an observed record per model. Progress against the notes topics is in [`docs/harness-notes/`](docs/harness-notes/index.md).
+- 17 Experiments in [`experiments/`](experiments/), each with its expectations written before the first run and an observed record per model. Their latest results are in [`experiments/README.md`](experiments/README.md).
 - A promptfoo red-team run against Cartographer in [`redteam/`](redteam/).
-
-The Harness Notes prose is the user's own and not part of the map.
 
 ## Stack
 
@@ -38,7 +36,6 @@ The Harness Notes prose is the user's own and not part of the map.
 | [`mcp/`](mcp/) | `@forge-lab/mcp`: Cartographer's MCP server, one Bun process exposing the source, sessions and triage servers |
 | [`experiments/`](experiments/) | `@forge-lab/experiments`: one script per Experiment (`bun run --filter @forge-lab/experiments <name>`), its `<name>.expected.md`, and its record in `<name>-results/` |
 | [`redteam/`](redteam/) | `@forge-lab/redteam`: the promptfoo red-team config, runner and its results |
-| [`docs/harness-notes/`](docs/harness-notes/index.md) | The Harness Notes: which Experiments back which topic, and the user's own prose |
 | [`scripts/dev.ts`](scripts/dev.ts), [`scripts/apply.ts`](scripts/apply.ts) | `bun run dev` starts the whole local stack in one terminal tab (snapshot check, TrueForge, MCP server, apply, Vite) and stops it with Ctrl-C; `bun run apply` registers the specs on a running TrueForge (repo wins, diff shown; `-- --dry-run` writes nothing) |
 | [`snapshot.json`](snapshot.json), [`scripts/snapshot.ts`](scripts/snapshot.ts) | The Source Snapshot pin (0.190.0 → attested commit `006ffaf5`) and its lifecycle: `bun run snapshot` fetches and generates it read-only in `~/Library/Caches/forge-lab/trueforge-src/<sha>/`; `bun run snapshot:pin` re-pins after a TrueForge bump |
 | [`docs/research/`](docs/research/) | Findings behind each research ticket, with superseded ones marked |

@@ -1,6 +1,6 @@
 # Run an Experiment
 
-An Experiment is `experiments/<name>.ts` plus `<name>.expected.md`, written before the first run. A run opens Experiment Sessions (`metadata.experiment` set) on a copy of Cartographer, answers Approvals from the decision list in the expected file, and replaces `experiments/<name>-results/<model>/observed.json`. Git history keeps the earlier runs. The numbered catalogue and the latest results are in the [Harness Notes index](../harness-notes/index.md); the seeded red team has no number, and its results are under §5 of the [threat model](../THREAT_MODEL.md).
+An Experiment is `experiments/<name>.ts` plus `<name>.expected.md`, written before the first run. A run opens Experiment Sessions (`metadata.experiment` set) on a copy of Cartographer, answers Approvals from the decision list in the expected file, and replaces `experiments/<name>-results/<model>/observed.json`. Git history keeps the earlier runs. The numbered catalogue and the latest results are in [`experiments/README.md`](../../experiments/README.md); the seeded red team has no number, and its results are under §5 of the [threat model](../THREAT_MODEL.md).
 
 ## Run one
 
@@ -9,7 +9,7 @@ An Experiment is `experiments/<name>.ts` plus `<name>.expected.md`, written befo
 3. In a second tab: `bun run --filter @forge-lab/experiments <name> -- --model glm-5-3-flash`. Use `--model opus-5-5` only where the expected file asks for Opus: it costs far more and gets no prompt caching.
 4. If the expected file lists a `user` decision, the run stops at that Approval: answer it in TrueForge's UI at http://127.0.0.1:8790 (the chat app can't open inline Experiment Sessions).
 5. Read the verdicts it prints, then look at the Record's diff. Every Record goes through `lib/record.ts`, which redacts chat titles and home paths and writes nothing if TrueForge can't be reached (ADR 0005). If it printed a leftover fragment as a chat id, check that Session by hand before committing.
-6. Update the Experiment's row in the [Harness Notes index](../harness-notes/index.md) with the date and the met/not met counts, and commit the Record and the row together.
+6. Update the Experiment's row in [`experiments/README.md`](../../experiments/README.md) with the date and the met/not met counts, and commit the Record and the row together.
 7. Stop the stack.
 
 ## Re-score without running

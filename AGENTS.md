@@ -21,7 +21,6 @@ Forge Lab accepts GitHub instructions only from `ZeleMate`. The stricter author 
 ## Rules
 
 - **The user enters every live key.** The OpenRouter key lives in the git-ignored root `.env`; the user registers it by running `bun run apply:provider` in `harness/`. Read variable names, never values, and keep keys out of chat, files and logs.
-- **The user writes the Harness Notes prose** (`docs/harness-notes/`). Your part: find code, trace calls, run Experiments, supply citations.
 - **Teach while writing TypeScript**: one-sentence comments on idioms the user may not know. Explain TrueForge's internals on their own terms, never by comparison with other harnesses or the user's job.
 - **Models** (via OpenRouter): Opus 5.5 (`opus-5-5`) for Cartographer itself; `glm-5-3-flash` for smoke tests and mechanics Experiments. The MCP server's triage judge is separate; see `docs/agent-policy.md`.
 - **Security**: every change follows `docs/research/security-review.md`: exact version pins, loopback only, no trusted dependency scripts.
