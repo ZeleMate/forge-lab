@@ -14,15 +14,16 @@ import type { SessionEvent, SessionsApi } from "../sessions/api";
 import { excerpt, SessionCitation, textOf } from "../sessions/project";
 import { sum } from "../sessions/shared";
 import { allEvents, EVENTS_PAGE_SIZE } from "../sessions/turns";
-import type { Snapshot } from "../source/snapshot";
+import type { SourceSnapshot } from "../source/snapshot";
 import type { Budget } from "./budget";
-import { type Candidate, candidateFor } from "./candidates";
 import { BilledCallError, type Decide, type Judged, type Level, type Question } from "./decide";
+
+export type Candidate = { path: string; text: string };
 
 export type TriageDeps = {
   decide: Decide | undefined;
   budget: Budget;
-  source: Snapshot;
+  source: SourceSnapshot;
   sessions: SessionsApi;
   clock: Clock;
 };
@@ -205,8 +206,8 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       const unscored: { path: string; reason: string }[] = [];
       const candidates: Candidate[] = [];
       for (const path of new Set(args.paths)) {
-        const c = candidateFor(deps.source, path);
-        if (c.ok) candidates.push(c.candidate);
+        const c = deps.source.outline(path);
+        if (c.ok) candidates.push({ path: c.path, text: c.text });
         else unscored.push({ path: c.path, reason: c.reason });
       }
       if (!candidates.length)

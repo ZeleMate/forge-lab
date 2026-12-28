@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { createApp } from "../src/app";
-import type { Snapshot } from "../src/source/snapshot";
+import type { SourceSnapshot } from "../src/source/snapshot";
 import { connect, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 
 const URL_SOURCE = `http://${HOST}:${PORTS.mcp}/mcp/source`;
@@ -20,7 +20,7 @@ function post(headers: Record<string, string>, body: unknown = initialize) {
   });
 }
 
-let source: Snapshot;
+let source: SourceSnapshot;
 beforeAll(() => {
   source = fixtureSnapshot(fixtureCopy().root);
 });

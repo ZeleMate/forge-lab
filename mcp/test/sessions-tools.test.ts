@@ -5,11 +5,11 @@ import { serialization } from "@truefoundry/trueforge-sdk";
 import { collectTurns, MAX_TURNS, type SessionEvent, TooManyTurnsError, type Turn } from "../src/sessions/api";
 import { branchTo } from "../src/sessions/replay";
 import { applyConfigPatch, deepMerge } from "../src/sessions/spec";
-import type { Snapshot } from "../src/source/snapshot";
+import type { SourceSnapshot } from "../src/source/snapshot";
 import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 import { FakeSessionsApi, MODEL_NAME, SPEC } from "./sessions-fake";
 
-let source: Snapshot;
+let source: SourceSnapshot;
 beforeAll(() => {
   source = fixtureSnapshot(fixtureCopy().root);
 });

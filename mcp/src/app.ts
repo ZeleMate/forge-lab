@@ -18,7 +18,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { registerSessionsTools, type SessionsDeps } from "./sessions/tools";
 import { WriteGate } from "./sessions/write-gate";
-import type { Snapshot } from "./source/snapshot";
+import type { SourceSnapshot } from "./source/snapshot";
 import { registerSourceTools } from "./source/tools";
 import { registerTriageTools, type TriageDeps } from "./triage/tools";
 
@@ -27,7 +27,7 @@ export type Endpoint = (typeof ENDPOINTS)[number];
 
 // The triage tools also read the snapshot and Sessions, which they get from here.
 export type AppDeps = {
-  source: Snapshot;
+  source: SourceSnapshot;
   sessions: SessionsDeps;
   triage: Pick<TriageDeps, "decide" | "budget">;
 };

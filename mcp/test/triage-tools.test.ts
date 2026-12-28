@@ -4,13 +4,13 @@
 // only Experiment Sessions with each event's type in the input.
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { SessionEvent } from "../src/sessions/api";
-import type { Snapshot } from "../src/source/snapshot";
+import type { SourceSnapshot } from "../src/source/snapshot";
 import { BilledCallError, type Decide, type Judged, type Question } from "../src/triage/decide";
 import { CONCURRENCY, mapLimit } from "../src/triage/tools";
 import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps, tmpBudget } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
 
-let source: Snapshot;
+let source: SourceSnapshot;
 beforeAll(() => {
   source = fixtureSnapshot(fixtureCopy().root);
 });

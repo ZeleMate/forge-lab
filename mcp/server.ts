@@ -11,16 +11,13 @@ import { CACHE_DIR } from "@forge-lab/lib/snapshot";
 import { createApp, ENDPOINTS } from "./src/app";
 import { systemClock } from "./src/clock";
 import { sdkSessionsApi } from "./src/sessions/api";
-import { RG } from "./src/source/ripgrep";
 import { openSourceSnapshot } from "./src/source/snapshot";
 import { Budget } from "./src/triage/budget";
 import { decideFromEnv } from "./src/triage/decide";
 
 const started = performance.now();
-if (!RG) throw new Error("ripgrep (rg) isn't on PATH; install it with `brew install ripgrep`");
 const source = openSourceSnapshot();
-const files = source.project.getSourceFiles().length;
-console.log(`source: ${source.version} @ ${source.sha.slice(0, 7)}, ${files} files indexed`);
+console.log(`source: ${source.version} @ ${source.sha.slice(0, 7)}, ${source.filesIndexed} files indexed`);
 
 // #8's cap. The counter sits next to the Source Snapshot cache, outside the repo.
 const TRIAGE_BUDGET_USD = 0.5;

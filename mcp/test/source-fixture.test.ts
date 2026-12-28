@@ -4,17 +4,20 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
+import type { SourceSnapshot } from "../src/source/snapshot";
 import { call, connect, FIXTURE_SHA, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 
 const SHA7 = FIXTURE_SHA.slice(0, 7);
 let client: Client;
+let snapshot: SourceSnapshot;
 let outside: string;
 let root: string;
 beforeAll(async () => {
   const copy = fixtureCopy();
   outside = copy.outside;
   root = copy.root;
-  ({ client } = await connect(testDeps(fixtureSnapshot(copy.root)), "source"));
+  snapshot = fixtureSnapshot(copy.root);
+  ({ client } = await connect(testDeps(snapshot), "source"));
 });
 
 describe("refusals", () => {
@@ -25,9 +28,23 @@ describe("refusals", () => {
   });
 
   test("read_file refuses an absolute path", async () => {
-    const r = await call(client, "read_file", { path: outside });
+    for (const path of [outside, "/etc/passwd"]) {
+      const r = await call(client, "read_file", { path });
+      expect(r.isError, path).toBe(true);
+      expect(r.text, path).toStartWith("refused: absolute paths aren't allowed");
+    }
+  });
+
+  test("read_file refuses a NUL byte in the path", async () => {
+    const r = await call(client, "read_file", { path: "packages/trueforge/src/server.ts\0" });
     expect(r.isError).toBe(true);
-    expect(r.text).toStartWith("refused: absolute paths aren't allowed");
+    expect(r.text).toStartWith("refused: the path contains a NUL byte");
+  });
+
+  test("read_file refuses a path that doesn't exist", async () => {
+    const r = await call(client, "read_file", { path: "packages/nope.ts" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toStartWith("refused: packages/nope.ts doesn't exist in the snapshot");
   });
 
   test("read_file refuses a symlink that leads out of the root", async () => {
@@ -42,11 +59,26 @@ describe("refusals", () => {
     expect(r.text).toStartWith("refused: packages/trueforge/src is a directory");
   });
 
-  test("search_text refuses an absolute or climbing glob", async () => {
-    for (const glob of ["/etc/*", "../*", "!../*"]) {
+  test("read_file refuses out-of-range line bounds", async () => {
+    const pastEnd = await call(client, "read_file", { path: "packages/trueforge/src/server.ts", start_line: 999 });
+    expect(pastEnd.isError).toBe(true);
+    expect(pastEnd.text).toStartWith("refused: packages/trueforge/src/server.ts has only");
+    const reversed = await call(client, "read_file", {
+      path: "packages/trueforge/src/server.ts",
+      start_line: 4,
+      end_line: 2,
+    });
+    expect(reversed.isError).toBe(true);
+    expect(reversed.text).toStartWith("refused: end_line is before start_line");
+  });
+
+  test("search_text refuses an absolute, climbing or NUL-byte glob", async () => {
+    for (const glob of ["/etc/*", "../*", "!../*", "packages/../../x", "packages/\0*.ts", "!\0*"]) {
       const r = await call(client, "search_text", { pattern: "secret", globs: [glob] });
       expect(r.isError, glob).toBe(true);
     }
+    const nul = await call(client, "search_text", { pattern: "secret", globs: ["packages/\0*.ts"] });
+    expect(nul.text).toStartWith("refused: the glob contains a NUL byte");
   });
 
   test("search_text doesn't follow the symlink out of the root", async () => {
@@ -179,6 +211,31 @@ describe("results", () => {
     ]);
   });
 
+  test("search_text accepts a relative glob and filters matches to it", async () => {
+    const r = await call(client, "search_text", {
+      pattern: "startLoop",
+      globs: ["packages/trueforge-core/**/*.ts"],
+    });
+    expect(r.isError).toBe(false);
+    const paths = r.data.matches.map((m: { citation: { path: string } }) => m.citation.path);
+    expect(paths.length).toBeGreaterThan(0);
+    for (const p of paths) expect(p).toStartWith("packages/trueforge-core/");
+  });
+
+  test("read_file reads a valid relative path inside the snapshot", async () => {
+    const path = "packages/trueforge/src/server.ts";
+    const r = await call(client, "read_file", { path, start_line: 1, end_line: 2 });
+    expect(r.isError).toBe(false);
+    expect(r.data).toMatchObject({
+      provenance: "source",
+      citation: { path, line: 1, sha: SHA7 },
+      start_line: 1,
+      end_line: 2,
+      truncated: false,
+    });
+    expect(r.data.text).toContain("    1| import { startLoop }");
+  });
+
   test("read_file cuts lines to fit max_chars and says so", async () => {
     const path = "packages/trueforge-core/src/core/events.ts";
     const r = await call(client, "read_file", { path, start_line: 2, max_chars: 1000 });
@@ -186,5 +243,31 @@ describe("results", () => {
     expect(r.data.end_line).toBeLessThan(r.data.total_lines);
     expect(r.text.length).toBeLessThanOrEqual(1000);
     expect(r.data.citation).toEqual({ path, line: 2, sha: SHA7 });
+  });
+
+  test("outline summarizes indexed files, falls back for non-indexed ones, and confines paths", () => {
+    const loop = snapshot.outline("packages/trueforge-core/src/core/loop.ts");
+    expect(loop.ok).toBe(true);
+    if (loop.ok) {
+      expect(loop.path).toBe("packages/trueforge-core/src/core/loop.ts");
+      expect(loop.text).toContain("// The loop that runs Turns.");
+      expect(loop.text).toContain("export class Loop");
+      expect(loop.text).toContain("export function startLoop(): Loop");
+      expect(loop.text).not.toContain("return turns + 1");
+    }
+
+    const readme = snapshot.outline("README.md");
+    expect(readme.ok).toBe(true);
+    if (readme.ok) expect(readme.text).toContain("README.md\nA tiny imitation");
+
+    for (const bad of [
+      "packages/../../outside.ts",
+      "/etc/passwd",
+      "packages/trueforge/src/escape.ts",
+      "README.md\0",
+      "packages/trueforge/src",
+    ]) {
+      expect(snapshot.outline(bad).ok, bad).toBe(false);
+    }
   });
 });

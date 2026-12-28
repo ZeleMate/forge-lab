@@ -4,11 +4,11 @@
 import { beforeAll, expect, test } from "bun:test";
 import { replayRunner } from "../src/sessions/replay";
 import { WriteGate } from "../src/sessions/write-gate";
-import type { Snapshot } from "../src/source/snapshot";
+import type { SourceSnapshot } from "../src/source/snapshot";
 import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
 
-let source: Snapshot;
+let source: SourceSnapshot;
 beforeAll(() => {
   source = fixtureSnapshot(fixtureCopy().root);
 });

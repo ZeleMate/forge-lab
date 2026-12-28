@@ -9,7 +9,7 @@
 
 import { performance } from "node:perf_hooks";
 // The `.ts` extension is spelled out because Node's ESM loader needs it; Bun accepts it too.
-import { findDeclaration, findReferences, importHealth, openIndex, typeOf } from "./lib/source-index.ts";
+import { createCodeIndex } from "../../mcp/src/source/code-index.ts";
 
 // Representative symbols: the loop's core class, a capability, the subagent
 // capability, a session handle, and a function in the server package whose
@@ -46,7 +46,7 @@ function warm(fn: () => unknown): number {
   return median(Array.from({ length: WARM_REPEATS }, () => timed(fn).ms));
 }
 
-const load = timed(() => openIndex(root));
+const load = timed(() => createCodeIndex(root));
 const index = load.result;
 const rssAfterLoad = mb();
 
@@ -55,28 +55,31 @@ const perSymbol: Record<string, Record<string, ToolTiming | string>> = {};
 const order: string[] = []; // which call came first, so "first query" is unambiguous
 
 for (const name of SYMBOLS) {
-  const decl = timed(() => findDeclaration(index, name));
+  const decl = timed(() => index.findDeclarations(name));
   const target = decl.result[0];
   perSymbol[name] = {
-    find_declaration: { firstMs: decl.ms, warmMs: warm(() => findDeclaration(index, name)), count: decl.result.length },
+    find_declaration: { firstMs: decl.ms, warmMs: warm(() => index.findDeclarations(name)), count: decl.result.length },
   };
   order.push(`find_declaration:${name}`);
   if (!target) continue;
 
-  const refs = timed(() => findReferences(index, target.path, target.line, target.column));
+  const refs = timed(() => index.findReferences(target.path, target.line, target.column));
+  if (!refs.result.ok) throw new Error(refs.result.reason);
+  const refList = refs.result.references;
   perSymbol[name].find_references = {
     firstMs: refs.ms,
-    warmMs: warm(() => findReferences(index, target.path, target.line, target.column)),
-    count: refs.result.length,
+    warmMs: warm(() => index.findReferences(target.path, target.line, target.column)),
+    count: refList.length,
   };
   order.push(`find_references:${name}`);
 
   // type_of at a usage in another file, which is what the agent will usually ask about.
-  const usage = refs.result.find((r) => !r.isDefinition && r.path !== target.path) ?? target;
-  const type = timed(() => typeOf(index, usage.path, usage.line, usage.column));
+  const usage = refList.find((r) => !r.isDefinition && r.path !== target.path) ?? target;
+  const type = timed(() => index.typeOf(usage.path, usage.line, usage.column));
+  if (!type.result.ok) throw new Error(type.result.reason);
   perSymbol[name].type_of = {
     firstMs: type.ms,
-    warmMs: warm(() => typeOf(index, usage.path, usage.line, usage.column)),
+    warmMs: warm(() => index.typeOf(usage.path, usage.line, usage.column)),
     count: 1,
   };
   perSymbol[name].type_of_sample =
@@ -93,21 +96,22 @@ const rssAfterQueries = mb();
 const STRESS = ["Database", "RequestErrorResponseSchema"] as const;
 const stress: Record<string, { ms: number; count: number }> = {};
 for (const name of STRESS) {
-  const target = findDeclaration(index, name)[0];
+  const target = index.findDeclarations(name)[0];
   if (!target) continue;
-  const refs = timed(() => findReferences(index, target.path, target.line, target.column));
-  stress[`find_references:${name}`] = { ms: refs.ms, count: refs.result.length };
+  const refs = timed(() => index.findReferences(target.path, target.line, target.column));
+  if (!refs.result.ok) throw new Error(refs.result.reason);
+  stress[`find_references:${name}`] = { ms: refs.ms, count: refs.result.references.length };
 }
-const check = timed(() => index.project.getPreEmitDiagnostics());
-stress.full_check = { ms: check.ms, count: check.result.length };
+const check = timed(() => index.preEmitDiagnosticCount());
+stress.full_check = { ms: check.ms, count: check.result };
 const rssAfterFullCheck = mb();
 
-const health = importHealth(index); // outside all timings
+const health = index.importHealth(); // outside all timings
 
 console.log(
   JSON.stringify({
     runtime: typeof Bun === "undefined" ? `node ${process.version}` : `bun ${Bun.version}`,
-    files: index.project.getSourceFiles().length,
+    files: index.filesIndexed,
     loadMs: load.ms,
     rssAfterLoadMb: rssAfterLoad,
     rssAfterQueriesMb: rssAfterQueries,

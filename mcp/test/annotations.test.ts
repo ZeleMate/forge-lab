@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import type { ToolAnnotations } from "@modelcontextprotocol/server";
 import { ENDPOINTS, type Endpoint } from "../src/app";
 import { CHAT_READ_TOOLS } from "../src/sessions/shared";
-import type { Snapshot } from "../src/source/snapshot";
+import type { SourceSnapshot } from "../src/source/snapshot";
 import { connect, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 
 const READ: ToolAnnotations = {
@@ -54,7 +54,7 @@ const EXPECTED: Record<Endpoint, Record<string, ToolAnnotations>> = {
   },
 };
 
-let source: Snapshot;
+let source: SourceSnapshot;
 beforeAll(() => {
   source = fixtureSnapshot(fixtureCopy().root);
 });
