@@ -11,7 +11,8 @@
     "./snapshot": "./snapshot.ts",
     "./record": "./record.ts",
     "./open-actions": "./open-actions.ts",
-    "./tool-calls": "./tool-calls.ts"
+    "./tool-calls": "./tool-calls.ts",
+    "./csp": "./csp.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
