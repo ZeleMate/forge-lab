@@ -18,18 +18,19 @@ import {
 } from "@modelcontextprotocol/server";
 import { registerSessionsTools, type SessionsDeps } from "./sessions/tools";
 import { WriteGate } from "./sessions/write-gate";
-import type { Snapshot } from "./source/snapshot";
+import type { SourceSnapshot } from "./source/snapshot";
 import { registerSourceTools } from "./source/tools";
-import { registerTriageTools, type TriageDeps } from "./triage/tools";
+import type { TriageJudge } from "./triage/judge";
+import { registerTriageTools } from "./triage/tools";
 
 export const ENDPOINTS = ["source", "sessions", "triage"] as const;
 export type Endpoint = (typeof ENDPOINTS)[number];
 
 // The triage tools also read the snapshot and Sessions, which they get from here.
 export type AppDeps = {
-  source: Snapshot;
+  source: SourceSnapshot;
   sessions: SessionsDeps;
-  triage: Pick<TriageDeps, "decide" | "budget">;
+  triage: TriageJudge;
 };
 
 // DNS-rebinding guard: a web page can make the browser send requests to
@@ -57,7 +58,7 @@ export function createApp(deps: AppDeps) {
     triage: () => {
       const server = new McpServer({ name: "cartographer-triage", version: deps.source.version });
       registerTriageTools(server, {
-        ...deps.triage,
+        judge: deps.triage,
         source: deps.source,
         sessions: deps.sessions.api,
         clock: deps.sessions.clock,

@@ -4,11 +4,11 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import type { Client } from "@modelcontextprotocol/client";
 import type { Metadata } from "../src/sessions/api";
-import type { Snapshot } from "../src/source/snapshot";
+import type { SourceSnapshot } from "../src/source/snapshot";
 import { call, connect, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
 
-let source: Snapshot;
+let source: SourceSnapshot;
 beforeAll(() => {
   source = fixtureSnapshot(fixtureCopy().root);
 });

@@ -1,6 +1,8 @@
 // Text search over the snapshot with ripgrep: strings, config keys, docs, YAML,
 // tests, anything outside the ts-morph index (#22: ripgrep first, ts-morph for meaning).
 
+import { isAbsolute } from "node:path";
+
 export type Hit = { path: string; line: number; text: string; before: string[]; after: string[] };
 export type SearchOptions = {
   pattern: string;
@@ -9,14 +11,30 @@ export type SearchOptions = {
   globs: string[];
   context: number;
 };
-export type SearchResult = { ok: true; hits: Hit[]; limitReached: boolean } | { ok: false; reason: string };
+export type SearchResult =
+  { ok: true; hits: Hit[]; limitReached: boolean } | { ok: false; reason: string; hint: string };
 
 const MAX_LINE = 200; // characters kept per line; minified files have huge ones
 
 // Resolved from PATH once, at import: `bun run dev` passes the shell's PATH on,
-// CI installs a pinned ripgrep into /usr/local/bin. server.ts refuses to start
-// without it (#32: no degraded mode); the check in `search` covers other callers.
-export const RG = Bun.which("rg");
+// CI installs a pinned ripgrep into /usr/local/bin. openSourceSnapshot() calls
+// requireRipgrep() before the server listens (#32: no degraded mode).
+const RG = Bun.which("rg");
+
+export function requireRipgrep(): void {
+  if (!RG) throw new Error("ripgrep (rg) isn't on PATH; install it with `brew install ripgrep`");
+}
+
+// ripgrep globs only filter what it finds under the search root, so they can't
+// widen the search; refusing these still keeps the model's intent obvious.
+// Returns the reason it's refused, or undefined when it's fine.
+function checkGlob(glob: string): string | undefined {
+  const bare = glob.replace(/^!/, ""); // a leading `!` excludes; check what follows
+  if (bare.includes("\0")) return "the glob contains a NUL byte";
+  if (isAbsolute(bare)) return "absolute globs aren't allowed";
+  if (bare.split("/").includes("..")) return "globs can't contain `..`";
+  return undefined;
+}
 
 // What `rg --json` prints, one object per line; only the fields read here.
 type RgLine = {
@@ -25,7 +43,16 @@ type RgLine = {
 };
 
 export async function search(root: string, opts: SearchOptions, limit: number): Promise<SearchResult> {
-  if (!RG) return { ok: false, reason: "ripgrep (rg) isn't installed on the MCP server's PATH" };
+  for (const glob of opts.globs) {
+    const bad = checkGlob(glob);
+    if (bad) return { ok: false, reason: `${bad} (${glob})`, hint: "a glob relative to the snapshot root" };
+  }
+  if (!RG)
+    return {
+      ok: false,
+      reason: "ripgrep (rg) isn't installed on the MCP server's PATH",
+      hint: "install ripgrep (`brew install ripgrep`)",
+    };
   const args = [
     "--json",
     "--no-config", // ignore any RIPGREP_CONFIG_PATH the environment might set
@@ -85,7 +112,11 @@ export async function search(root: string, opts: SearchOptions, limit: number): 
   // ripgrep exits 0 with matches, 1 with none, 2 on errors such as a bad regex.
   if (!limitReached && code === 2) {
     const stderr = (await new Response(proc.stderr).text()).trim().split("\n").slice(0, 3).join(" ");
-    return { ok: false, reason: `ripgrep failed: ${stderr}` };
+    return {
+      ok: false,
+      reason: `ripgrep failed: ${stderr}`,
+      hint: opts.regex ? "check the regex, or set regex: false" : "a simpler pattern",
+    };
   }
   return { ok: true, hits, limitReached };
 }

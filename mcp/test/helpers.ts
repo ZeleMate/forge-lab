@@ -1,6 +1,6 @@
 // Shared test setup (#54): fixture trees, snapshots and an in-process MCP client.
 
-import { cpSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
@@ -8,8 +8,9 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { type AppDeps, createApp, type Endpoint } from "../src/app";
 import type { Clock } from "../src/clock";
 import type { SessionsDeps } from "../src/sessions/tools";
-import { buildProject, type Snapshot } from "../src/source/snapshot";
+import { createSourceSnapshot, type SourceSnapshot } from "../src/source/snapshot";
 import { Budget } from "../src/triage/budget";
+import { createTriageJudge, type TriageJudge } from "../src/triage/judge";
 import { FakeSessionsApi } from "./sessions-fake";
 
 export const FIXTURE_TREE = join(import.meta.dir, "fixture-tree");
@@ -27,18 +28,15 @@ export function fixtureCopy(): { root: string; outside: string } {
   return { root, outside };
 }
 
-// A Snapshot over a fixture copy, built the way production builds one but
+// A SourceSnapshot over a fixture copy, built the way production builds one
 // without `openSnapshot()`'s pin and manifest check.
-export function fixtureSnapshot(root: string): Snapshot {
-  const real = realpathSync(root);
-  return {
-    root: real,
+export function fixtureSnapshot(root: string): SourceSnapshot {
+  return createSourceSnapshot(root, {
     version: "0.0.0-fixture",
     sha: FIXTURE_SHA,
     tagSha: null,
     fetchedAt: "2026-01-01T00:00:00.000Z",
-    project: buildProject(real),
-  };
+  });
 }
 
 // A clock whose `sleep` returns at once and moves `now` forward, so a test
@@ -59,16 +57,12 @@ export function fakeClock(start = Date.parse("2026-11-01T12:00:00.000Z")): Clock
 // The app's dependencies for a test: a fixture snapshot, plus a fake TrueForge
 // and clock unless the test brings its own. Triage has no backend by default,
 // so its tools answer `unscored`.
-export function testDeps(
-  source: Snapshot,
-  sessions: Partial<SessionsDeps> = {},
-  triage: Partial<AppDeps["triage"]> = {},
-): AppDeps {
-  const clock = fakeClock();
+export function testDeps(source: SourceSnapshot, sessions: Partial<SessionsDeps> = {}, triage?: TriageJudge): AppDeps {
+  const clock = sessions.clock ?? fakeClock();
   return {
     source,
     sessions: { api: new FakeSessionsApi(), clock, ...sessions },
-    triage: { decide: undefined, budget: tmpBudget(clock), ...triage },
+    triage: triage ?? createTriageJudge({ decide: undefined, budget: tmpBudget(clock) }),
   };
 }
 

@@ -5,19 +5,16 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serialization } from "@truefoundry/trueforge-sdk";
-import { type SessionEvent, traceRows } from "./event-rows";
-import { sessionIdFromPath } from "./session-url";
+import { nextReadMs } from "./hooks";
 import {
-  eventsPollMs,
-  isLive,
-  needsPreviousTurn,
-  nextReadMs,
   POLL_MS,
-  pendingActions,
+  presentTurn,
+  type SessionEvent,
+  sessionIdFromPath,
+  type Turn,
   type TurnState,
-  turnPhase,
-  waitingText,
-} from "./turn-view";
+  turnPolling,
+} from "./model";
 
 type Recorded = {
   turns: Record<string, { state: TurnState }>;
@@ -33,13 +30,30 @@ const newest = readdirSync(DIR)
 if (!newest) throw new Error(`no fixtures in ${DIR}`);
 const recorded = JSON.parse(readFileSync(join(DIR, newest), "utf8")) as Recorded;
 
-// Looks a recording up by key and fails loudly, since indexing gives `T | undefined`.
-function must<T>(value: T | undefined, what: string): T {
-  if (value === undefined) throw new Error(`missing ${what}`);
+// Looks a value up and fails loudly, stripping both null and undefined from its type.
+function must<T>(value: T | null | undefined, what: string): T {
+  if (value == null) throw new Error(`missing ${what}`);
   return value;
 }
 
 const CREATED_AT = "2026-11-08T10:00:00.000Z";
+const DONE_STATE: TurnState = { status: "done", completedAt: CREATED_AT, output: null, requiredActions: [] };
+
+// Minimal Turn factory for tests that only vary state, ids or legacy input.
+function makeTurn(
+  state: TurnState,
+  extra: Partial<Pick<Turn, "id" | "previousTurnId" | "input">> = {},
+): Pick<Turn, "id" | "state" | "previousTurnId" | "input"> {
+  return {
+    id: extra.id ?? "turn-00001234",
+    previousTurnId: extra.previousTurnId ?? null,
+    input: extra.input,
+    state,
+  };
+}
+
+const DONE_TURN = makeTurn(DONE_STATE);
+const PAUSED_TURN = makeTurn({ status: "paused" });
 
 // A Turn that waited on an Approval before TrueForge 0.185: `done`, with the
 // request in `requiredActions`, and answered by the Turn after it. Written by
@@ -93,41 +107,6 @@ const resumedUpdate = {
   state: { status: "running" },
 } as SessionEvent;
 
-describe("turnPhase", () => {
-  test("a paused Turn is waiting", () => {
-    expect(turnPhase({ status: "paused" } as TurnState)).toBe("waiting");
-  });
-
-  test("the recorded Approval wait (TrueForge 0.188) is paused, waiting on its one request", () => {
-    const { state } = must(recorded.turns.pending, "pending Turn");
-    expect(state.status).toBe("paused");
-    expect(turnPhase(state)).toBe("waiting");
-    expect(pendingActions(must(recorded.events.pending, "pending events"))).toHaveLength(1);
-  });
-
-  test("a 0.184 Approval wait (`done` with requiredActions) reads as done", () => {
-    // On 0.185+ the migration made every unanswered one `paused`, so a `done` one was answered.
-    expect(turnPhase(LEGACY_WAIT)).toBe("done");
-  });
-
-  test("a status the SDK doesn't know isn't reported as finished", () => {
-    expect(turnPhase({ status: "brand-new" } as unknown as TurnState)).toBe("unknown");
-  });
-});
-
-describe("what a paused Turn waits on comes from its events", () => {
-  test("the request is open until its answer lands in the same Turn", () => {
-    expect(pendingActions([approvalRequired, pausedUpdate]).map((a) => a.toolCallId)).toEqual(["c1"]);
-    expect(pendingActions([approvalRequired, pausedUpdate, approvalAnswer, resumedUpdate])).toEqual([]);
-  });
-
-  test("only a Turn from before 0.185 that answered an Approval needs its parent's events", () => {
-    expect(needsPreviousTurn([{ type: "user.message" }])).toBe(false);
-    expect(needsPreviousTurn(undefined)).toBe(false);
-    expect(needsPreviousTurn([{ type: "user.tool_approval" }])).toBe(true);
-  });
-});
-
 function toolCall(id: string, name: string, args: string) {
   return { id, type: "function", function: { name, arguments: args }, toolInfo: { type: "truefoundry-system", name } };
 }
@@ -136,7 +115,115 @@ function callingModel(id: string, calls: ReturnType<typeof toolCall>[]): Session
   return { type: "model.message", id, createdAt: CREATED_AT, threadId: "main", toolCalls: calls } as SessionEvent;
 }
 
-describe("tool names", () => {
+describe("presentTurn: phase, labels, waiting notes and errors", () => {
+  test("a paused Turn is waiting, and shortens its id and previousTurnId to 8 chars", () => {
+    const view = presentTurn(
+      makeTurn(
+        { status: "paused" },
+        { id: "01m6ra7cpk853g5rqq1h6gafvv", previousTurnId: "01m6ra7cpk853g5rqq99887766" },
+      ),
+      null,
+    );
+    expect(view.phase).toBe("waiting");
+    expect(view.idLabel).toBe("1h6gafvv");
+    expect(view.previousIdLabel).toBe("99887766");
+    expect(view.waitingNote).toStartWith("Paused, waiting on the user.");
+    expect(view.errorMessage).toBeNull();
+    expect(view.rows).toBeNull();
+  });
+
+  test("the recorded Approval wait (TrueForge 0.188) is paused, waiting on its one request", () => {
+    const { state } = must(recorded.turns.pending, "pending Turn");
+    const events = must(recorded.events.pending, "pending events");
+    expect(state.status).toBe("paused");
+    const view = presentTurn(makeTurn(state), events);
+    expect(view.phase).toBe("waiting");
+    expect(view.waitingNote).toBe("Paused, waiting on 1 action. The answer resumes this same Turn.");
+  });
+
+  test("a 0.184 Approval wait (`done` with requiredActions) reads as done", () => {
+    // On 0.185+ the migration made every unanswered one `paused`, so a `done` one was answered.
+    const view = presentTurn(makeTurn(LEGACY_WAIT), null);
+    expect(view.phase).toBe("done");
+    expect(view.waitingNote).toBeNull();
+  });
+
+  test("a status the SDK doesn't know isn't reported as finished", () => {
+    const view = presentTurn(makeTurn({ status: "brand-new" } as unknown as TurnState), null);
+    expect(view.phase).toBe("unknown");
+    expect(view.waitingNote).toBeNull();
+    expect(view.errorMessage).toBeNull();
+  });
+
+  test("an errored Turn surfaces its errorMessage, and non-errored Turns leave it null", () => {
+    const errored = presentTurn(makeTurn({ status: "error", completedAt: CREATED_AT, message: "provider 502" }), null);
+    expect(errored.phase).toBe("error");
+    expect(errored.errorMessage).toBe("provider 502");
+    expect(presentTurn(DONE_TURN, null).errorMessage).toBeNull();
+  });
+
+  test("a paused Turn tracks open requests until their answers land in the same Turn", () => {
+    const waitingOne = presentTurn(PAUSED_TURN, [approvalRequired, pausedUpdate]);
+    expect(waitingOne.waitingNote).toBe("Paused, waiting on 1 action. The answer resumes this same Turn.");
+
+    const twoRequired = {
+      ...approvalRequired,
+      toolCalls: [
+        { id: "c1", sourceEventId: "p1" },
+        { id: "c2", sourceEventId: "p1" },
+      ],
+    } as SessionEvent;
+    expect(presentTurn(PAUSED_TURN, [twoRequired]).waitingNote).toBe(
+      "Paused, waiting on 2 actions. The answer resumes this same Turn.",
+    );
+
+    const answered = presentTurn(PAUSED_TURN, [approvalRequired, pausedUpdate, approvalAnswer, resumedUpdate]);
+    expect(answered.waitingNote).toBe("Answered, resuming this Turn.");
+  });
+
+  // Events read before the pause hold no request, which isn't the same as an answered one.
+  test("a paused Turn doesn't say answered before a request has been seen", () => {
+    expect(presentTurn(PAUSED_TURN, null).waitingNote).toStartWith("Paused, waiting on the user.");
+    expect(presentTurn(PAUSED_TURN, [modelMessage("m1", 5)]).waitingNote).toStartWith("Paused, waiting on the user.");
+  });
+
+  test("a finished Turn never shows a waiting note, even if its events include a request", () => {
+    expect(presentTurn(DONE_TURN, [approvalRequired]).waitingNote).toBeNull();
+  });
+});
+
+describe("turnPolling", () => {
+  test("a running Turn is polled", () => {
+    expect(turnPolling(makeTurn({ status: "running" })).eventsPollMs).toBe(POLL_MS);
+  });
+
+  test("a paused Turn is polled: its answer and the rest of its run land in it", () => {
+    expect(turnPolling(PAUSED_TURN).eventsPollMs).toBe(POLL_MS);
+  });
+
+  test("a finished Turn isn't polled, a 0.184 Approval wait included", () => {
+    expect(turnPolling(makeTurn(LEGACY_WAIT)).eventsPollMs).toBeNull();
+  });
+
+  test("the recorded paused Turn is polled", () => {
+    expect(turnPolling(makeTurn(must(recorded.turns.pending, "pending Turn").state)).eventsPollMs).toBe(POLL_MS);
+  });
+
+  test.each(["error", "cancelled"])("a %s Turn isn't polled", (status) => {
+    expect(turnPolling(makeTurn({ status } as TurnState)).eventsPollMs).toBeNull();
+  });
+
+  test("only a Turn from before 0.185 that answered an Approval needs its parent's events", () => {
+    const legacyInput = [{ type: "user.tool_approval" }] as unknown as Turn["input"];
+    const userInput = [{ type: "user.message" }] as unknown as Turn["input"];
+    expect(turnPolling(makeTurn(DONE_STATE, { previousTurnId: "t1", input: userInput })).previousTurnId).toBeNull();
+    expect(turnPolling(makeTurn(DONE_STATE, { previousTurnId: "t1" })).previousTurnId).toBeNull();
+    expect(turnPolling(makeTurn(DONE_STATE, { previousTurnId: "t1", input: legacyInput })).previousTurnId).toBe("t1");
+    expect(turnPolling(makeTurn(DONE_STATE, { previousTurnId: null, input: legacyInput })).previousTurnId).toBeNull();
+  });
+});
+
+describe("presentTurn rows: tool names", () => {
   const FORK_ARGS = '{"mcp_server":"sessions","tool_name":"fork_turn","input":{}}';
 
   test("a deferred call shows the tool it runs, not just the call_tool meta-tool", () => {
@@ -150,7 +237,7 @@ describe("tool names", () => {
         toolCalls: [{ id: "c1", sourceEventId: "m1" }],
       } as SessionEvent,
     ];
-    const rows = traceRows(events);
+    const rows = must(presentTurn(DONE_TURN, events).rows, "rows");
     expect(rows[0]?.label).toBe("Model calls fork_turn via call_tool");
     expect(rows[1]?.label).toBe("Approval needed: fork_turn via call_tool");
   });
@@ -158,7 +245,10 @@ describe("tool names", () => {
   test.each(["not json", "null", "[]", '{"tool_name":7}', '{"other":"x"}'])(
     "model-written call_tool arguments that don't parse fall back to the plain name: %s",
     (args) => {
-      const [row] = traceRows([callingModel("m1", [toolCall("c1", "call_tool", args)])]);
+      const [row] = must(
+        presentTurn(DONE_TURN, [callingModel("m1", [toolCall("c1", "call_tool", args)])]).rows,
+        "rows",
+      );
       expect(row?.label).toBe("Model calls call_tool");
     },
   );
@@ -185,64 +275,40 @@ describe("tool names", () => {
         content: "{}",
       } as SessionEvent,
     ];
-    const rows = traceRows(events, previous);
+    const rows = must(presentTurn(DONE_TURN, events, previous).rows, "rows");
     expect(rows.map((row) => row.id)).toEqual(["e1", "e2"]); // the previous Turn adds names, not rows
     expect(rows[0]?.detail).toBe("fork_turn via call_tool: allowed");
     expect(rows[1]?.label).toBe("Tool response: fork_turn via call_tool");
   });
 });
 
-describe("which Turns get polled", () => {
-  test("a running Turn is polled", () => {
-    const state = { status: "running" } as TurnState;
-    expect(isLive(state)).toBe(true);
-    expect(eventsPollMs(state)).toBe(1500);
-  });
-
-  test("a paused Turn is polled: its answer and the rest of its run land in it", () => {
-    const state = { status: "paused" } as TurnState;
-    expect(isLive(state)).toBe(true);
-    expect(eventsPollMs(state)).toBe(1500);
-  });
-
-  test("a finished Turn isn't polled, a 0.184 Approval wait included", () => {
-    expect(isLive(LEGACY_WAIT)).toBe(false);
-    expect(eventsPollMs(LEGACY_WAIT)).toBeNull();
-  });
-
-  test("the recorded paused Turn is polled", () => {
-    expect(isLive(must(recorded.turns.pending, "pending Turn").state)).toBe(true);
-  });
-
-  test.each(["error", "cancelled"])("a %s Turn isn't polled", (status) => {
-    expect(eventsPollMs({ status } as TurnState)).toBeNull();
-  });
-});
-
-describe("traceRows", () => {
+describe("presentTurn rows: events", () => {
   test("an Approval pause names the tool, even though the event only carries its call id", () => {
-    const rows = traceRows(must(recorded.events.pending, "pending events"));
+    const rows = must(presentTurn(PAUSED_TURN, must(recorded.events.pending, "pending events")).rows, "rows");
     const pause = rows.find((row) => row.label.startsWith("Approval needed"));
     expect(pause?.kind).toBe("approval");
     expect(pause?.label).toBe("Approval needed: source_status");
   });
 
   test("a model call lists its tools, and tool responses are named from it", () => {
-    const rows = traceRows(must(recorded.events["iteration-limit"], "iteration-limit events"));
+    const rows = must(
+      presentTurn(DONE_TURN, must(recorded.events["iteration-limit"], "iteration-limit events")).rows,
+      "rows",
+    );
     expect(rows.some((row) => row.kind === "model" && row.label.startsWith("Model calls source_status"))).toBe(true);
     expect(rows.some((row) => row.kind === "tool" && row.label === "Tool response: source_status")).toBe(true);
   });
 
   test("every recorded event becomes a row, in order", () => {
     for (const events of Object.values(recorded.events)) {
-      const rows = traceRows(events);
+      const rows = must(presentTurn(DONE_TURN, events).rows, "rows");
       expect(rows.map((row) => row.id)).toEqual(events.map((event) => event.id));
     }
   });
 
   test("a pause, its answer and the resume are rows of the same Turn", () => {
     const events = [callingModel("p1", [toolCall("c1", "fork_turn", "{}")]), approvalRequired, pausedUpdate];
-    const rows = traceRows([...events, approvalAnswer, resumedUpdate]);
+    const rows = must(presentTurn(DONE_TURN, [...events, approvalAnswer, resumedUpdate]).rows, "rows");
     expect(rows.map((row) => row.label)).toEqual([
       "Model calls fork_turn",
       "Approval needed: fork_turn",
@@ -255,23 +321,26 @@ describe("traceRows", () => {
   });
 
   test("an answered question and an Approval policy show as approval rows", () => {
-    const rows = traceRows([
-      callingModel("q1", [toolCall("c9", "ask_user_question", "{}")]),
-      {
-        type: "user.tool_response",
-        id: "q2",
-        createdAt: CREATED_AT,
-        threadId: "main",
-        toolCallId: "c9",
-        content: "yes",
-      },
-      {
-        type: "user.tool_approval_policy",
-        id: "q3",
-        createdAt: CREATED_AT,
-        policies: [{ serverName: "sessions", name: "get_chat_turn", policy: { type: "allow_session" } }],
-      },
-    ] as SessionEvent[]);
+    const rows = must(
+      presentTurn(DONE_TURN, [
+        callingModel("q1", [toolCall("c9", "ask_user_question", "{}")]),
+        {
+          type: "user.tool_response",
+          id: "q2",
+          createdAt: CREATED_AT,
+          threadId: "main",
+          toolCallId: "c9",
+          content: "yes",
+        },
+        {
+          type: "user.tool_approval_policy",
+          id: "q3",
+          createdAt: CREATED_AT,
+          policies: [{ serverName: "sessions", name: "get_chat_turn", policy: { type: "allow_session" } }],
+        },
+      ] as SessionEvent[]).rows,
+      "rows",
+    );
     expect(rows.slice(1).map((row) => [row.kind, row.label])).toEqual([
       ["approval", "Answer given: ask_user_question"],
       ["approval", "Approval policy: sessions/get_chat_turn"],
@@ -297,18 +366,18 @@ describe("traceRows", () => {
         },
       ],
     } as SessionEvent;
-    const [row] = traceRows([created]);
+    const [row] = must(presentTurn(DONE_TURN, [created]).rows, "rows");
     expect(row?.kind).toBe("approval");
     expect(row?.detail).toBe("12345678: allowed; 87654321: denied: not now");
   });
 
-  test("Subagent events are highlighted and name their thread", () => {
+  test("Subagent events are highlighted and shorten their thread label", () => {
     const events = [
       {
         type: "thread.created",
         id: "e1",
         createdAt: CREATED_AT,
-        threadId: "sub-1",
+        threadId: "sub-01m6ra7cpk853g5rqq1h6gafvv",
         title: "Trace SSE",
         parent: {},
         agentInfo: {},
@@ -317,19 +386,24 @@ describe("traceRows", () => {
         type: "thread.done",
         id: "e2",
         createdAt: CREATED_AT,
-        threadId: "sub-1",
+        threadId: "sub-01m6ra7cpk853g5rqq1h6gafvv",
         title: "Trace SSE",
         state: { status: "done" },
       },
     ] as unknown as SessionEvent[];
-    expect(traceRows(events).map(({ kind, label, thread }) => ({ kind, label, thread }))).toEqual([
-      { kind: "subagent", label: "Subagent started: Trace SSE", thread: "sub-1" },
-      { kind: "subagent", label: "Subagent done: Trace SSE", thread: "sub-1" },
+    const rows = must(presentTurn(DONE_TURN, events).rows, "rows");
+    expect(rows.map(({ kind, label, threadLabel }) => ({ kind, label, threadLabel }))).toEqual([
+      { kind: "subagent", label: "Subagent started: Trace SSE", threadLabel: "1h6gafvv" },
+      { kind: "subagent", label: "Subagent done: Trace SSE", threadLabel: "1h6gafvv" },
     ]);
   });
 
   test("an event type the panel doesn't know still shows, by its type", () => {
-    const [row] = traceRows([{ type: "something.new", id: "e1", createdAt: CREATED_AT } as unknown as SessionEvent]);
+    const [row] = must(
+      presentTurn(DONE_TURN, [{ type: "something.new", id: "e1", createdAt: CREATED_AT } as unknown as SessionEvent])
+        .rows,
+      "rows",
+    );
     expect(row).toMatchObject({ kind: "other", label: "something.new" });
   });
 });
@@ -373,7 +447,7 @@ function modelAt(id: string, createdAt: string, inputTokens: number, threadId = 
 
 describe("compaction", () => {
   test("a recorded mid-Turn compaction shows before the call it came before, not after it", () => {
-    const rows = traceRows(persistedTurn("a"));
+    const rows = must(presentTurn(DONE_TURN, persistedTurn("a")).rows, "rows");
     expect(rows.map(({ kind, label }) => `${kind}: ${label}`)).toEqual([
       "turn: Turn started",
       "other: mcp.initialize",
@@ -389,7 +463,7 @@ describe("compaction", () => {
   });
 
   test("a recorded compaction at the start of a Turn shows before its first call", () => {
-    const rows = traceRows(persistedTurn("b"));
+    const rows = must(presentTurn(DONE_TURN, persistedTurn("b")).rows, "rows");
     expect(rows.map((row) => row.kind)).toEqual(["turn", "context", "context", "model", "turn"]);
   });
 
@@ -403,7 +477,7 @@ describe("compaction", () => {
       modelAt("m1", "2026-11-08T10:00:05.000Z", 63_000),
       compaction("started", "c1", "2026-11-08T10:00:06.000Z"),
     ];
-    expect(traceRows(events).map((row) => row.id)).toEqual(["m1", "c1"]);
+    expect(must(presentTurn(DONE_TURN, events).rows, "rows").map((row) => row.id)).toEqual(["m1", "c1"]);
   });
 
   test("a call that finished before the compaction started isn't moved past", () => {
@@ -412,7 +486,7 @@ describe("compaction", () => {
       compaction("started", "c1", "2026-11-08T10:00:06.000Z"),
       compaction("finished", "c2", "2026-11-08T10:00:15.000Z"),
     ];
-    expect(traceRows(events).map((row) => row.id)).toEqual(["m1", "c1", "c2"]);
+    expect(must(presentTurn(DONE_TURN, events).rows, "rows").map((row) => row.id)).toEqual(["m1", "c1", "c2"]);
   });
 
   test("a Subagent's compaction names its thread and only moves before that thread's call", () => {
@@ -422,14 +496,14 @@ describe("compaction", () => {
       compaction("started", "c1", "2026-11-08T10:00:06.000Z", "sub-1"),
       compaction("finished", "c2", "2026-11-08T10:00:15.000Z", "sub-1"),
     ];
-    const rows = traceRows(events);
+    const rows = must(presentTurn(DONE_TURN, events).rows, "rows");
     expect(rows.map((row) => row.id)).toEqual(["c1", "c2", "sub-m", "main-m"]);
-    expect(rows[0]?.thread).toBe("sub-1");
+    expect(rows[0]?.threadLabel).toBe("sub-1");
     expect(rows[1]?.detail).toBe("summarizer 60,000 tokens in, 2,000 out, 9.4 s");
   });
 
   test("a fall in input tokens alone is no longer reported as compaction", () => {
-    const rows = traceRows([modelMessage("a", 64_000), modelMessage("b", 4_000)]);
+    const rows = must(presentTurn(DONE_TURN, [modelMessage("a", 64_000), modelMessage("b", 4_000)]).rows, "rows");
     expect(rows.some((row) => row.kind === "context")).toBe(false);
   });
 });
@@ -457,20 +531,8 @@ describe("nextReadMs", () => {
   });
 });
 
-describe("waitingText", () => {
-  test("counts the open requests", () => {
-    expect(waitingText([approvalRequired])).toStartWith("Paused, waiting on 1 action.");
-  });
-
-  // Events read before the pause hold no request, which isn't the same as an answered one.
-  test("doesn't say answered before a request has been seen", () => {
-    expect(waitingText(null)).toStartWith("Paused, waiting on the user.");
-    expect(waitingText([modelMessage("m1", 5)])).toStartWith("Paused, waiting on the user.");
-  });
-});
-
 describe("why something ended", () => {
-  const row = (event: unknown) => traceRows([event as SessionEvent])[0];
+  const row = (event: unknown) => must(presentTurn(DONE_TURN, [event as SessionEvent]).rows, "rows")[0];
 
   test("a cancelled Turn says who or what cut it", () => {
     const state = { status: "cancelled", reason: "server-execution-timeout", completedAt: CREATED_AT };

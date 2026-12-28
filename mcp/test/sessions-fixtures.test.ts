@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fromSdk, openActions } from "@forge-lab/lib/open-actions";
 import type { Session, SessionEvent, Turn } from "../src/sessions/api";
 import { eventView, sessionSummary, turnSummary } from "../src/sessions/project";
-import type { Snapshot } from "../src/source/snapshot";
+import type { SourceSnapshot } from "../src/source/snapshot";
 import { call, connect, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
 
@@ -28,7 +28,7 @@ const newest = readdirSync(DIR)
 if (!newest) throw new Error("no recorded fixtures: run `bun run --filter @forge-lab/mcp fixtures:record`");
 const rec = (await Bun.file(join(DIR, newest)).json()) as Recorded;
 
-let source: Snapshot;
+let source: SourceSnapshot;
 beforeAll(() => {
   source = fixtureSnapshot(fixtureCopy().root);
 });

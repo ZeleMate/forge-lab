@@ -1,10 +1,15 @@
 // The panel's two React hooks: which Session is open, and "keep this value fresh".
 
 import { useEffect, useEffectEvent, useState } from "react";
-import { sessionIdFromPath } from "./session-url";
-import { nextReadMs } from "./turn-view";
+import { POLL_MS, sessionIdFromPath } from "./model";
 
 const URL_CHECK_MS = 400;
+
+// When to read again after a read ended; null means never. A Turn that has ended is
+// read only once, so a read that failed is tried again until one succeeds.
+export function nextReadMs(intervalMs: number | null, failed: boolean): number | null {
+  return intervalMs ?? (failed ? POLL_MS : null);
+}
 
 // Polled, because the SDK's router uses pushState, which fires no event a host can hear.
 export function useOpenSessionId(): string | null {

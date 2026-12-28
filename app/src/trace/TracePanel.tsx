@@ -2,11 +2,10 @@
 // stored them rather than as the chat renders them. Read-only.
 
 import { useState } from "react";
-import { listTurnEvents, listTurns, type Turn } from "./client";
-import { type RowKind, type SessionEvent, shortId, type TraceRow, traceRows } from "./event-rows";
+import { listTurnEvents, listTurns } from "./client";
 import { useOpenSessionId, usePolling } from "./hooks";
+import { POLL_MS, presentTurn, type RowKind, type TraceRow, type Turn, type TurnPhase, turnPolling } from "./model";
 import { TraceErrorBoundary } from "./TraceErrorBoundary";
-import { eventsPollMs, needsPreviousTurn, POLL_MS, type TurnPhase, turnPhase, waitingText } from "./turn-view";
 
 // `Record<RowKind, string>` makes the compiler insist on an entry for every kind.
 const ROW_STYLE: Record<RowKind, string> = {
@@ -112,14 +111,12 @@ function TurnBlock({
   startOpen: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
-  const phase = turnPhase(turn.state);
-  // Only a Turn from before 0.185 that answered an Approval needs its parent's events.
-  const previousTurnId = needsPreviousTurn(turn.input) ? turn.previousTurnId : null;
+  const { eventsPollMs, previousTurnId } = turnPolling(turn);
   // The status in the key forces one last read when a running Turn ends, because its
   // final events land after the previous poll. After that a finished Turn isn't re-read.
   const events = usePolling(
     open ? (signal) => listTurnEvents(sessionId, turn.id, signal) : null,
-    eventsPollMs(turn.state),
+    eventsPollMs,
     turn.state.status,
   );
   // Read once for tool names: the answered call was made in the Turn before.
@@ -128,6 +125,8 @@ function TurnBlock({
     null,
     previousTurnId ?? "",
   );
+  // A folded Turn isn't read, so its last events may be from before the pause: pass null instead.
+  const view = presentTurn(turn, open ? events.value : null, previous.value ?? []);
 
   return (
     // `not-dark:`, because the SDK's stylesheet has a `.bg-white` too, in a later layer
@@ -140,33 +139,32 @@ function TurnBlock({
         onClick={() => setOpen(!open)}
       >
         <span className="font-semibold text-xs">Turn {position}</span>
-        <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] text-white ${PHASE_STYLE[phase]}`}>{phase}</span>
-        <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">{shortId(turn.id)}</span>
-        {turn.previousTurnId ? (
+        <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] text-white ${PHASE_STYLE[view.phase]}`}>
+          {view.phase}
+        </span>
+        <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">{view.idLabel}</span>
+        {view.previousIdLabel ? (
           <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-            continues from {shortId(turn.previousTurnId)}
+            continues from {view.previousIdLabel}
           </span>
         ) : null}
       </button>
-      {phase === "waiting" ? <WaitingNote events={open ? events.value : null} /> : null}
-      {turn.state.status === "error" ? (
-        <p className="mt-1 text-[11px] text-rose-700 dark:text-rose-400">{turn.state.message}</p>
+      {view.waitingNote ? (
+        <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">{view.waitingNote}</p>
+      ) : null}
+      {view.errorMessage !== null ? (
+        <p className="mt-1 text-[11px] text-rose-700 dark:text-rose-400">{view.errorMessage}</p>
       ) : null}
       {open ? (
         <div className="mt-2">
           {events.error ? (
             <p className="text-rose-700 dark:text-rose-400 text-xs">Can't read events: {events.error}</p>
           ) : null}
-          {events.value ? <EventList rows={traceRows(events.value, previous.value ?? [])} /> : null}
+          {view.rows ? <EventList rows={view.rows} /> : null}
         </div>
       ) : null}
     </section>
   );
-}
-
-// A folded Turn isn't read, so its last events may be from before the pause: they're not passed on.
-function WaitingNote({ events }: { events: SessionEvent[] | null }) {
-  return <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">{waitingText(events)}</p>;
 }
 
 function EventList({ rows }: { rows: TraceRow[] }) {
@@ -176,8 +174,8 @@ function EventList({ rows }: { rows: TraceRow[] }) {
         <li key={row.id} className={`break-words border-l-4 py-0.5 pl-2 font-mono text-xs ${ROW_STYLE[row.kind]}`}>
           <span className="text-zinc-500 dark:text-zinc-400">{timeOf(row.createdAt)}</span> {row.label}
           {row.detail ? <span className="text-zinc-500 dark:text-zinc-400"> · {row.detail}</span> : null}
-          {row.thread ? (
-            <span className="text-zinc-500 dark:text-zinc-400"> · thread {shortId(row.thread)}</span>
+          {row.threadLabel ? (
+            <span className="text-zinc-500 dark:text-zinc-400"> · thread {row.threadLabel}</span>
           ) : null}
         </li>
       ))}

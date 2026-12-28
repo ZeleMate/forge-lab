@@ -27,8 +27,8 @@ import { systemClock } from "../src/clock";
 import type { SessionEvent } from "../src/sessions/api";
 import { openSourceSnapshot } from "../src/source/snapshot";
 import { Budget } from "../src/triage/budget";
-import { candidateFor } from "../src/triage/candidates";
 import { DECISIONS_MODEL, decisionsDecide, parseDecision } from "../src/triage/decide";
+import { createTriageJudge } from "../src/triage/judge";
 import { buildScoreRequest, eventInput, LEVELS } from "../src/triage/tools";
 
 if (!process.env.OPENAI_API_KEY) {
@@ -48,7 +48,7 @@ const PATHS = [
   "packages/trueforge/src/apis/turns.ts",
   "packages/trueforge/src/config.ts",
 ];
-const candidates = PATHS.map((p) => candidateFor(source, p)).flatMap((c) => (c.ok ? [c.candidate] : []));
+const candidates = PATHS.map((p) => source.outline(p)).flatMap((c) => (c.ok ? [{ path: c.path, text: c.text }] : []));
 if (candidates.length !== PATHS.length) failures.push("score: a candidate path isn't in the snapshot");
 const { input, questions, id } = buildScoreRequest(candidates, "Which method runs the agent loop?");
 const scoreBody = {
@@ -114,7 +114,7 @@ budget.spend(0.5);
 const app = createApp({
   source,
   sessions: { api: undefined as never, clock: systemClock }, // rank_relevance never reads Sessions
-  triage: { decide: counted, budget },
+  triage: createTriageJudge({ decide: counted, budget }),
 });
 const mcp = new Client({ name: "triage-record", version: "0.0.0" });
 await mcp.connect(

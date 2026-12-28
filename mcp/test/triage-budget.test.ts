@@ -15,6 +15,14 @@ function budgetFile() {
   return join(mkdtempSync(join(tmpdir(), "forge-lab-budget-")), "triage-budget.json");
 }
 
+// Probes whether `usd` fits through the public `reserve` interface, releasing
+// immediately so the check leaves no reservation behind.
+function fits(b: Budget, usd: number): boolean {
+  const r = b.reserve(usd);
+  r?.release();
+  return r !== undefined;
+}
+
 describe("Budget", () => {
   test("a new day starts with nothing spent", () => {
     const b = new Budget({ file: budgetFile(), capUsd: CAP, clock: fakeClock(NOON) });
@@ -26,14 +34,14 @@ describe("Budget", () => {
     b.spend(0.3);
     b.spend(0.15);
     expect(b.status().spentUsd).toBeCloseTo(0.45);
-    expect(b.allows(0.05)).toBe(true);
-    expect(b.allows(0.051)).toBe(false);
+    expect(fits(b, 0.05)).toBe(true);
+    expect(fits(b, 0.051)).toBe(false);
   });
 
   test("once the cap is reached, nothing more is allowed, not even a free call", () => {
     const b = new Budget({ file: budgetFile(), capUsd: CAP, clock: fakeClock(NOON) });
     b.spend(0.5);
-    expect(b.allows(0)).toBe(false);
+    expect(fits(b, 0)).toBe(false);
     expect(b.status().leftUsd).toBe(0);
   });
 
@@ -41,10 +49,10 @@ describe("Budget", () => {
     const clock = fakeClock(Date.parse("2026-11-07T23:59:59.000Z"));
     const b = new Budget({ file: budgetFile(), capUsd: CAP, clock });
     b.spend(0.5);
-    expect(b.allows(0.01)).toBe(false);
+    expect(fits(b, 0.01)).toBe(false);
     clock.sleep(1_000); // the fake clock's sleep moves `now` forward at once
     expect(b.status()).toEqual({ day: "2026-11-08", spentUsd: 0, capUsd: CAP, leftUsd: CAP });
-    expect(b.allows(0.01)).toBe(true);
+    expect(fits(b, 0.01)).toBe(true);
   });
 
   test("the spend survives a restart: a new Budget on the same file starts from it", () => {
@@ -66,7 +74,7 @@ describe("Budget", () => {
     const file = budgetFile();
     writeFileSync(file, "not json");
     const b = new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) });
-    expect(b.allows(0)).toBe(false);
+    expect(fits(b, 0)).toBe(false);
   });
 
   test("spending doesn't write over an unreadable file, so a passing glitch can't lock the day", () => {
@@ -80,7 +88,7 @@ describe("Budget", () => {
     const file = budgetFile();
     writeFileSync(file, JSON.stringify({ day: "2026-11-06", spent_usd: null }));
     const b = new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) });
-    expect(b.allows(0.01)).toBe(true);
+    expect(fits(b, 0.01)).toBe(true);
   });
 
   test("spend that can't be saved still counts, and reaches the file once it can be", () => {
@@ -90,7 +98,7 @@ describe("Budget", () => {
     chmodSync(dir, 0o500); // a folder nobody can write to stands in for a full disk
     expect(() => b.spend(0.3)).toThrow();
     expect(b.status().spentUsd).toBeCloseTo(0.3);
-    expect(b.allows(0.3)).toBe(false);
+    expect(fits(b, 0.3)).toBe(false);
     chmodSync(dir, 0o700);
     b.spend(0.1);
     expect(JSON.parse(readFileSync(file, "utf8")).spent_usd).toBeCloseTo(0.4);
@@ -109,7 +117,7 @@ describe("Budget.reserve", () => {
     const b = new Budget({ file: budgetFile(), capUsd: CAP, clock: fakeClock(NOON) });
     b.reserve(0.4)?.settle(0.1);
     expect(b.status().spentUsd).toBeCloseTo(0.1);
-    expect(b.allows(0.4)).toBe(true);
+    expect(fits(b, 0.4)).toBe(true);
   });
 
   test("releasing spends nothing, and doing it twice frees the estimate once", () => {
@@ -119,8 +127,8 @@ describe("Budget.reserve", () => {
     mine?.release();
     mine?.release();
     expect(b.status().spentUsd).toBe(0);
-    expect(b.allows(0.2)).toBe(true);
-    expect(b.allows(0.21)).toBe(false); // `other` is still set aside
+    expect(fits(b, 0.2)).toBe(true);
+    expect(fits(b, 0.21)).toBe(false); // `other` is still set aside
     other?.release();
   });
 });
