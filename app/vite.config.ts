@@ -2,23 +2,24 @@
 // so the server needs no CORS and the UI SDK can use a same-origin base URL.
 
 import { fileURLToPath } from "node:url";
+import { injectScriptHashes } from "@forge-lab/lib/csp";
 import { HOST, PORTS, TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-// A new random value per server start. Vite stamps it on its own script tags
-// (`html.cspNonce`), and the page's policy in index.html allows inline scripts only
-// with it, so a script in anything the Agent wrote doesn't run.
-const cspNonce = crypto.randomUUID();
-const cspNoncePlugin: Plugin = {
-  name: "forge-lab:csp-nonce",
-  transformIndexHtml: (html) => html.replace("__CSP_NONCE__", cspNonce),
+// `order: "post"` runs after Vite and `@vitejs/plugin-react` finish editing index.html,
+// so every inline script they inject is hashed into the page's Content-Security-Policy.
+const cspHashesPlugin: Plugin = {
+  name: "forge-lab:csp-hashes",
+  transformIndexHtml: {
+    order: "post",
+    handler: injectScriptHashes,
+  },
 };
 
 export default defineConfig({
-  html: { cspNonce },
-  plugins: [react(), tailwindcss(), cspNoncePlugin],
+  plugins: [react(), tailwindcss(), cspHashesPlugin],
   resolve: {
     // An empty stand-in for a widget that would load its code from a CDN (see the file).
     alias: { "@openuidev/devtools": fileURLToPath(new URL("./src/no-devtools.ts", import.meta.url)) },

@@ -2,6 +2,7 @@
 // refuses other pages is checked here: first the config, then a real dev server with a
 // stand-in for TrueForge behind it.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { inlineScriptHashes } from "@forge-lab/lib/csp";
 import { HOST, TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
 import { createServer, type ViteDevServer } from "vite";
 import config from "./vite.config";
@@ -71,7 +72,8 @@ describe("the running dev server", () => {
     const html = await (await fetch(`${origin}/`, { headers: { accept: "text/html" } })).text();
     const loadedBefore: string[] = [];
     const nonces: (string | null)[] = [];
-    // One list of rules per policy. The browser applies every policy in the page.
+    // One list of rules per policy. A single hash-based policy covers both inline scripts
+    // and dynamic imports without needing a second policy or `'unsafe-inline'`.
     const policies: string[][] = [];
     // Bun's streaming HTML parser: each handler runs as its tag goes by, in page order.
     new HTMLRewriter()
@@ -92,21 +94,24 @@ describe("the running dev server", () => {
       })
       .transform(html);
 
-    const [rules, scriptFiles] = policies;
-    expect(policies).toHaveLength(2);
+    const [rules] = policies;
+    expect(policies).toHaveLength(1);
     expect(rules).toContain("default-src 'self'");
     expect(rules).toContain("img-src 'self' data: blob:");
     expect(rules).toContain("connect-src 'self'");
-    // The nonce is filled in, and every script Vite puts in the page carries it.
-    expect(nonces.length).toBeGreaterThan(0);
-    expect(nonces[0]).toMatch(/^[0-9a-f-]{36}$/);
-    expect(new Set(nonces).size).toBe(1);
-    expect(rules).toContain(`script-src 'self' 'nonce-${nonces[0]}'`);
-    // A script with the nonce passes it on to what it imports, from any server, so the
-    // second policy has no nonce: script files come from this server only. It must not be
-    // `script-src`, which workers fall back to: that would undo the first's `worker-src`.
-    expect(scriptFiles).toEqual(["script-src-elem 'self' 'unsafe-inline'"]);
     expect(rules).toContain("worker-src 'self' blob:");
+    // No script carries a nonce (which would pass on to dynamic `import()`), and script
+    // directives never allow `'unsafe-inline'`.
+    expect(nonces.length).toBeGreaterThan(0);
+    expect(nonces.every((n) => n === null)).toBe(true);
+    const scriptRules = (rules ?? []).filter((r) => r.startsWith("script-src"));
+    expect(scriptRules).toHaveLength(1);
+    expect(scriptRules[0]).not.toContain("'unsafe-inline'");
+    expect(scriptRules[0]).not.toContain("'nonce-");
+    // Every inline script Vite injected (e.g. React Refresh preamble) has its exact SHA-256 hash.
+    const expectedHashes = inlineScriptHashes(html);
+    expect(expectedHashes.length).toBeGreaterThan(0);
+    expect(scriptRules[0]).toBe(`script-src 'self' ${expectedHashes.join(" ")}`);
     // A policy counts only from where it stands. Vite's own scripts may come before it.
     expect(loadedBefore.filter((tag) => tag !== "script")).toEqual([]);
   });
