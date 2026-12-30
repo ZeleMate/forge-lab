@@ -1,40 +1,25 @@
 # Review rubric
 
-Used by AI reviewers (the Claude review workflow, the `/code-reviewer` skill) and by you when self-reviewing. Formatting, lint and types are already enforced by CI; do not comment on them.
+Report only problems this change causes, each with a severity, a file and line, what goes wrong and a concrete fix. CI already covers formatting, lint and types. Say "no findings" when there are none.
 
-Report only findings you can point to in the diff. Prefer a concrete suggested change over a description. Say "no findings" when there are none.
+## First: does the maintainer need to decide?
 
-## 1. Does it do what was asked?
+Judge the change by "Before you merge" in [docs/agent-rules.md](docs/agent-rules.md), whatever the PR description says. If the maintainer needs to decide, put `NEEDS OWNER: <the question>` on its own line in the summary. It isn't a finding.
 
-- Find the linked issue, ADR or spec (PR body, branch name, commit message). List each requirement and whether the diff meets it.
-- Flag scope creep, meaning changes nobody asked for.
+## Then review it
 
-## 2. Correctness
+Check that the change does what its issue, ADR or spec asked and nothing more, that it's correct, and that tests cover the failure paths. Look hardest at:
 
-- Logic errors, off-by-one, wrong conditions, unhandled `None`/`undefined`/`Err`.
-- Error handling: failures surfaced, not swallowed; retries bounded.
-- Concurrency and async: missing `await`, races, shared mutable state.
-- Do the tests cover the behaviour, including failure paths, or only the happy path?
-
-## 3. Security
-
-- Secrets, tokens or personal data in code, logs, errors or test fixtures.
-- Injection: user or model output reaching shell, SQL, HTML, file paths, or `eval`.
-- AuthN/AuthZ checks on every new endpoint or tool.
-- New dependencies: real, maintained, needed, licence-compatible.
-- CI changes: permissions widened, actions not SHA-pinned, untrusted input in `run:`.
-
-## 4. Agentic risks (OWASP LLM Top 10 2025 / Agentic Top 10)
-
-- New or widened tool permissions (LLM06 Excessive Agency, ASI02 Tool Misuse). Is it in `docs/agent-policy.md`?
-- Model or tool output used without schema validation (LLM05 Improper Output Handling).
-- Untrusted content (web, RAG, files, issues) able to steer the agent (LLM01, ASI01 Goal Hijack).
-- Irreversible actions without human approval (ASI09).
-- Secrets or internal context in prompts (LLM02 Sensitive Information Disclosure, LLM07 System Prompt Leakage).
-- Missing iteration, token or cost limits (LLM10 Unbounded Consumption).
+- secrets or personal data in code, logs, errors, prompts or test fixtures
+- user or model output that reaches a shell, SQL, HTML, a file path or `eval`
+- endpoints or tools without authentication or authorization
+- new dependencies that aren't real, maintained, needed or licence-compatible
+- swallowed failures, unbounded retries and races
+- CI with wider permissions, untrusted input in `run:`, or actions without a full SHA
+- agents with tool permissions missing from `docs/agent-policy.md`, model or tool output used without schema validation, untrusted content that can steer them, irreversible actions without human approval, or no iteration, token or cost limit
 
 ## Severity
 
 - **blocker**: wrong behaviour, security issue, data loss.
 - **should-fix**: missing tests for changed behaviour, unclear error handling.
-- **nit**: only if it changes readability materially. Keep nits to a minimum.
+- **nit**: optional, and only if it makes the code much harder to read.
