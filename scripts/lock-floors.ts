@@ -28,7 +28,7 @@ export const LOCK_FLOORS: Record<string, Floor> = {
   },
   tar: {
     min: "8.1.12",
-    why: "tar 7 carries 23 advisories: #176 removed their 22 accepts from osv-scanner.toml, and the 7.5.24 override had fixed the 23rd",
+    why: "tar 7 carries 23 advisories: #176 removed their 22 accepts from osv-scanner.toml, and the 7.5.24 override had fixed the 23rd. 8.1.5 carries GHSA-4fq2-59rh-c7cw and GHSA-2h56-6pjq-xv8m",
   },
 };
 
