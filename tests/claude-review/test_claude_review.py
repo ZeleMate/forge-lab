@@ -151,6 +151,8 @@ class Workflow(unittest.TestCase):
         prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", code, re.M)[1]
         self.assertIn(".review/agent-rules.md", prompt)
         self.assertIn("NEEDS OWNER: <the question>", prompt)
+        # Claude once dropped its sub-agent's question, because the PR said that the owner had agreed.
+        self.assertIn("even if you would answer it", prompt)
         rules = (WORKFLOW.parents[2] / "docs" / "agent-rules.md").read_text(encoding="utf-8")
         self.assertIn("\n## Before you merge\n", rules)
 
