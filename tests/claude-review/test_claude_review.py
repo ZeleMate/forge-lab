@@ -144,6 +144,16 @@ class Workflow(unittest.TestCase):
             self.assertEqual(re.findall(r"--setting-sources (\S+)", args), ["user"], name)
             self.assertNotIn("--settings", args, name)
 
+    def test_the_owner_question_is_judged_by_the_base_branchs_rule(self):
+        # The checkout is the PR's head, so a PR could loosen docs/agent-rules.md and be judged by that.
+        code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
+        self.assertIn('run: git show "$BASE:docs/agent-rules.md" > .review/agent-rules.md\n', code)
+        prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", code, re.M)[1]
+        self.assertIn(".review/agent-rules.md", prompt)
+        self.assertIn("NEEDS OWNER: <the question>", prompt)
+        rules = (WORKFLOW.parents[2] / "docs" / "agent-rules.md").read_text(encoding="utf-8")
+        self.assertIn("\n## Before you merge\n", rules)
+
     def test_claude_can_write_its_comment_but_not_the_diff_parts(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(text.count("Edit(./.review/comment.md)"), 2)
