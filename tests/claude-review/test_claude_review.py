@@ -141,9 +141,12 @@ class Workflow(unittest.TestCase):
     def test_the_owner_question_is_judged_by_the_base_branchs_rule(self):
         # The checkout is the PR's head, so a PR could loosen docs/agent-rules.md and be judged by that.
         job = self._review_job()
-        self.assertIn('run: git show "$BASE:docs/agent-rules.md" > .review/agent-rules.md\n', job)
+        self.assertIn('git show "$BASE:docs/agent-rules.md" > .review/agent-rules.md\n', job)
+        self.assertIn('git show "$BASE:REVIEW.md" > .review/REVIEW.md\n', job)
+        self.assertIn('git show "$BASE:AGENTS.md" > .review/AGENTS.md\n', job)
         prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", job, re.M)[1]
         self.assertIn(".review/agent-rules.md", prompt)
+        self.assertIn(".review/REVIEW.md", prompt)
         self.assertIn("NEEDS OWNER: <the question>", prompt)
         # Claude once dropped a question because the PR said that the owner had agreed.
         self.assertIn("even if you would answer it", prompt)
