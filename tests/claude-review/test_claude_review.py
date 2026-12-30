@@ -109,8 +109,9 @@ class Workflow(unittest.TestCase):
         for step in ("Hand Claude the diff", "Split the diff into readable parts", "Check that the whole diff was read"):
             self.assertEqual(len(scripts(step)), 1, step)
         job = self._review_job()
-        self.assertIn("READER: claude\n", job)
-        self.assertNotIn("READER: sub-agents\n", job)
+        self.assertNotIn("READER:", job)
+        self.assertIn("--model claude-opus-5-6", job)
+        self.assertIn("--effort high", job)
 
     def test_review_has_no_shell_and_no_subagents(self):
         # The action keeps the job token in .git/config, and Claude Code runs read-only commands such
@@ -281,40 +282,6 @@ class Check(CheckTest):
 
     def test_no_session_log_fails(self):
         self.assert_fails(None, "stopped before Claude started")
-
-
-class SubAgents(CheckTest):
-    """The code review: the skill's sub-agents review the diff, so each of them must read all of it."""
-
-    def test_every_sub_agent_read_every_part_passes(self):
-        log = agent("a1", self.all_read("s")) + agent("a2", self.all_read("p"), tool="Task") + DONE
-        code, output = self.check(log, reader="sub-agents")
-        self.assertEqual(code, 0, output)
-        self.assertIn(f"Sub-agent 2 of 2 read {len(self.parts)} of", output)
-
-    def test_a_sub_agent_that_missed_a_part_fails(self):
-        log = agent("a1", self.all_read("s")) + agent("a2", self.all_read("p")[2:]) + DONE
-        self.assert_fails(log, "Sub-agent 2 of 2 did not read diff part(s) 1 of", reader="sub-agents")
-
-    def test_a_sub_agent_that_read_nothing_fails(self):
-        log = agent("a1", self.all_read("s")) + agent("a2", [{"type": "assistant", "message": {"content": []}}]) + DONE
-        self.assert_fails(log, "Sub-agent 2 of 2 did not read diff part(s) 1, 2", reader="sub-agents")
-
-    def test_claude_reading_a_part_does_not_count_for_a_sub_agent(self):
-        log = self.all_read() + agent("a1", self.all_read("s")[2:]) + DONE
-        self.assert_fails(log, "Sub-agent 1 of 1 did not read diff part(s) 1 of", reader="sub-agents")
-
-    def test_a_sub_agent_started_by_a_sub_agent_is_not_a_reviewer(self):
-        nested = agent("n1", read("q", self.parts[0]), parent="a1")
-        log = agent("a1", nested + self.all_read("s", parent="a1")) + DONE
-        code, output = self.check(log, reader="sub-agents")
-        self.assertEqual(code, 0, output)
-        self.assertIn("Sub-agent 1 of 1 read", output)
-
-    def test_without_sub_agents_claude_must_read_every_part(self):
-        code, output = self.check(self.all_read() + DONE, reader="sub-agents")
-        self.assertEqual(code, 0, output)
-        self.assert_fails(self.all_read()[2:] + DONE, "Claude did not read diff part(s) 1 of", reader="sub-agents")
 
 
 if __name__ == "__main__":

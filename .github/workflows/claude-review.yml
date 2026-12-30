@@ -99,7 +99,7 @@ jobs:
           rm -rf .review
           mkdir -p .review/diff
           git --attr-source="$(git hash-object -t tree /dev/null)" diff "$BASE"...HEAD -- . ':(exclude,glob)**/*-results/**/*.json' > "$RUNNER_TEMP/pr.diff"
-          git diff --numstat "$BASE"...HEAD -- ':(glob)**/*-results/**/*.json' > .review/recorded-output.txt
+          git --attr-source="$(git hash-object -t tree /dev/null)" diff --numstat "$BASE"...HEAD -- ':(glob)**/*-results/**/*.json' > .review/recorded-output.txt
           git log --format='%h %s%n%n%b' "$BASE"..HEAD > .review/pr-log.txt
       # The review asks whether the owner has to decide about this PR. It judges that by the base
       # branch's rule, because the checkout is the PR's head, and a PR could loosen the rule there.
@@ -243,7 +243,8 @@ jobs:
           # event, so there they stay the PR's. Their hooks, and the MCP servers the action turns on,
           # could run code in this job or undo the limits here. Claude still reads them, as data.
           claude_args: >-
-            --model claude-sonnet-5-5
+            --model claude-opus-5-6
+            --effort high
             --setting-sources user
             --permission-mode dontAsk
             --tools "Read,Glob,Grep,Edit,Write"
@@ -303,7 +304,6 @@ jobs:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
           PARTS: ${{ steps.split.outputs.parts }}
           MARKER: ${{ steps.split.outputs.marker }}
-          READER: claude
         run: |
           import json, os, re, sys
           from datetime import datetime, timezone
@@ -321,8 +321,7 @@ jobs:
           messages = json.loads(Path(log).read_text(encoding="utf-8"))
 
           total, marker = int(os.environ["PARTS"]), os.environ["MARKER"]
-          # The parts each session read in full, keyed by the call that started it (None: Claude itself).
-          calls, read, reasons = {}, {None: set()}, []
+          calls, read, reasons = {}, set(), []
 
           def reason(value):
               if re.fullmatch(r"[a-z0-9_]{1,40}", str(value)) and str(value) not in reasons:
@@ -342,37 +341,28 @@ jobs:
                   reason(message.get("subtype"))
                   if message.get("api_error_status"):
                       reason(f"http_{message['api_error_status']}")
-              elif kind in ("assistant", "user"):
-                  session = message.get("parent_tool_use_id")
-                  read.setdefault(session, set())
-                  if session is None and message.get("error"):
+              elif kind in ("assistant", "user") and not message.get("parent_tool_use_id"):
+                  if message.get("error"):
                       reason(message["error"])
                   content = (message.get("message") or {}).get("content")
                   for block in content if isinstance(content, list) else []:
                       if block.get("type") == "tool_use":
-                          calls[block["id"]] = {**block, "session": session}
+                          calls[block["id"]] = block
                       elif block.get("type") == "tool_result" and not block.get("is_error"):
                           call = calls.get(block.get("tool_use_id"), {})
                           if call.get("name") == "Read":
                               text = json.dumps(block.get("content"))
-                              read[session] |= {n for n in range(1, total + 1)
-                                                if f"=== BEGIN part {n} of {total} {marker} ===" in text
-                                                and f"=== END part {n} of {total} {marker} ===" in text}
+                              read |= {n for n in range(1, total + 1)
+                                       if f"=== BEGIN part {n} of {total} {marker} ===" in text
+                                       and f"=== END part {n} of {total} {marker} ===" in text}
 
-          agents = [s for s in read if s and calls.get(s, {}).get("name") in ("Agent", "Task")
-                    and calls[s]["session"] is None] if os.environ["READER"] == "sub-agents" else []
-          readers = {f"Sub-agent {i} of {len(agents)}": read[s] for i, s in enumerate(agents, 1)}
-          readers = readers or {"Claude": read[None]}
-          for name, parts in readers.items():
-              print(f"{name} read {len(parts)} of {total} diff part(s) in full.")
+          print(f"Claude read {len(read)} of {total} diff part(s) in full.")
           if "success" in reasons:  # the CLI reports API errors as subtype "success" with is_error
               reasons.remove("success")
           failed = not messages or messages[-1].get("type") != "result" or messages[-1].get("is_error")
           if failed:
               fail(f"Claude stopped with an error: {', '.join(reasons) or 'no reason given'}. "
                    "Re-run the job once that is resolved.")
-          missing = [f"{name} did not read diff part(s) "
-                     f"{', '.join(str(n) for n in range(1, total + 1) if n not in parts)} of {total} in full."
-                     for name, parts in readers.items() if len(parts) < total]
+          missing = [str(n) for n in range(1, total + 1) if n not in read]
           if missing:
-              fail(" ".join(missing))
+              fail(f"Claude did not read diff part(s) {', '.join(missing)} of {total} in full.")
