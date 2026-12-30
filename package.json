@@ -45,10 +45,9 @@
     "cross-spawn": "7.1.2",
     "dompurify": "3.5.0",
     "fast-uri": "3.1.9",
-    "mongodb": "7.9.1",
     "node-forge": "1.4.4",
     "qs": "6.16.2",
-    "tar": "8.1.5",
+    "tar": "8.1.12",
     "undici": "7.30.5"
   }
 }
