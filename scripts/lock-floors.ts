@@ -27,7 +27,7 @@ export const LOCK_FLOORS: Record<string, Floor> = {
     parentRange: "^0.218.0",
   },
   tar: {
-    min: "8.1.5",
+    min: "8.1.12",
     why: "tar 7 carries 23 advisories: #176 removed their 22 accepts from osv-scanner.toml, and the 7.5.24 override had fixed the 23rd",
   },
 };
