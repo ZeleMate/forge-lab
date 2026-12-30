@@ -99,66 +99,59 @@ DONE = [{"type": "result", "subtype": "success", "is_error": False}]
 
 
 class Workflow(unittest.TestCase):
-    def test_both_jobs_carry_the_same_scripts(self):
-        for step in ("Hand Claude the diff", "Split the diff into readable parts", "Check that the whole diff was read"):
-            copies = scripts(step)
-            self.assertEqual(len(copies), 2, step)
-            self.assertEqual(copies[0], copies[1], step)
+    def _review_job(self):
+        return WORKFLOW.read_text(encoding="utf-8").split("\n  claude-review:\n", 1)[1]
 
-    def test_the_code_review_checks_its_sub_agents_and_the_security_review_claude(self):
+    def test_single_review_job_reads_diff_once_as_claude(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        code, security = text.split("\n  claude-security:\n")
-        self.assertIn("READER: sub-agents\n", code)
-        self.assertIn("READER: claude\n", security)
-        self.assertNotIn("READER: claude\n", code)
+        self.assertNotIn("\n  claude-security:\n", text)
+        self.assertNotIn("\n  claude-code-review:\n", text)
+        for step in ("Hand Claude the diff", "Split the diff into readable parts", "Check that the whole diff was read"):
+            self.assertEqual(len(scripts(step)), 1, step)
+        job = self._review_job()
+        self.assertIn("READER: claude\n", job)
+        self.assertNotIn("READER: sub-agents\n", job)
 
-    def test_the_code_review_runs_its_sub_agents_in_the_foreground(self):
-        # A sub-agent in the background is cut off when Claude's turn ends, mid-read.
-        code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
-        self.assertIn('CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"\n', code)
-
-    def test_neither_review_has_a_shell(self):
+    def test_review_has_no_shell_and_no_subagents(self):
         # The action keeps the job token in .git/config, and Claude Code runs read-only commands such
         # as `git remote -v` without an allow rule, even in dontAsk mode. So Claude gets no Bash at all.
-        code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
-        for name, job in (("code review", code), ("security review", security)):
-            args = re.search(r"^          claude_args: >-\n((?:            .*\n)+)", job, re.M)[1]
-            tools = re.search(r'--tools "([^"]*)"', args)
-            self.assertIsNotNone(tools, f"{name}: no --tools list")
-            tools = tools[1].split(",")
-            self.assertNotIn("Bash", tools, name)
-            self.assertIn("--permission-mode dontAsk", args, name)
-            self.assertNotIn("Bash", re.search(r'--allowedTools "([^"]*)"', args)[1], name)
-            self.assertIn("Bash", re.search(r'--disallowedTools "([^"]*)"', args)[1].split(","), name)
-            self.assertIn("Read(./.git/**)", args, name)
-            prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", job, re.M)[1]
-            self.assertNotRegex(prompt, r"\bgh\b", name)
-        self.assertIn("Agent", re.search(r'--tools "([^"]*)"', code)[1].split(","))
+        job = self._review_job()
+        args = re.search(r"^          claude_args: >-\n((?:            .*\n)+)", job, re.M)[1]
+        tools = re.search(r'--tools "([^"]*)"', args)
+        self.assertIsNotNone(tools, "no --tools list")
+        tools = tools[1].split(",")
+        self.assertNotIn("Bash", tools)
+        self.assertNotIn("Agent", tools)
+        self.assertIn("--permission-mode dontAsk", args)
+        self.assertNotIn("Bash", re.search(r'--allowedTools "([^"]*)"', args)[1])
+        self.assertIn("Bash", re.search(r'--disallowedTools "([^"]*)"', args)[1].split(","))
+        self.assertIn("Read(./.git/**)", args)
+        prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", job, re.M)[1]
+        self.assertNotRegex(prompt, r"\bgh\b")
 
-    def test_neither_review_loads_the_prs_claude_settings(self):
-        # Both jobs check out the PR's head, whose .claude/ hooks and .mcp.json servers would run in
+    def test_review_does_not_load_the_prs_claude_settings(self):
+        # The job checks out the PR's head, whose .claude/ hooks and .mcp.json servers would run in
         # the job. Only the settings the action writes to ~/.claude may load.
-        code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
-        for name, job in (("code review", code), ("security review", security)):
-            args = re.search(r"^          claude_args: >-\n((?:            .*\n)+)", job, re.M)[1]
-            self.assertEqual(re.findall(r"--setting-sources (\S+)", args), ["user"], name)
-            self.assertNotIn("--settings", args, name)
+        job = self._review_job()
+        args = re.search(r"^          claude_args: >-\n((?:            .*\n)+)", job, re.M)[1]
+        self.assertEqual(re.findall(r"--setting-sources (\S+)", args), ["user"])
+        self.assertNotIn("--settings", args)
 
     def test_the_owner_question_is_judged_by_the_base_branchs_rule(self):
         # The checkout is the PR's head, so a PR could loosen docs/agent-rules.md and be judged by that.
-        code, security = WORKFLOW.read_text(encoding="utf-8").split("\n  claude-security:\n")
-        self.assertIn('run: git show "$BASE:docs/agent-rules.md" > .review/agent-rules.md\n', code)
-        prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", code, re.M)[1]
+        job = self._review_job()
+        self.assertIn('run: git show "$BASE:docs/agent-rules.md" > .review/agent-rules.md\n', job)
+        prompt = re.search(r"^          prompt: \|\n((?:            .*\n|\n)+)", job, re.M)[1]
         self.assertIn(".review/agent-rules.md", prompt)
         self.assertIn("NEEDS OWNER: <the question>", prompt)
-        # Claude once dropped its sub-agent's question, because the PR said that the owner had agreed.
+        # Claude once dropped a question because the PR said that the owner had agreed.
         self.assertIn("even if you would answer it", prompt)
         rules = (WORKFLOW.parents[2] / "docs" / "agent-rules.md").read_text(encoding="utf-8")
         self.assertIn("\n## Before you merge\n", rules)
 
     def test_claude_can_write_its_comment_but_not_the_diff_parts(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertEqual(text.count("Edit(./.review/comment.md)"), 2)
+        self.assertEqual(text.count("Edit(./.review/comment.md)"), 1)
         self.assertNotIn("Edit(./.review/**)", text)
         self.assertNotIn(".review/pr.diff", text)
 
