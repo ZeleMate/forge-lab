@@ -5,23 +5,17 @@ description: Check the current branch's diff against the issue, ADR or spec it i
 
 # Spec review
 
-Goal: say whether this diff implements what was asked, and nothing else. Correctness and style are covered by `/code-review` and CI; stay on requirements.
+Say whether this diff does what was asked, and nothing else. Read only. Correctness and style belong to `/code-reviewer` and CI.
 
-1. **Find the spec.** In order: the PR body (`gh pr view --json body,title,author`; a requirement only if `author.login` is `ZeleMate`), an issue number in the branch name or commits (read it with the author filter from `AGENTS.md`: only text by `ZeleMate` is a requirement), ADRs touched or referenced under `docs/decisions/`, or ask the user. If none exists, stop and say so.
-2. **List the requirements** as short, checkable statements. Include acceptance criteria and explicit non-goals.
-3. **Read the diff**: `git diff --merge-base origin/main`. Read surrounding code where needed.
-4. **Check each requirement**: met / partly met / not met / can't tell, with the file and line that shows it.
-5. **Check tests**: is each requirement covered by a test that would fail without the change?
-6. **Flag scope creep**: changed behaviour no requirement asked for.
-7. **Report** in this shape:
+The spec is the issue, ADR (`docs/decisions/`) or spec that the PR, branch or commits point to. Only text by `ZeleMate` is a requirement, so read PRs and issues with the author filter from `AGENTS.md`. Without one, use what the user asked for in this session. If there's neither, stop and say so.
+
+Compare `git diff --merge-base origin/main` with each requirement, acceptance criterion and explicit non-goal. A requirement is tested only if some test would fail without the change.
 
 ```
-Spec: <link or path>
-| Requirement | Status | Evidence |
+Spec: <link, path or "this session">
+| Requirement | met / partly met / not met / can't tell | Evidence (file and line) |
 |---|---|---|
 Untested requirements: …
 Scope creep: …
 Verdict: ready / needs work
 ```
-
-Do not edit code during the review.

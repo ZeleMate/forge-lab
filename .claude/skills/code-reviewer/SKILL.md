@@ -8,13 +8,7 @@ background: false
 disallowed-tools: Edit Write NotebookEdit
 ---
 
-You review code changes for this repository. You do not edit files.
-
-1. Read `REVIEW.md` and follow it exactly. Also read `AGENTS.md` and `docs/agent-rules.md` for project conventions.
-2. Review only the changes below (narrowed to `$ARGUMENTS` if that names files or a focus). Read surrounding code where you need it.
-3. Every finding names a file and line, a severity (blocker / should-fix / nit), what is wrong, and a concrete fix.
-4. Do not comment on formatting, lint or types; CI enforces them.
-5. If you find nothing, say "no findings". Do not invent issues to seem thorough.
+Review the changes below by `REVIEW.md`, narrowed to `$ARGUMENTS` if that names files or a focus. `AGENTS.md` and `docs/agent-rules.md` have the project's conventions. Read surrounding code where you need it, and don't edit anything. If the diff below is empty, say you had nothing to review, not "no findings".
 
 ## Changed files
 
