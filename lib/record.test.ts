@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { TRUEFORGE_ORIGIN } from "./ports";
-import { rewriteRecord, saveRecord, writeRecord } from "./record";
+import { newestRecord, rewriteRecord, saveRecord, writeRecord } from "./record";
 
 const chat = { id: "01chat", title: "Plan the move to Lisbon in spring" };
 const experiment = { id: "01exp", title: "an Experiment Session title", metadata: { experiment: "smoke" } };
@@ -55,6 +55,13 @@ test("saveRecord writes a new timestamped file in the folder, with both redactio
   const file = await saveRecord(dir, value);
   expect(file).toMatch(/\/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z\.json$/);
   expectRedacted(readFileSync(file, "utf8"));
+});
+
+test("newestRecord finds the last timestamp, skips other files, and says when there is none", () => {
+  expect(newestRecord(dir)).toBeUndefined();
+  for (const name of ["2026-12-22T16-45-08-245Z.json", "2026-11-03T19-37-40-906Z.json", "README.md"])
+    writeFileSync(join(dir, name), "{}");
+  expect(newestRecord(dir)).toBe(join(dir, "2026-12-22T16-45-08-245Z.json"));
 });
 
 test("rewriteRecord redacts a file another tool wrote, in place, and preserves non-split formatting", async () => {

@@ -10,7 +10,8 @@
 // provenance label and a citation, and the answer cites `file:line` with the sha.
 // Writes mcp/smoke-results/<timestamp>.json and exits 1 if a check failed.
 
-import { saveRecord } from "@forge-lab/lib/record";
+import { join } from "node:path";
+import { newestRecord, saveRecord } from "@forge-lab/lib/record";
 import { readPin } from "@forge-lab/lib/snapshot";
 import {
   allEvents,
@@ -24,10 +25,10 @@ import {
   summarise,
 } from "@forge-lab/lib/trueforge";
 import type { Endpoint } from "../src/app";
-import { type Fixture, latestFixture } from "./lib/latest-fixture";
 
 // `expect`: text some tool result must contain, beyond the provenance label.
 // `question` may be a function of the fixture, so the recording is read only when it runs.
+type Fixture = { sessions: { main: { id: string } }; turns: { pending: { id: string } } };
 type Question = {
   question: string | ((fixture: Fixture) => string);
   provenance: "source" | "observed";
@@ -38,12 +39,12 @@ type Question = {
 // `fixtures:record` Turn that called source_status and waits on an Approval.
 // Read only when the triage question runs, so source and sessions runs need no recording.
 async function loadFixture(): Promise<Fixture> {
-  const fixture = await latestFixture();
-  if (!fixture) {
+  const recording = newestRecord(join(import.meta.dir, "..", "fixtures-results"));
+  if (!recording) {
     console.error("smoke: no recording in fixtures-results; run `bun run fixtures:record`");
     process.exit(1);
   }
-  return fixture;
+  return (await Bun.file(recording).json()) as Fixture;
 }
 
 const QUESTIONS: Record<Endpoint, Question> = {

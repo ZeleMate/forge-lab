@@ -1,4 +1,6 @@
+// Only when the first branch reads the message: `error instanceof Error ? error : new Error(...)` is fine.
 `$error instanceof Error ? $message : $other` as $copy where {
+  $message <: contains `$error.message`,
   register_diagnostic(
     span = $copy,
     message = "Use errorText(error) from @forge-lab/lib/errors instead of copying this."

@@ -19,17 +19,17 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
-import { saveRecord } from "@forge-lab/lib/record";
+import { newestRecord, saveRecord } from "@forge-lab/lib/record";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import OpenAI from "openai";
 import { createApp } from "../src/app";
 import { systemClock } from "../src/clock";
+import type { SessionEvent } from "../src/sessions/api";
 import { openSourceSnapshot } from "../src/source/snapshot";
 import { Budget } from "../src/triage/budget";
 import { DECISIONS_MODEL, decisionsDecide, parseDecision } from "../src/triage/decide";
 import { createTriageJudge } from "../src/triage/judge";
 import { buildScoreRequest, eventInput, LEVELS } from "../src/triage/tools";
-import { latestFixture } from "./lib/latest-fixture";
 
 if (!process.env.OPENAI_API_KEY) {
   console.error("triage: OPENAI_API_KEY isn't set in mcp/.env");
@@ -66,8 +66,11 @@ if (scoreResponse.usage.output_tokens !== 0) failures.push(`score: ${scoreRespon
 
 // ---------- predicate: one recorded event ----------
 
-const fixture = await latestFixture();
-if (!fixture) throw new Error("no recording in fixtures-results; run `bun run fixtures:record`");
+const recording = newestRecord(join(import.meta.dir, "..", "fixtures-results"));
+if (!recording) throw new Error("no recording in fixtures-results; run `bun run fixtures:record`");
+const fixture = (await Bun.file(recording).json()) as {
+  events: { pending: SessionEvent[] };
+};
 const event = fixture.events.pending.find((e) => e.type === "model.message");
 if (!event) throw new Error("the fixtures recording has no model.message in its pending Turn");
 const predicateBody = {

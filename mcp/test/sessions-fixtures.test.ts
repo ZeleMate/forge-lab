@@ -3,9 +3,9 @@
 // accept every real shape, and a refusal must hold on a real pending Turn.
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fromSdk, openActions } from "@forge-lab/lib/open-actions";
+import { newestRecord } from "@forge-lab/lib/record";
 import type { Session, SessionEvent, Turn } from "../src/sessions/api";
 import { eventView, sessionSummary, turnSummary } from "../src/sessions/project";
 import type { SourceSnapshot } from "../src/source/snapshot";
@@ -19,21 +19,16 @@ type Recorded = {
   events: Record<string, SessionEvent[]>;
 };
 
-const DIR = join(import.meta.dir, "..", "fixtures-results");
-// The newest recording; file names are ISO timestamps, so they sort by time.
-const newest = readdirSync(DIR)
-  .filter((f) => f.endsWith(".json"))
-  .sort()
-  .at(-1);
+const newest = newestRecord(join(import.meta.dir, "..", "fixtures-results"));
 if (!newest) throw new Error("no recorded fixtures: run `bun run --filter @forge-lab/mcp fixtures:record`");
-const rec = (await Bun.file(join(DIR, newest)).json()) as Recorded;
+const rec = (await Bun.file(newest).json()) as Recorded;
 
 let source: SourceSnapshot;
 beforeAll(() => {
   source = fixtureSnapshot(fixtureCopy().root);
 });
 
-describe(`recorded fixtures (${newest}, TrueForge ${rec.version})`, () => {
+describe(`recorded fixtures (${basename(newest)}, TrueForge ${rec.version})`, () => {
   test("every Turn state projects, with the detail that explains it", () => {
     const view = Object.fromEntries(Object.entries(rec.turns).map(([k, t]) => [k, turnSummary(t, 100)]));
     // Recorded on 0.188: the Approval wait pauses the Turn (before 0.185 it was `done`).

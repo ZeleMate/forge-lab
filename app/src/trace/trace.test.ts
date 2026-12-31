@@ -2,8 +2,9 @@
 // a live TrueForge (`bun run --filter @forge-lab/mcp fixtures:record`).
 
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { newestRecord } from "@forge-lab/lib/record";
 import { serialization } from "@truefoundry/trueforge-sdk";
 import { nextReadMs } from "./hooks";
 import {
@@ -22,13 +23,9 @@ type Recorded = {
 };
 
 const DIR = join(import.meta.dir, "../../../mcp/fixtures-results");
-// File names are ISO timestamps, so the last one sorted is the newest recording.
-const newest = readdirSync(DIR)
-  .filter((f) => f.endsWith(".json"))
-  .sort()
-  .at(-1);
+const newest = newestRecord(DIR);
 if (!newest) throw new Error(`no fixtures in ${DIR}`);
-const recorded = JSON.parse(readFileSync(join(DIR, newest), "utf8")) as Recorded;
+const recorded = JSON.parse(readFileSync(newest, "utf8")) as Recorded;
 
 // Looks a value up and fails loudly, stripping both null and undefined from its type.
 function must<T>(value: T | null | undefined, what: string): T {
