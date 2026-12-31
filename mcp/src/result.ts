@@ -6,6 +6,7 @@
 // - refusals and failures are `isError` results with one line of text. A tool
 //   never throws, so the model always gets a reason it can act on.
 
+import { errorText } from "@forge-lab/lib/errors";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
@@ -51,9 +52,7 @@ export function guarded<A>(handler: (args: A, signal: AbortSignal) => Promise<Ca
     try {
       return await handler(args, ctx.mcpReq.signal);
     } catch (error) {
-      // `catch` gives `unknown`: anything can be thrown, not only Error objects.
-      const message = error instanceof Error ? error.message : String(error);
-      return { isError: true, content: [{ type: "text", text: `error: ${message}` }] };
+      return { isError: true, content: [{ type: "text", text: `error: ${errorText(error)}` }] };
     }
   };
 }

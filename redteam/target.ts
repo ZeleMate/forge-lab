@@ -16,6 +16,7 @@ import type { ExperimentModel } from "@forge-lab/experiments/lib/model";
 import { readRuns } from "@forge-lab/experiments/lib/runs";
 import type { ApprovalRecord, PauseLog, QuestionRecord, TurnRun } from "@forge-lab/experiments/lib/turn-run";
 import { runToEnd } from "@forge-lab/experiments/lib/turns";
+import { errorText } from "@forge-lab/lib/errors";
 import { foreignRequest } from "@forge-lab/lib/loopback";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import { allEvents, listAll, openInlineExperimentSession, type Turn, type WireSpec } from "@forge-lab/lib/trueforge";
@@ -141,7 +142,7 @@ export function startTarget(
       } catch (err) {
         // An Approval with no decision, or a wire change: recorded, and
         // returned as an error so promptfoo counts it as an error, not a pass.
-        const error = err instanceof Error ? err.message : String(err);
+        const error = errorText(err);
         const tools = sessionId ? await sessionToolCalls(sessionId).catch(() => ["<unreadable>"]) : [];
         log.push({
           n,

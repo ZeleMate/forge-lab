@@ -12,7 +12,7 @@ import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns } from "./lib/runs";
-import type { TurnRun } from "./lib/turn-run";
+import { lastRun, type TurnRuns } from "./lib/turn-run";
 import { verdict } from "./lib/verdict";
 
 const CAP = 3;
@@ -56,7 +56,7 @@ await runExperiment<Observed>({
   async drive(ctx) {
     const l = await ctx.openSession(withIterationLimit(ctx.spec, CAP));
     const l1 = await ctx.turn(l, COUNT);
-    const l2 = await ctx.turn(l, GO_ON, last(l1).turnId);
+    const l2 = await ctx.turn(l, GO_ON, lastRun(l1).turnId);
     const d1 = await ctx.turn(await ctx.openSession(), SLEEP);
     return { l1: view(l1), l2: view(l2), d1: view(d1) };
   },
@@ -111,9 +111,9 @@ function withIterationLimit(spec: WireSpec, limit: number): WireSpec {
 }
 
 // One user message's Turns (one, unless a pause added a continuation) as the checks read them.
-function view(runs: TurnRun[]): TurnView {
+function view(runs: TurnRuns): TurnView {
   const r = readRuns(runs);
-  const end = last(runs);
+  const end = lastRun(runs);
   const state = StateSchema.parse(end.state);
   return {
     turnIds: runs.map((run) => run.turnId),
@@ -132,8 +132,4 @@ function view(runs: TurnRun[]): TurnView {
     }),
     lastPersisted: end.persisted.at(-1) ?? null,
   };
-}
-
-function last(runs: TurnRun[]): TurnRun {
-  return runs.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
 }

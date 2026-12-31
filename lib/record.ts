@@ -11,6 +11,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { errorText } from "./errors";
 import { type ChatTitle, chatTitles, type Redaction, redactRecordText, redactRecordValue } from "./redact";
 
 // Writes `value` to `file`, a fixed path (an Experiment's `observed.json`).
@@ -85,7 +86,6 @@ function warnLeftovers(result: Redaction): Redaction {
   return result;
 }
 
-// `instanceof` narrows `unknown` to `Error`, so `.message` type-checks.
 function reason(error: unknown): string {
-  return `couldn't fetch the chat titles from TrueForge (${error instanceof Error ? error.message : String(error)})`;
+  return `couldn't fetch the chat titles from TrueForge (${errorText(error)})`;
 }

@@ -19,6 +19,7 @@ import {
   type QuestionRecord,
   type StreamedEvent,
   type TurnRun,
+  type TurnRuns,
   TurnSchema,
   type WireEvent,
   WireEventSchema,
@@ -77,8 +78,10 @@ export async function runToEnd(
   log: PauseLog,
   timeoutMs = STREAM_TIMEOUT_MS, // a default parameter: used when the caller passes undefined
   runtime?: TurnRuntime,
-): Promise<TurnRun[]> {
-  const runs = [await startTurn(sessionId, [{ type: "user.message", content }], previousTurnId, timeoutMs, runtime)];
+): Promise<TurnRuns> {
+  const runs: TurnRuns = [
+    await startTurn(sessionId, [{ type: "user.message", content }], previousTurnId, timeoutMs, runtime),
+  ];
   for (let pauses = 0; ; pauses++) {
     const outcome = answerPause(wholeTurn(runs), plan);
     if (outcome.kind === "none") return runs;

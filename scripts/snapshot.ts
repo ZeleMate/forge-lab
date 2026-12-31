@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from "node:path";
 // `parseArgs` is Node's built-in command-line parser; Bun ships it too.
 import { parseArgs } from "node:util";
+import { errorText } from "@forge-lab/lib/errors";
 import {
   cacheRoot,
   checkServerVersion,
@@ -94,7 +95,7 @@ async function fetchAttestedBuild(version: string): Promise<AttestedBuild> {
   try {
     return attestedBuild(await res.json(), version, lockfileDigest(version));
   } catch (error) {
-    fail(error instanceof Error ? error.message : String(error));
+    fail(errorText(error));
   }
 }
 

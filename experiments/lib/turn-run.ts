@@ -50,6 +50,16 @@ export type TurnRun = {
   persisted: WireEvent[]; // GET .../events afterwards: the events no earlier segment had
 };
 
+// Every segment of one message, in order. The type says there is always a first one
+// (a rest element after it: "then any number more"), so no reader has to check or cast.
+export type TurnRuns = [TurnRun, ...TurnRun[]];
+
+// The segment a message ended on. `at(-1)` is typed as maybe undefined even here,
+// and `??` falls back to the first segment, which the type guarantees.
+export function lastRun(runs: Readonly<TurnRuns>): TurnRun {
+  return runs.at(-1) ?? runs[0];
+}
+
 // `pending`: the call waited at its gate when a question stopped the run, so it
 // never ran and was never answered. `user`: the run stopped so the person at
 // the TrueForge UI could answer it; their answer is in the Turn waitForUser returns.

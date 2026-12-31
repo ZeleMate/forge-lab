@@ -2,6 +2,7 @@
 // chat's user messages are sent again, one Turn at a time, into a new inline
 // Experiment Session, and the Session's `replay` tag records how it ended.
 
+import { errorText } from "@forge-lab/lib/errors";
 import { withReplay } from "@forge-lab/lib/experiment-tags";
 import type { Clock } from "../clock";
 import type { Metadata, SessionsApi, Turn, UserMessage } from "./api";
@@ -60,7 +61,7 @@ export function replayRunner(api: SessionsApi, clock: Clock) {
       // Best effort: if TrueForge is unreachable the tag can't be written either.
       // If a Turn had failed, writing its reason is what threw: try that again.
       // `??` falls back only when the left side is undefined (or null).
-      const reason = turnFailure ?? (error instanceof Error ? error.message : String(error));
+      const reason = turnFailure ?? errorText(error);
       await markFailed(reason).catch(() => undefined);
       throw error;
     }

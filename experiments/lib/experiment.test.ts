@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { type TurnRun, wholeTurn } from "./turn-run";
+import { lastRun, type TurnRun, wholeTurn } from "./turn-run";
 import { checkRecord, matchChecks, na, notCheckedOn, rescoreRecord, verdict } from "./verdict";
 
-describe("wholeTurn", () => {
+describe("wholeTurn and lastRun", () => {
   const segment = (turnId: string, ids: string[], status: string): TurnRun => ({
     turnId,
     previousTurnId: undefined,
@@ -21,6 +21,12 @@ describe("wholeTurn", () => {
 
   test("throws when given no runs", () => {
     expect(() => wholeTurn([])).toThrow("at least one TurnRun");
+  });
+
+  test("lastRun is the segment a message ended on, also when there is only one", () => {
+    const [paused, resumed] = [segment("t1", ["a"], "paused"), segment("t1", ["b"], "done")];
+    expect(lastRun([paused, resumed])).toBe(resumed);
+    expect(lastRun([paused])).toBe(paused);
   });
 });
 

@@ -2,6 +2,7 @@
 // they can be tested without starting the stack.
 
 import { parseArgs } from "node:util";
+import { errorText } from "@forge-lab/lib/errors";
 
 // `bun run dev -- --execution-timeout 90` lowers TrueForge's wall-clock cap on
 // one Turn (SERVER_EXECUTION_TIMEOUT_SECONDS; 3600 s by default on 0.184.2,
@@ -21,7 +22,7 @@ export function parseExecutionTimeout(argv: readonly string[]): ExecutionTimeout
       "execution-timeout"
     ];
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    return { ok: false, error: errorText(error) };
   }
   if (value === undefined) return { ok: true, seconds: undefined };
   const seconds = Number(value);

@@ -25,6 +25,10 @@
     "indentWidth": 2,
     "lineWidth": 120
   },
+  // Our own lint rules, for a helper that kept being copied. The one place left out is the helper itself.
+  "plugins": [
+    { "path": "./biome-plugins/shared-error-text.grit", "includes": ["**/*.ts", "**/*.tsx", "!lib/errors.ts"] }
+  ],
   "linter": {
     "enabled": true,
     "rules": { "preset": "recommended" }

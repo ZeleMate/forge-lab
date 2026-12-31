@@ -2,6 +2,7 @@
 // behind one interface so callers cannot estimate with different arguments than
 // they execute, skip reserving before a call, or forget to settle/release after.
 
+import { errorText } from "@forge-lab/lib/errors";
 import type { Budget } from "./budget";
 import { BilledCallError, type Decide, type Judged, type Level, type Question } from "./decide";
 
@@ -57,7 +58,7 @@ export function createTriageJudge(deps: { decide: Decide | undefined; budget: Bu
       try {
         reserved.settle(usd);
       } catch (error) {
-        console.error(`triage: couldn't save $${usd} of spend: ${error instanceof Error ? error.message : error}`);
+        console.error(`triage: couldn't save $${usd} of spend: ${errorText(error)}`);
       }
       return usd;
     };
@@ -65,7 +66,7 @@ export function createTriageJudge(deps: { decide: Decide | undefined; budget: Bu
       const judged = await call(decide);
       return { ok: true, answers: judged.answers, costUsd: settle(judged.costUsd) };
     } catch (error) {
-      const reason = `the ${decide.backend} call failed: ${error instanceof Error ? error.message : String(error)}`;
+      const reason = `the ${decide.backend} call failed: ${errorText(error)}`;
       if (error instanceof BilledCallError) return unjudged(reason, settle(error.costUsd));
       reserved.release();
       return unjudged(reason);

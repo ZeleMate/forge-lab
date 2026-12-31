@@ -14,6 +14,7 @@
 
 import { parseArgs } from "node:util";
 import { cartographer, mcpServers } from "@forge-lab/agents/cartographer";
+import { errorText } from "@forge-lab/lib/errors";
 import { api, findAgent, listAll, request, serverVersion } from "@forge-lab/lib/trueforge";
 import { serialization } from "@truefoundry/trueforge-sdk";
 
@@ -169,7 +170,7 @@ if (import.meta.main) {
   try {
     await apply({ dryRun: values["dry-run"] ?? false });
   } catch (error) {
-    console.error(`apply: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`apply: ${errorText(error)}`);
     process.exit(1);
   }
 }

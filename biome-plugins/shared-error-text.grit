@@ -1,0 +1,6 @@
+`$error instanceof Error ? $message : $other` as $copy where {
+  register_diagnostic(
+    span = $copy,
+    message = "Use errorText(error) from @forge-lab/lib/errors instead of copying this."
+  )
+}

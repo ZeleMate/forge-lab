@@ -1,6 +1,6 @@
 # Setup checklist for forge-lab
 
-From the repo template (v0.3.0), for a **public** repo on GitHub **Free**. forge-lab is public and these settings are applied. The script skips creating the repo, so it's only needed to reapply them.
+From the repo template, for a **public** repo on GitHub **Free**. forge-lab is public and these settings are applied. The script skips creating the repo, so it's only needed to reapply them.
 
 ## Automated
 

@@ -7,6 +7,7 @@
 //
 // Needs TrueForge running, to read the current titles.
 
+import { errorText } from "@forge-lab/lib/errors";
 import { rewriteRecord } from "@forge-lab/lib/record";
 
 const files = process.argv.slice(2);
@@ -22,7 +23,7 @@ for (const file of files) {
   try {
     result = await rewriteRecord(file);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(errorText(error));
     failed = true;
     continue;
   }

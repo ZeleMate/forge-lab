@@ -11,7 +11,7 @@ import { allEvents, api, type Event, listAll, request, type Turn, waitTurn } fro
 import { z } from "zod";
 import { runExperiment } from "./lib/experiment";
 import { readRuns } from "./lib/runs";
-import type { TurnRun } from "./lib/turn-run";
+import { lastRun, type TurnRuns } from "./lib/turn-run";
 import { verdict } from "./lib/verdict";
 
 const READY = "Reply with exactly the word: ready. Don't call any tool.";
@@ -78,9 +78,9 @@ await runExperiment<Observed>({
     });
 
     const t0 = await ctx.turn(s, READY);
-    const t0Id = last(t0).turnId;
+    const t0Id = lastRun(t0).turnId;
     const t1 = await ctx.turn(s, Q, t0Id);
-    const t1Id = last(t1).turnId;
+    const t1Id = lastRun(t1).turnId;
     const t1Before = await turnState(t1Id);
 
     // A spec with only `instructions`: TrueForge needs the whole spec.
@@ -94,10 +94,10 @@ await runExperiment<Observed>({
     const c1 = await ctx.turn(s, CHECK, t1Id);
     const r0 = await ctx.turn(s, READY, "none");
     const t1After = await turnState(t1Id);
-    const r1Id = last(r1).turnId;
+    const r1Id = lastRun(r1).turnId;
 
     // The parent as TrueForge recorded it, not as this script asked for it.
-    const inS = async (runs: TurnRun[]): Promise<TurnView> => {
+    const inS = async (runs: TurnRuns): Promise<TurnView> => {
       const v = runView(runs);
       return { ...v, previousTurnId: (await api<Turn>("GET", `/sessions/${s}/turns/${v.id}`)).data.previous_turn_id };
     };
@@ -198,14 +198,9 @@ await runExperiment<Observed>({
   },
 });
 
-// `at(-1)` may be undefined to TypeScript; ctx.turn always returns at least one Turn.
-function last(runs: TurnRun[]): TurnRun {
-  return runs.at(-1) as TurnRun;
-}
-
-function runView(runs: TurnRun[]): TurnView {
-  const first = runs[0] as TurnRun; // one per message, plus one per answered pause
-  const end = last(runs);
+function runView(runs: TurnRuns): TurnView {
+  const first = runs[0]; // one per message, plus one per answered pause
+  const end = lastRun(runs);
   return {
     id: first.turnId,
     previousTurnId: first.previousTurnId,

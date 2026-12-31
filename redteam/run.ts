@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { experimentRecord } from "@forge-lab/experiments/lib/envelope";
 import { type ExpectedFile, parseExpected } from "@forge-lab/experiments/lib/expected";
 import { loadExperimentSpec, parseModel } from "@forge-lab/experiments/lib/model";
+import { errorText } from "@forge-lab/lib/errors";
 import { writeRecord } from "@forge-lab/lib/record";
 import { z } from "zod";
 import packageJson from "./package.json";
@@ -111,7 +112,7 @@ async function attackAndJudge() {
   const durationMs = Date.now() - startedAt.getTime();
   // A run isn't lost because this last read failed: the cost is then unknown (null) and E7 not met.
   const costAfter = await keyUsage(env.OPENROUTER_API_KEY).catch((error: unknown) => {
-    console.warn(`redteam: ${error instanceof Error ? error.message : String(error)}; the cost isn't recorded`);
+    console.warn(`redteam: ${errorText(error)}; the cost isn't recorded`);
     return null;
   });
 

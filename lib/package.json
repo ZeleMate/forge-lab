@@ -1,7 +1,7 @@
 {
   "name": "@forge-lab/lib",
   "private": true,
-  "description": "Shared helpers for forge-lab scripts: the TrueForge REST helpers, the Experiment Session tags, the local ports and the Source Snapshot pin, what a paused Turn waits on, the real name of a deferred tool call, and the record writer every committed Record goes through. TypeScript source, no build step.",
+  "description": "Shared helpers for forge-lab scripts: the TrueForge REST helpers, the Experiment Session tags, the local ports and the Source Snapshot pin, what a paused Turn waits on, the real name of a deferred tool call, the text of a thrown error, and the record writer every committed Record goes through. TypeScript source, no build step.",
   "type": "module",
   "exports": {
     "./trueforge": "./trueforge.ts",
@@ -12,7 +12,8 @@
     "./record": "./record.ts",
     "./open-actions": "./open-actions.ts",
     "./tool-calls": "./tool-calls.ts",
-    "./csp": "./csp.ts"
+    "./csp": "./csp.ts",
+    "./errors": "./errors.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

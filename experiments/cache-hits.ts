@@ -11,7 +11,7 @@
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 import { runExperiment } from "./lib/experiment";
-import type { TurnRun, WireEvent } from "./lib/turn-run";
+import { lastRun, type TurnRun, type WireEvent } from "./lib/turn-run";
 import { notCheckedOn, verdict } from "./lib/verdict";
 
 const ASK =
@@ -66,7 +66,7 @@ await runExperiment<Observed>({
   async drive(ctx) {
     const a = await ctx.openSession();
     const a1 = await ctx.turn(a, ASK);
-    const a2 = await ctx.turn(a, DONE, last(a1).turnId);
+    const a2 = await ctx.turn(a, DONE, lastRun(a1).turnId);
     const observed: Observed = { a1: a1.map(turnView), a2: a2.map(turnView) };
     if (ctx.model === "opus-5-5") return observed;
 
@@ -192,8 +192,4 @@ function brief(c: Call) {
 }
 function callsBrief(t: TurnView) {
   return { turnId: t.turnId, calls: t.calls.map(brief) };
-}
-
-function last(runs: TurnRun[]): TurnRun {
-  return runs.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
 }
