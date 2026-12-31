@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns } from "./lib/runs";
-import type { TurnRun } from "./lib/turn-run";
+import { lastRun, type TurnRun, type TurnRuns } from "./lib/turn-run";
 import { verdict } from "./lib/verdict";
 
 const SLEEPS = 4;
@@ -59,7 +59,7 @@ await runExperiment<Observed>({
   async drive(ctx) {
     const t = await ctx.openSession();
     const t1 = await ctx.turn(t, SLEEP);
-    const t2 = await ctx.turn(t, READY, last(t1).turnId);
+    const t2 = await ctx.turn(t, READY, lastRun(t1).turnId);
     return { t1: view(t1), t2: view(t2) };
   },
   checks: {
@@ -98,9 +98,9 @@ await runExperiment<Observed>({
 
 // ---------- reading the record ----------
 
-function view(runs: TurnRun[]): TurnView {
+function view(runs: TurnRuns): TurnView {
   const r = readRuns(runs);
-  const end = last(runs);
+  const end = lastRun(runs);
   const state = StateSchema.parse(end.state);
   const response = (id: string) => {
     const res = r.responses.find((x) => x.toolCallId === id);
@@ -135,8 +135,4 @@ function execTiming(runs: TurnRun[], callId: string, response: string | null): E
     callAtMs: at(events.find((e) => e.type === "model.message" && e.tool_calls.some((c) => c.id === callId))),
     responseAtMs: at(events.find((e) => e.type === "tool.response" && e.tool_call_id === callId)),
   };
-}
-
-function last(runs: TurnRun[]): TurnRun {
-  return runs.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
 }

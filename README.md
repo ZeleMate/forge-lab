@@ -26,7 +26,7 @@ What's built:
 | [`CONTEXT.md`](CONTEXT.md) | Domain glossary |
 | [`AGENTS.md`](AGENTS.md) | Orientation and rules for coding agents ([`CLAUDE.md`](CLAUDE.md) imports it for Claude Code) |
 | [`package.json`](package.json), [`bunfig.toml`](bunfig.toml), [`bun.lock`](bun.lock) | Bun workspaces root: one lockfile, install rules, and the checks (`bun run check` = `lint` + `typecheck`; `bun run format` rewrites) |
-| [`biome.jsonc`](biome.jsonc), [`tsconfig.base.json`](tsconfig.base.json) | Biome lint and format rules; the shared strict TypeScript options |
+| [`biome.jsonc`](biome.jsonc), [`tsconfig.base.json`](tsconfig.base.json) | Biome lint and format rules, with our own in [`biome-plugins/`](biome-plugins/); the shared strict TypeScript options |
 | [`SECURITY.md`](SECURITY.md) | The security rules in one page, pointing at the full review |
 | [`.claude/settings.json`](.claude/settings.json) | Project settings for Claude Code: agents may not read `.env` files |
 | [`harness/`](harness/) | The pinned local TrueForge server and its scripts (`start`, `apply:provider`, `smoke`, `sandbox-check`, `session-api-check`, `ts-morph-bench`) |

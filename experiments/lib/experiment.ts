@@ -20,7 +20,7 @@ import { openInlineExperimentSession, request, type WireSpec } from "@forge-lab/
 import { experimentRecord } from "./envelope";
 import { parseExpected } from "./expected";
 import { type ExperimentModel, loadExperimentSpec, parseModel } from "./model";
-import type { PauseLog, TurnRun } from "./turn-run";
+import type { PauseLog, TurnRun, TurnRuns } from "./turn-run";
 import { type Answered, answerTurn, runToEnd, startTurn, waitForUser } from "./turns";
 import { type Checks, checkRecord, matchChecks, rescoreRecord, score } from "./verdict";
 
@@ -33,7 +33,7 @@ export type Context = {
   // Runs one user message to its end: the Turn's segments, one more per pause
   // answered from the expected file (all with the same `turnId`, see turns.ts).
   // A question with no scripted reply ends it there, with the Turn left paused.
-  turn: (sessionId: string, content: string, previousTurnId?: string) => Promise<TurnRun[]>;
+  turn: (sessionId: string, content: string, previousTurnId?: string) => Promise<TurnRuns>;
   // After a pause stopped on a `user` decision: prints where to answer it in the
   // TrueForge UI, then waits until the paused Turn has an answer from the person
   // and has stopped running again. Its `streamed` is empty: the UI held that

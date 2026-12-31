@@ -3,6 +3,7 @@
 // OpenRouter runs only when no OpenAI key is set. A failed call is never retried
 // on the other backend, so one result never mixes two models' judgements.
 
+import { errorText } from "@forge-lab/lib/errors";
 import OpenAI from "openai";
 import { z } from "zod";
 
@@ -60,8 +61,7 @@ async function send<T>(
       throw new BilledCallError("the request timed out", undefined, error);
     const refused = error instanceof OpenAI.APIError && error.status !== undefined;
     if (refused || error instanceof OpenAI.APIConnectionError) throw error;
-    const why = error instanceof Error ? error.message : String(error);
-    throw new BilledCallError(`the reply couldn't be read: ${why}`, undefined, error);
+    throw new BilledCallError(`the reply couldn't be read: ${errorText(error)}`, undefined, error);
   }
 }
 

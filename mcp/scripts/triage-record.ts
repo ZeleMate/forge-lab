@@ -15,11 +15,11 @@
 // an expectation fails. Writing the Record needs TrueForge running (`bun run
 // dev`), for its chat-title redaction (ADR 0005).
 
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
-import { saveRecord } from "@forge-lab/lib/record";
+import { newestRecord, saveRecord } from "@forge-lab/lib/record";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import OpenAI from "openai";
 import { createApp } from "../src/app";
@@ -66,10 +66,9 @@ if (scoreResponse.usage.output_tokens !== 0) failures.push(`score: ${scoreRespon
 
 // ---------- predicate: one recorded event ----------
 
-const fixturesDir = join(import.meta.dir, "..", "fixtures-results");
-const recording = readdirSync(fixturesDir).sort().at(-1);
+const recording = newestRecord(join(import.meta.dir, "..", "fixtures-results"));
 if (!recording) throw new Error("no recording in fixtures-results; run `bun run fixtures:record`");
-const fixture = (await Bun.file(join(fixturesDir, recording)).json()) as {
+const fixture = (await Bun.file(recording).json()) as {
   events: { pending: SessionEvent[] };
 };
 const event = fixture.events.pending.find((e) => e.type === "model.message");

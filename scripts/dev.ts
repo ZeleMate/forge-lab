@@ -14,6 +14,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { errorText } from "@forge-lab/lib/errors";
 import { HOST, PORTS, TRUEFORGE_ORIGIN } from "@forge-lab/lib/ports";
 import { checkServerVersion, REPO_ROOT } from "@forge-lab/lib/snapshot";
 import { serverVersion } from "@forge-lab/lib/trueforge";
@@ -243,7 +244,7 @@ if (withMcp) {
 try {
   await apply();
 } catch (error) {
-  await fail(`apply failed: ${error instanceof Error ? error.message : String(error)}`);
+  await fail(`apply failed: ${errorText(error)}`);
 }
 
 // 5. Vite, on Node (its default), with `strictPort` so it fails instead of moving.

@@ -3,6 +3,7 @@
 // the Session policy (access.ts) before mutating, so it acts only on Experiment
 // Sessions.
 
+import { errorText } from "@forge-lab/lib/errors";
 import { withReplay } from "@forge-lab/lib/experiment-tags";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -273,8 +274,9 @@ export function registerWriteTools(
       return await api.createTurn(id, body);
     } catch (error) {
       if (!patch) throw error;
-      const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`${message} (Session ${id}'s spec was already patched with config_patch; no Turn was created)`);
+      throw new Error(
+        `${errorText(error)} (Session ${id}'s spec was already patched with config_patch; no Turn was created)`,
+      );
     }
   }
 }

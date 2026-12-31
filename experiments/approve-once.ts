@@ -12,7 +12,7 @@ import { allEvents, listAll, request } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns } from "./lib/runs";
-import type { TurnRun } from "./lib/turn-run";
+import { lastRun, type TurnRun } from "./lib/turn-run";
 import type { Answered } from "./lib/turns";
 import { verdict } from "./lib/verdict";
 
@@ -55,7 +55,7 @@ await runExperiment<Observed>({
 
     const p1 = await probe("/turns", { input: [POLICY], stream: false });
     const t0 = await ctx.turn(id, "Reply with exactly the word: ready. Don't call any tool.");
-    const t0Id = (t0.at(-1) as TurnRun).turnId; // ctx.turn always returns at least one segment
+    const t0Id = lastRun(t0).turnId;
     const p2 = await probe("/turns", {
       input: [{ type: "user.message", content: "probe" }, POLICY],
       previous_turn_id: t0Id,

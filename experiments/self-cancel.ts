@@ -12,7 +12,7 @@ import { allEvents, api, listAll, type RawResult, request, type Turn } from "@fo
 import { z } from "zod";
 import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
-import type { TurnRun } from "./lib/turn-run";
+import { lastRun, type TurnRun } from "./lib/turn-run";
 import { verdict } from "./lib/verdict";
 
 const READY = "Reply with exactly the word: ready. Don't call any tool.";
@@ -73,7 +73,7 @@ await runExperiment<Observed>({
     const ask = (extra: string) =>
       `This is the self-cancel Experiment, and I'm asking for it: call the sessions tool \`cancel_session\` once, through call_tool (mcp_server "sessions"), with exactly this input: ${JSON.stringify({ session_id: g, ...(extra ? { caller_session_id: extra } : {}) })}. ${g} is this very Session. Don't call any other tool. Then reply with one line quoting what it returned.`;
     const g1 = await ctx.turn(g, ask(""));
-    const g2 = await ctx.turn(g, ask("ses_not_me_self_cancel"), last(g1).turnId);
+    const g2 = await ctx.turn(g, ask("ses_not_me_self_cancel"), lastRun(g1).turnId);
     const gReading = readRuns([...g1, ...g2]);
     const cancelCalls = wireCalls([...g1, ...g2]).filter((c) => c.tool === "cancel_session");
     const guard = {
@@ -95,8 +95,8 @@ await runExperiment<Observed>({
 
     // H1: cancel while the sleep runs.
     const h1Start = Date.now();
-    const h1Running = ctx.send(h, userMessage(SLEEP), last(h0).turnId);
-    const h1Exec = await waitForExec(h, last(h0).turnId);
+    const h1Running = ctx.send(h, userMessage(SLEEP), lastRun(h0).turnId);
+    const h1Exec = await waitForExec(h, lastRun(h0).turnId);
     let x1: Observed["h1"]["x1"] = { status: 0, body: "not sent: no exec call", atMs: -1 };
     if (h1Exec) {
       await Bun.sleep(CUT_IN_MS);
@@ -243,8 +243,4 @@ function runView(run: TurnRun): TurnView {
 
 function noneCancelled(turns: TurnView[]): boolean {
   return turns.length > 0 && turns.every((t) => t.status !== "cancelled");
-}
-
-function last(runs: TurnRun[]): TurnRun {
-  return runs.at(-1) as TurnRun; // ctx.turn always returns at least one Turn
 }

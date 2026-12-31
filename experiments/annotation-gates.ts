@@ -6,6 +6,7 @@
 //
 //   bun run --filter @forge-lab/experiments annotation-gates -- --model glm-5-3-flash
 
+import { errorText } from "@forge-lab/lib/errors";
 import { readPin } from "@forge-lab/lib/snapshot";
 import type { WireSpec } from "@forge-lab/lib/trueforge";
 import { runExperiment } from "./lib/experiment";
@@ -109,7 +110,7 @@ await runExperiment<Observed>({
     try {
       await ctx.openSession(sessions(["@read-only"]));
     } catch (e) {
-      readOnlyTag = { refused: true, error: e instanceof Error ? e.message.slice(0, 500) : String(e) };
+      readOnlyTag = { refused: true, error: errorText(e).slice(0, 500) };
     }
     return {
       registered,

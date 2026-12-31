@@ -10,9 +10,8 @@
 // provenance label and a citation, and the answer cites `file:line` with the sha.
 // Writes mcp/smoke-results/<timestamp>.json and exits 1 if a check failed.
 
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { saveRecord } from "@forge-lab/lib/record";
+import { newestRecord, saveRecord } from "@forge-lab/lib/record";
 import { readPin } from "@forge-lab/lib/snapshot";
 import {
   allEvents,
@@ -38,15 +37,14 @@ type Question = {
 
 // The triage question checks events of a real Experiment Session: the latest
 // `fixtures:record` Turn that called source_status and waits on an Approval.
-const fixturesDir = join(import.meta.dir, "..", "fixtures-results");
 // Read only when the triage question runs, so source and sessions runs need no recording.
-async function loadFixture() {
-  const recording = readdirSync(fixturesDir).sort().at(-1);
+async function loadFixture(): Promise<Fixture> {
+  const recording = newestRecord(join(import.meta.dir, "..", "fixtures-results"));
   if (!recording) {
     console.error("smoke: no recording in fixtures-results; run `bun run fixtures:record`");
     process.exit(1);
   }
-  return (await Bun.file(join(fixturesDir, recording)).json()) as Fixture;
+  return (await Bun.file(recording).json()) as Fixture;
 }
 
 const QUESTIONS: Record<Endpoint, Question> = {

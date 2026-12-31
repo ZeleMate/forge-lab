@@ -2,8 +2,8 @@
 // (#54, #57), so a change in the API's JSON shows up here, not in a live run.
 
 import { describe, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { newestRecord } from "@forge-lab/lib/record";
 import type OpenAI from "openai";
 import { type DecisionResponse, decisionsDecide, type Level, parseDecision, type Question } from "../src/triage/decide";
 
@@ -19,16 +19,11 @@ type Recorded = {
   overBudget: { result: { status: string }; judgeCalls: number };
 };
 
-const DIR = join(import.meta.dir, "..", "triage-results");
-// The newest recording; file names are ISO timestamps, so they sort by time.
-const newest = readdirSync(DIR)
-  .filter((f) => f.endsWith(".json"))
-  .sort()
-  .at(-1);
+const newest = newestRecord(join(import.meta.dir, "..", "triage-results"));
 if (!newest) throw new Error("no recorded triage responses: run `bun run --filter @forge-lab/mcp triage:record`");
-const rec = (await Bun.file(join(DIR, newest)).json()) as Recorded;
+const rec = (await Bun.file(newest).json()) as Recorded;
 
-describe(`recorded Decisions responses (${newest})`, () => {
+describe(`recorded Decisions responses (${basename(newest)})`, () => {
   test("every score answer parses to its `score`, named C01 to C05", () => {
     const { answers } = parseDecision(rec.score.response);
     expect(Object.keys(answers)).toEqual(["C01", "C02", "C03", "C04", "C05"]);
