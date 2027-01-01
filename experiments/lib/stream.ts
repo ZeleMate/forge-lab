@@ -32,7 +32,8 @@ export type SseInit = SseOptions & {
   // has. It also covers the wait for the response to start.
   signal?: AbortSignal;
   started?: number; // what `atMs` counts from; the request by default
-  // Optional runtime seams for tests and turns.ts; default to global fetch and Date.now.
+  // Optional runtime seams for tests and turns.ts; default to ORIGIN, global fetch and Date.now.
+  origin?: string;
   fetch?: FetchFn;
   now?: () => number;
 };
@@ -43,8 +44,9 @@ export async function sseRequest(method: "GET" | "POST", path: string, init: Sse
   const controller = new AbortController();
   const now = init.now ?? (() => Date.now());
   const fetchFn = init.fetch ?? defaultFetch;
+  const origin = init.origin ?? ORIGIN;
   const { signal, started = now() } = init;
-  const res = await fetchFn(`${ORIGIN}/api/v1${path}`, {
+  const res = await fetchFn(`${origin}/api/v1${path}`, {
     method,
     headers: {
       accept: "text/event-stream",

@@ -15,6 +15,7 @@
 //
 // Needs the stack from `bun run dev`.
 
+import { errorText } from "@forge-lab/lib/errors";
 import { writeRecord } from "@forge-lab/lib/record";
 import type { SnapshotPin } from "@forge-lab/lib/snapshot";
 import { createTrueForgeClient, type TrueForgeClient, type WireSpec } from "@forge-lab/lib/trueforge";
@@ -82,8 +83,20 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>, runtime?: E
   const now = runtime?.now ?? (() => Date.now());
   const log = runtime?.log ?? ((line: string) => console.log(line));
   const warn = runtime?.warn ?? ((line: string) => console.warn(line));
+  // Direct CLI runs pass no `runtime`; print a one-line diagnostic on startup
+  // errors (bad `--model`, server version mismatch, missing Agent) instead of
+  // an uncaught stack trace. Programmatic/test callers pass `runtime` and get errors thrown.
+  const cliStartup = async <T>(step: () => T | Promise<T>): Promise<T> => {
+    if (runtime !== undefined) return await step();
+    try {
+      return await step();
+    } catch (error) {
+      console.error(`experiment: ${errorText(error)}`);
+      process.exit(1);
+    }
+  };
 
-  const model = parseModel(argv);
+  const model = await cliStartup(() => parseModel(argv));
   const expected = parseExpected(await Bun.file(`${def.dir}/${def.name}.expected.md`).text());
   matchChecks(expected.expectationIds, def.checks);
 
@@ -110,8 +123,23 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>, runtime?: E
   }
 
   const client = runtime?.client ?? createTrueForgeClient();
-  const turnRuntime = runtime?.turnRuntime;
-  const loaded = await loadExperimentSpec(model, { client, readPin: runtime?.readPin });
+  if (runtime?.client && runtime?.turnRuntime?.origin && runtime.turnRuntime.origin !== runtime.client.origin) {
+    throw new Error(
+      `turnRuntime.origin (${runtime.turnRuntime.origin}) doesn't match client.origin (${runtime.client.origin})`,
+    );
+  }
+  // Keep Turn streaming and persisted reads on the same server and transport as `client`.
+  const turnRuntime: TurnRuntime | undefined =
+    runtime?.client || runtime?.turnRuntime
+      ? {
+          origin: client.origin,
+          fetch: client.fetch,
+          ...(runtime?.now ? { now: runtime.now } : {}),
+          ...(runtime?.log ? { log: runtime.log } : {}),
+          ...runtime?.turnRuntime,
+        }
+      : undefined;
+  const loaded = await cliStartup(() => loadExperimentSpec(model, { client, readPin: runtime?.readPin }));
   const { spec } = loaded;
   const sessions: string[] = [];
   const pauseLog: PauseLog = { approvals: [], questions: [] };

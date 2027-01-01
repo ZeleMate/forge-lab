@@ -224,9 +224,13 @@ export function createTrueForgeClient(options?: TrueForgeClientOptions) {
   }
 
   return {
-    // A getter exposes `origin` as a `readonly string` at both compile time and runtime.
+    // Getters expose `origin` and `fetch` as readonly properties so callers
+    // (such as Turn streaming seams) stay on the exact same server and transport.
     get origin(): string {
       return origin;
+    },
+    get fetch(): FetchFn {
+      return clientFetch;
     },
     request,
     api,

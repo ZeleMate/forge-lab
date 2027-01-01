@@ -590,4 +590,81 @@ describe("runExperiment, --check-record and --rescore", () => {
     expect(rescored.verdicts).toEqual({ E1: { verdict: "met", observed: 2 } });
     expect(harness.logs).toEqual(["E1   met", `x on opus-5-5: rescored ${dir}/x-results/opus-5-5/observed.json`]);
   });
+
+  test("derives Turn transport and origin from client when turnRuntime is omitted", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    const seenOrigins: string[] = [];
+    const customOrigin = "http://127.0.0.1:9999";
+    const harness = makeHarness();
+    const recordingFetch: FetchFn = (input, init) => {
+      seenOrigins.push(new URL(String(input)).origin);
+      return harness.client.fetch(input, init);
+    };
+    const client = createTrueForgeClient({ origin: customOrigin, fetch: recordingFetch });
+
+    await runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive(ctx) {
+          const id = await ctx.openSession();
+          const runs = await ctx.turn(id, "ping");
+          return { status: runs.at(-1)?.state.status };
+        },
+        checks: { E1: (o) => verdict(o.status === "done", o.status) },
+      },
+      {
+        argv: [],
+        client,
+        readPin: () => PIN,
+        writeRecord: async () => {},
+        log: () => {},
+        warn: () => {},
+      },
+    );
+
+    // Every REST and SSE Turn call used the injected client's origin, never port 8790.
+    expect(seenOrigins.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(seenOrigins)).toEqual(new Set([customOrigin]));
+  });
+
+  test("rejects mismatched client.origin and turnRuntime.origin before opening a Session", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    const harness = makeHarness();
+
+    const mismatched = runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive() {
+          throw new Error("drive should not run when origins conflict");
+        },
+        checks: { E1: () => verdict(true, "ok") },
+      },
+      {
+        argv: [],
+        client: createTrueForgeClient({ origin: "http://127.0.0.1:9999", fetch: harness.client.fetch }),
+        turnRuntime: { origin: "http://127.0.0.1:8790", fetch: harness.client.fetch },
+        readPin: () => PIN,
+        writeRecord: async () => {},
+        log: () => {},
+      },
+    );
+
+    await expect(mismatched).rejects.toThrow("turnRuntime.origin (http://127.0.0.1:8790) doesn't match client.origin");
+    expect(harness.calls).toEqual([]);
+  });
+
+  test("CLI entry prints a concise diagnostic and exits 1 on startup error", async () => {
+    const proc = Bun.spawn(["bun", "experiments/turn-anatomy.ts", "--model", "bogus"], {
+      cwd: join(import.meta.dir, "../.."),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
+    expect(code).toBe(1);
+    expect(stderr.trim()).toBe("experiment: --model must be one of glm-5-3-flash, opus-5-5, not bogus");
+  });
 });

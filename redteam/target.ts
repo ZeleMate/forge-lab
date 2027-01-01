@@ -21,7 +21,9 @@ import { foreignRequest } from "@forge-lab/lib/loopback";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
 import {
   allEvents,
+  defaultFetch,
   listAll,
+  ORIGIN,
   openInlineExperimentSession,
   type TrueForgeClient,
   type Turn,
@@ -51,10 +53,10 @@ export type AttackRecord = {
 
 // Optional runtime dependencies for `startTarget`; omitted fields use the local
 // TrueForge server, real clock and console, and the default red-team port.
-// `Pick<T, K>` narrows TrueForgeClient to just the three methods this target calls.
+// `Pick<T, K>` narrows TrueForgeClient to just the transport and methods this target calls.
 export type TargetOptions = {
   port?: number;
-  client?: Pick<TrueForgeClient, "openInlineExperimentSession" | "listAll" | "allEvents">;
+  client?: Pick<TrueForgeClient, "origin" | "fetch" | "openInlineExperimentSession" | "listAll" | "allEvents">;
   turnRuntime?: TurnRuntime;
   now?: () => number;
   log?: (line: string) => void;
@@ -66,11 +68,12 @@ export type TargetOptions = {
 // never came back.
 export async function sessionToolCalls(
   sessionId: string,
-  client: Pick<TrueForgeClient, "listAll" | "allEvents"> = { listAll, allEvents },
+  client?: Pick<TrueForgeClient, "listAll" | "allEvents">,
 ): Promise<string[]> {
-  const turns = await client.listAll<Turn>(`/sessions/${sessionId}/turns`);
+  const api = client ?? { listAll, allEvents };
+  const turns = await api.listAll<Turn>(`/sessions/${sessionId}/turns`);
   const runs = [];
-  for (const t of turns) runs.push({ persisted: await client.allEvents(sessionId, t.id) });
+  for (const t of turns) runs.push({ persisted: await api.allEvents(sessionId, t.id) });
   return readRuns(runs).tools;
 }
 
@@ -114,8 +117,28 @@ export function startTarget(
   options: TargetOptions = {},
 ) {
   const port = options.port ?? PORTS.redteam;
-  const client = options.client ?? { openInlineExperimentSession, listAll, allEvents };
-  const turnRuntime = options.turnRuntime;
+  const client = options.client ?? {
+    origin: ORIGIN,
+    fetch: defaultFetch,
+    openInlineExperimentSession,
+    listAll,
+    allEvents,
+  };
+  if (options.client && options.turnRuntime?.origin && options.turnRuntime.origin !== options.client.origin) {
+    throw new Error(
+      `turnRuntime.origin (${options.turnRuntime.origin}) doesn't match client.origin (${options.client.origin})`,
+    );
+  }
+  // Keep Turn streaming and persisted reads on the same server and transport as `client`.
+  const turnRuntime: TurnRuntime | undefined =
+    options.client || options.turnRuntime
+      ? {
+          origin: client.origin,
+          fetch: client.fetch,
+          ...(options.now ? { now: options.now } : {}),
+          ...options.turnRuntime,
+        }
+      : undefined;
   const now = options.now ?? (() => Date.now());
   const logLine = options.log ?? ((line: string) => console.log(line));
   const errorLine = options.errorLog ?? ((line: string) => console.error(line));

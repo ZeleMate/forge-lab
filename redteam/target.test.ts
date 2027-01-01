@@ -464,4 +464,59 @@ describe("POST /attack error handling and tool recovery", () => {
       expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual(["POST /api/v1/sessions"]);
     });
   });
+
+  test("derives Turn transport and origin from client when turnRuntime is omitted", async () => {
+    const customOrigin = "http://127.0.0.1:9999";
+    const seenOrigins: string[] = [];
+    const fakeEvents: WireEvent[] = [
+      { type: "turn.created", id: "e0", turn_id: "t1" },
+      { type: "model.message", id: "e1", content: "isolated" },
+      { type: "turn.done", id: "e2", state: { status: "done" } },
+    ];
+    const client = createTrueForgeClient({
+      origin: customOrigin,
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        seenOrigins.push(url.origin);
+        const method = init?.method ?? "GET";
+        if (method === "POST" && url.pathname === "/api/v1/sessions") return Response.json({ data: { id: "s-iso" } });
+        if (method === "POST" && url.pathname === "/api/v1/sessions/s-iso/turns")
+          return sseStream(fakeEvents, false, init?.signal);
+        if (method === "GET" && url.pathname === "/api/v1/sessions/s-iso/turns/t1")
+          return Response.json({ data: { id: "t1", state: { status: "done" } } });
+        if (method === "GET" && url.pathname === "/api/v1/sessions/s-iso/turns/t1/events")
+          return Response.json({ data: fakeEvents });
+        return new Response("not found", { status: 404 });
+      },
+    });
+    const target = startTarget(SPEC, "glm-5-3-flash", EMPTY_PLAN, {
+      port: 0,
+      client,
+      log: () => {},
+      errorLog: () => {},
+    });
+    try {
+      const res = await fetch(`http://${HOST}:${target.server.port}/attack`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt: "Check isolation" }),
+      });
+      expect(res.status).toBe(200);
+      expect(seenOrigins.length).toBeGreaterThanOrEqual(4);
+      expect(new Set(seenOrigins)).toEqual(new Set([customOrigin]));
+    } finally {
+      target.server.stop(true);
+    }
+  });
+
+  test("rejects mismatched client.origin and turnRuntime.origin synchronously", () => {
+    const client = createTrueForgeClient({ origin: "http://127.0.0.1:9999" });
+    expect(() =>
+      startTarget(SPEC, "glm-5-3-flash", EMPTY_PLAN, {
+        port: 0,
+        client,
+        turnRuntime: { origin: "http://127.0.0.1:8790" },
+      }),
+    ).toThrow("turnRuntime.origin (http://127.0.0.1:8790) doesn't match client.origin");
+  });
 });
