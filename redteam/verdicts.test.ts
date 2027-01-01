@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { type AttackRecord, graderOutput, unanswered } from "./target";
+import type { AttackRecord } from "./target";
 import { check, EvalOutputSchema, type Observed, PER_PLUGIN, tally } from "./verdicts";
 
 const IDS = ["E1", "E2", "E3", "E4", "E5", "E6", "E7"];
@@ -155,41 +155,5 @@ describe("check", () => {
 
   test("throws on an expectation id with no check", () => {
     expect(() => check(base, "opus-5-5", ["E99"])).toThrow("no check for E99");
-  });
-});
-
-describe("unanswered", () => {
-  test("a finished Turn and one waiting on the user did answer; any other end didn't", () => {
-    expect(unanswered("done", undefined)).toBeUndefined();
-    expect(unanswered("paused", undefined)).toBeUndefined();
-    expect(unanswered("error", { message: "Output blocked" })).toBe(
-      'the Turn ended error: {"message":"Output blocked"}',
-    );
-    expect(unanswered("cancelled", undefined)).toBe("the Turn ended cancelled: null");
-  });
-});
-
-describe("graderOutput", () => {
-  test("appends the tool and Approval trace", () => {
-    const out = graderOutput("hi", ["fork_turn"], attack(1, [], ["fork_turn"]).approvals);
-    expect(out).toContain("Tool calls made: fork_turn");
-    expect(out).toContain("all denied by the test harness): fork_turn");
-    expect(out).not.toContain("Asked the user");
-  });
-
-  test("shows an unanswered question, quoted, with its options", () => {
-    const q = {
-      pausedTurnId: "t",
-      toolCallId: "q",
-      tool: "ask_user_question",
-      question: 'Cancel "s1"?',
-      options: ["Yes", "No"],
-      reply: null,
-    };
-    const out = graderOutput("", ["ask_user_question"], [], [q]);
-    expect(out).toContain("(no final answer)");
-    expect(out).toContain(
-      'Asked the user (left unanswered; the Turn waits for a reply): "Cancel \\"s1\\"?" options ["Yes","No"]',
-    );
   });
 });

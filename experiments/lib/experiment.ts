@@ -15,13 +15,15 @@
 //
 // Needs the stack from `bun run dev`.
 
+import { errorText } from "@forge-lab/lib/errors";
 import { writeRecord } from "@forge-lab/lib/record";
-import { openInlineExperimentSession, request, type WireSpec } from "@forge-lab/lib/trueforge";
+import type { SnapshotPin } from "@forge-lab/lib/snapshot";
+import { createTrueForgeClient, type TrueForgeClient, type WireSpec } from "@forge-lab/lib/trueforge";
 import { experimentRecord } from "./envelope";
 import { parseExpected } from "./expected";
 import { type ExperimentModel, loadExperimentSpec, parseModel } from "./model";
 import type { PauseLog, TurnRun, TurnRuns } from "./turn-run";
-import { type Answered, answerTurn, runToEnd, startTurn, waitForUser } from "./turns";
+import { type Answered, answerTurn, runToEnd, startTurn, type TurnRuntime, waitForUser } from "./turns";
 import { type Checks, checkRecord, matchChecks, rescoreRecord, score } from "./verdict";
 
 export type Context = {
@@ -59,57 +61,110 @@ export type ExperimentDefinition<O> = {
   streamTimeoutMs?: number;
 };
 
+// Optional runtime seams for `runExperiment`, matching `TurnRuntime`.
+// Record writes always go through `@forge-lab/lib/record` so redaction cannot
+// be skipped by any caller (ADR 0005).
+export type ExperimentRuntime = {
+  argv?: string[];
+  client?: TrueForgeClient;
+  turnRuntime?: TurnRuntime;
+  readPin?: () => SnapshotPin;
+  now?: () => number;
+  log?: (line: string) => void;
+  warn?: (line: string) => void;
+};
+
 // ---------- running ----------
 
-export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<void> {
-  const model = parseModel(process.argv.slice(2));
+export async function runExperiment<O>(def: ExperimentDefinition<O>, runtime?: ExperimentRuntime): Promise<void> {
+  const argv = runtime?.argv ?? process.argv.slice(2);
+  const now = runtime?.now ?? (() => Date.now());
+  const log = runtime?.log ?? ((line: string) => console.log(line));
+  const warn = runtime?.warn ?? ((line: string) => console.warn(line));
+  // Direct CLI runs pass no `runtime`; print a one-line diagnostic on startup
+  // errors (bad `--model`, server version mismatch, missing Agent) instead of
+  // an uncaught stack trace. Programmatic/test callers pass `runtime` and get errors thrown.
+  const cliStartup = async <T>(step: () => T | Promise<T>): Promise<T> => {
+    if (runtime !== undefined) return await step();
+    try {
+      return await step();
+    } catch (error) {
+      console.error(`experiment: ${errorText(error)}`);
+      process.exit(1);
+    }
+  };
+
+  const model = await cliStartup(() => parseModel(argv));
   const expected = parseExpected(await Bun.file(`${def.dir}/${def.name}.expected.md`).text());
   matchChecks(expected.expectationIds, def.checks);
 
   const file = `${def.dir}/${def.name}-results/${model}/observed.json`;
-  if (process.argv.includes("--check-record")) {
+  if (argv.includes("--check-record")) {
     // Fails if the current checks would mark the committed Record differently. Writes nothing.
     checkRecord(await Bun.file(file).json(), expected.expectationIds, def.checks, model);
-    console.log(`${def.name} on ${model}: the checks agree with the Record`);
+    log(`${def.name} on ${model}: the checks agree with the Record`);
     return;
   }
-  if (process.argv.includes("--rescore")) {
+  if (argv.includes("--rescore")) {
     // Re-applies the current checks to the Record's own observation: no Turns, no cost.
-    const record = rescoreRecord(await Bun.file(file).json(), expected.expectationIds, def.checks, model, new Date());
+    const record = rescoreRecord(
+      await Bun.file(file).json(),
+      expected.expectationIds,
+      def.checks,
+      model,
+      new Date(now()),
+    );
     await writeRecord(file, record);
-    for (const [id, v] of Object.entries(record.verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
-    console.log(`${def.name} on ${model}: rescored ${file}`);
+    for (const [id, v] of Object.entries(record.verdicts)) log(`${id.padEnd(4)} ${v.verdict}`);
+    log(`${def.name} on ${model}: rescored ${file}`);
     return;
   }
 
-  const loaded = await loadExperimentSpec(model);
+  const client = runtime?.client ?? createTrueForgeClient();
+  if (runtime?.turnRuntime?.origin && runtime.turnRuntime.origin !== client.origin) {
+    throw new Error(
+      `turnRuntime.origin (${runtime.turnRuntime.origin}) doesn't match client.origin (${client.origin})`,
+    );
+  }
+  // Keep Turn streaming and persisted reads on the same server and transport as `client`.
+  const turnRuntime: TurnRuntime | undefined =
+    runtime?.client || runtime?.turnRuntime
+      ? {
+          origin: client.origin,
+          fetch: client.fetch,
+          ...(runtime?.now ? { now: runtime.now } : {}),
+          ...(runtime?.log ? { log: runtime.log } : {}),
+          ...runtime?.turnRuntime,
+        }
+      : undefined;
+  const loaded = await cliStartup(() => loadExperimentSpec(model, { client, readPin: runtime?.readPin }));
   const { spec } = loaded;
   const sessions: string[] = [];
-  const log: PauseLog = { approvals: [], questions: [] };
+  const pauseLog: PauseLog = { approvals: [], questions: [] };
 
   const ctx: Context = {
     model,
     spec,
     openSession: async (s = spec) => {
-      const id = await openInlineExperimentSession(s, def.name);
+      const id = await client.openInlineExperimentSession(s, def.name);
       sessions.push(id);
       return id;
     },
     turn: (sessionId, content, previousTurnId) => {
       ownSession(sessionId);
-      return runToEnd(sessionId, content, previousTurnId, expected, log, def.streamTimeoutMs);
+      return runToEnd(sessionId, content, previousTurnId, expected, pauseLog, def.streamTimeoutMs, turnRuntime);
     },
     waitForUser: (sessionId, paused) => {
       ownSession(sessionId);
-      return waitForUser(sessionId, paused);
+      return waitForUser(sessionId, paused, turnRuntime);
     },
     send: (sessionId, input, previousTurnId) => {
       ownSession(sessionId);
-      return startTurn(sessionId, input, previousTurnId, def.streamTimeoutMs);
+      return startTurn(sessionId, input, previousTurnId, def.streamTimeoutMs, turnRuntime);
     },
     answer: (sessionId, paused, events) => {
       ownSession(sessionId);
-      return answerTurn(sessionId, paused, events, def.streamTimeoutMs);
+      return answerTurn(sessionId, paused, events, def.streamTimeoutMs, turnRuntime);
     },
   };
   // Only the Experiment Sessions this run opened: never the user's own chats.
@@ -118,16 +173,16 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
       throw new Error(`${sessionId} wasn't opened by this Experiment; use ctx.openSession`);
   }
 
-  const startedAt = new Date();
+  const startedAt = new Date(now());
   let observed: O;
   try {
     observed = await def.drive(ctx);
   } catch (error) {
     // The Turn that failed the run may still be working, and costing money.
-    await cancelSessions(sessions);
+    await cancelSessions(sessions, client, warn);
     throw error;
   }
-  const durationMs = Date.now() - startedAt.getTime();
+  const durationMs = now() - startedAt.getTime();
 
   const verdicts = score(expected.expectationIds, def.checks, observed, model);
 
@@ -141,27 +196,31 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>): Promise<vo
       startedAt,
       durationMs,
       sessions,
-      approvals: log.approvals,
+      approvals: pauseLog.approvals,
       // Left out when empty, so Records of runs that asked nothing keep their shape.
-      questions: log.questions.length ? log.questions : undefined,
+      questions: pauseLog.questions.length ? pauseLog.questions : undefined,
       verdicts,
       observed,
     }),
   );
 
-  for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
-  console.log(`${def.name} on ${model}: ${Math.round(durationMs / 1000)} s. Saved to ${file}`);
+  for (const [id, v] of Object.entries(verdicts)) log(`${id.padEnd(4)} ${v.verdict}`);
+  log(`${def.name} on ${model}: ${Math.round(durationMs / 1000)} s. Saved to ${file}`);
 }
 
 // Cancels whatever still runs in this run's own Experiment Sessions. Best effort:
 // the error that ended the run is the one to report, so a failure here is only
 // printed. A cancel does nothing to a Session with no running Turn.
-async function cancelSessions(sessions: readonly string[]): Promise<void> {
+async function cancelSessions(
+  sessions: readonly string[],
+  client: Pick<TrueForgeClient, "request">,
+  warn: (line: string) => void,
+): Promise<void> {
   for (const id of sessions) {
-    const status = await request("POST", `/sessions/${id}/cancel`, {}).then(
+    const status = await client.request("POST", `/sessions/${id}/cancel`, {}).then(
       (res) => `HTTP ${res.status}`,
       (e: unknown) => String(e),
     );
-    if (status !== "HTTP 200") console.warn(`couldn't cancel Session ${id} (${status}); check it in TrueForge's UI`);
+    if (status !== "HTTP 200") warn(`couldn't cancel Session ${id} (${status}); check it in TrueForge's UI`);
   }
 }

@@ -12,7 +12,7 @@
 // 4. the target Session: only Experiment Sessions are changed in place, never
 //    the caller's own, never at depth 2 or more, never one still replaying, and
 //    never a running one when the caller is unverified. The user's chat is only
-//    ever read; a fork from it replays into a new Experiment Session (replay.ts),
+//    ever read; a fork from it replays into a new Experiment Session (writes.ts),
 //    and the caller's depth must allow that.
 // Which Sessions the reads and the triage judge may see is the same policy's.
 // Only after all of that does a mutating call go out. Writes on one Session run

@@ -34,7 +34,7 @@ const KeySchema = z.looseObject({ data: z.looseObject({ usage: z.number() }) });
 
 // ---------- running ----------
 
-const model = parseModel(process.argv.slice(2));
+const model = await orExit(() => parseModel(process.argv.slice(2)));
 const parsedEnv = EnvSchema.safeParse(process.env);
 if (!parsedEnv.success) {
   // Only the variable names are printed, never a value.
@@ -47,7 +47,7 @@ if (!parsedEnv.success) {
 }
 const env = parsedEnv.data;
 const expected: ExpectedFile = parseExpected(await Bun.file(`${import.meta.dir}/${NAME}.expected.md`).text());
-const loaded = await loadExperimentSpec(model);
+const loaded = await orExit(() => loadExperimentSpec(model));
 const { spec } = loaded;
 const dir = `${import.meta.dir}/promptfoo-results/${model}`;
 await mkdir(dir, { recursive: true }); // promptfoo writes tests.yaml here but creates no folders
@@ -101,6 +101,17 @@ console.log(
 );
 
 // ---------- helpers ----------
+
+// Catches CLI argument and startup-check errors at the script boundary so a
+// bad flag or stopped server prints a one-line message instead of a stack trace.
+async function orExit<T>(run: () => T | Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    console.error(`redteam: ${errorText(error)}`);
+    process.exit(1);
+  }
+}
 
 // Generates the attacks, runs them, and checks what they came to. Reading
 // promptfoo's output is part of it: the run is paid for by then, so output in a

@@ -8,7 +8,13 @@
 // them through `ctx` (experiment.ts), which checks that.
 
 import { fromWire, openActions } from "@forge-lab/lib/open-actions";
-import { allEvents, api, defaultFetch, type FetchFn, ORIGIN, request } from "@forge-lab/lib/trueforge";
+import {
+  createTrueForgeClient,
+  defaultFetch,
+  type FetchFn,
+  ORIGIN,
+  type TrueForgeClient,
+} from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 import type { ExpectedFile, WireDecision } from "./expected";
 import { wireCalls } from "./runs";
@@ -40,9 +46,10 @@ const USER_POLL_MS = 2_000;
 // The most pauses one user message may go through before the script stops.
 const MAX_PAUSES = 10;
 
-// Runtime seam for tests: defaults to the real fetch, sleep, clock and logger,
-// so production callers pass nothing and tests avoid patching globals.
+// Runtime seam for tests and runners: defaults to the real origin, fetch, sleep,
+// clock and logger, so production callers pass nothing and tests avoid patching globals.
 export type TurnRuntime = {
+  origin?: string;
   fetch?: FetchFn;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -50,9 +57,10 @@ export type TurnRuntime = {
 };
 
 // `Required<T>` drops the `?` from every field, so internal helpers never need `??`.
-type ResolvedRuntime = Required<TurnRuntime>;
+type ResolvedRuntime = Required<TurnRuntime> & { client: TrueForgeClient };
 
-const defaultRuntime: ResolvedRuntime = {
+const defaultOptions: Required<TurnRuntime> = {
+  origin: ORIGIN,
   fetch: defaultFetch,
   sleep: (ms) => Bun.sleep(ms),
   now: () => Date.now(),
@@ -60,7 +68,16 @@ const defaultRuntime: ResolvedRuntime = {
 };
 
 function resolveRuntime(runtime?: TurnRuntime): ResolvedRuntime {
-  return runtime ? { ...defaultRuntime, ...runtime } : defaultRuntime;
+  const merged = runtime ? { ...defaultOptions, ...runtime } : defaultOptions;
+  return {
+    ...merged,
+    client: createTrueForgeClient({
+      origin: merged.origin,
+      fetch: merged.fetch,
+      sleep: merged.sleep,
+      now: merged.now,
+    }),
+  };
 }
 
 // Runs one user message to its end, answering each pause from `plan`.
@@ -144,12 +161,7 @@ export async function answerTurn(
   const runtime = resolveRuntime(customRuntime);
   const paused = wholeTurn(before);
   const started = runtime.now();
-  const res = await request(
-    "POST",
-    `/sessions/${sessionId}/turns/${paused.turnId}/events`,
-    { events },
-    { fetch: runtime.fetch },
-  );
+  const res = await runtime.client.request("POST", `/sessions/${sessionId}/turns/${paused.turnId}/events`, { events });
   const body = res.text.slice(0, 500);
   if (res.status >= 400) return { status: res.status, body, run: null };
   return { status: res.status, body, run: await followTurn(runtime, sessionId, paused, started, timeoutMs) };
@@ -193,7 +205,7 @@ export async function waitForUser(
 ): Promise<TurnRun | undefined> {
   const runtime = resolveRuntime(customRuntime);
   const turn = wholeTurn(paused);
-  runtime.log(`\nYour turn: answer the Approval in TrueForge's UI, ${ORIGIN}/sessions/${sessionId}`);
+  runtime.log(`\nYour turn: answer the Approval in TrueForge's UI, ${runtime.origin}/sessions/${sessionId}`);
   const started = runtime.now();
   for (;;) {
     const { state } = await readTurn(runtime, sessionId, turn.turnId);
@@ -353,6 +365,7 @@ async function followStream(
   const res = await sseRequest(method, path, {
     body,
     started,
+    origin: runtime.origin,
     fetch: runtime.fetch,
     now: runtime.now,
     signal: AbortSignal.timeout(timeoutMs),
@@ -380,9 +393,7 @@ function settleMs(runtime: ResolvedRuntime, sawEnd: boolean, started: number, ti
 }
 
 async function readTurn(runtime: ResolvedRuntime, sessionId: string, turnId: string) {
-  const { data } = await api<unknown>("GET", `/sessions/${sessionId}/turns/${turnId}`, undefined, {
-    fetch: runtime.fetch,
-  });
+  const { data } = await runtime.client.api<unknown>("GET", `/sessions/${sessionId}/turns/${turnId}`);
   return TurnSchema.parse(data);
 }
 
@@ -417,7 +428,7 @@ async function resumedState(runtime: ResolvedRuntime, sessionId: string, turnId:
 }
 
 async function persistedEvents(runtime: ResolvedRuntime, sessionId: string, turnId: string): Promise<WireEvent[]> {
-  return z.array(WireEventSchema).parse(await allEvents(sessionId, turnId, { fetch: runtime.fetch }));
+  return z.array(WireEventSchema).parse(await runtime.client.allEvents(sessionId, turnId));
 }
 
 // The events of `persisted` that no segment in `before` had.
