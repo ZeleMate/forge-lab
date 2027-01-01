@@ -412,11 +412,13 @@ describe("authorizeTurnWrite", () => {
       /a re-run would run alongside it/,
     );
 
-    // A Session that WriteGate says is actively replaying refuses fork and re-run until endReplay.
-    base.gate.startReplay("replay");
+    // A Session that WriteGate says is actively replaying refuses fork and re-run until trackReplay ends.
+    const done = Promise.withResolvers<void>();
+    const active = base.gate.trackReplay("replay", () => done.promise);
     expectRefused(await base.policy.authorizeTurnWrite("replay", "r1", "fork"), /Session replay is still replaying/);
     expectRefused(await base.policy.authorizeTurnWrite("replay", "r1", "re-run"), /Session replay is still replaying/);
-    base.gate.endReplay("replay");
+    done.resolve();
+    await active;
     const afterEnd = await base.policy.authorizeTurnWrite("replay", "r1", "fork");
     expect(afterEnd.ok).toBe(true);
     if (afterEnd.ok) expect(afterEnd.mode).toBe("in-place");
@@ -511,7 +513,8 @@ describe("authorizeCancel", () => {
     const { fake, gate, policy } = world();
     // Warm the caller cache first so we only observe calls made for the target.
     expect(await policy.authorizeRead(await fake.getSession("own"))).toEqual({ ok: true });
-    gate.startReplay("replay");
+    const done = Promise.withResolvers<void>();
+    const active = gate.trackReplay("replay", () => done.promise);
     const before = fake.calls.length;
 
     const auth = await policy.authorizeCancel("replay");
@@ -520,5 +523,7 @@ describe("authorizeCancel", () => {
     // Cancel must not call listTurns on the target (a runaway Session past MAX_TURNS must still be stoppable).
     const targetCalls = fake.calls.slice(before).filter((c) => c.args[0] === "replay");
     expect(targetCalls.map((c) => c.method)).toEqual(["getSession"]);
+    done.resolve();
+    await active;
   });
 });

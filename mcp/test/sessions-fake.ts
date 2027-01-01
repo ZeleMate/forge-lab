@@ -49,7 +49,7 @@ export class FakeSessionsApi implements SessionsApi {
   private events = new Map<string, SessionEvent[]>(); // by Turn id
   private clockTick = 0;
   // What a Turn created through `createTurn` turns into the next time it's read.
-  finishCreatedTurnsAs: "running" | "done" | "error" = "done";
+  finishCreatedTurnsAs: "running" | "paused" | "done" | "error" = "done";
 
   mutations(): Call[] {
     return this.calls.filter((c) => WRITES.has(c.method));

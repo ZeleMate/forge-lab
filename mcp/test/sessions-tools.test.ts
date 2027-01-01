@@ -3,8 +3,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { serialization } from "@truefoundry/trueforge-sdk";
 import { collectTurns, MAX_TURNS, type SessionEvent, TooManyTurnsError, type Turn } from "../src/sessions/api";
-import { branchTo } from "../src/sessions/replay";
-import { applyConfigPatch, deepMerge } from "../src/sessions/spec";
 import type { SourceSnapshot } from "../src/source/snapshot";
 import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 import { FakeSessionsApi, MODEL_NAME, SPEC } from "./sessions-fake";
@@ -404,21 +402,6 @@ describe("writes", () => {
     expect(fake.session(id).metadata.replay).toBe("done");
   });
 
-  test("a replay stops and says so when a replayed Turn fails", async () => {
-    const { fake, client, tasks } = await setup();
-    fake.finishCreatedTurnsAs = "error";
-    const r = await call(client, "fork_turn", {
-      session_id: "chat",
-      from_turn_id: "c2",
-      message: "again",
-      experiment: "fails",
-      estimated_cost_usd: 0.05,
-    });
-    await Promise.all(tasks);
-    expect(fake.session(r.data.citation.session_id).metadata.replay).toBe("failed:turn 1 ended error");
-    expect(fake.mutations().filter((c) => c.method === "createTurn")).toHaveLength(1);
-  });
-
   test("rerun_turn patches the inline spec, then re-runs the input from the same parent", async () => {
     const { fake, client } = await setup();
     const r = await call(client, "rerun_turn", {
@@ -489,24 +472,328 @@ describe("writes", () => {
   });
 });
 
-describe("config_patch merge", () => {
-  test("objects merge key by key; other values are replaced", () => {
-    expect(deepMerge({ a: { b: 1, c: 2 }, d: [1] }, { a: { c: 3 }, d: [2] })).toEqual({ a: { b: 1, c: 3 }, d: [2] });
+describe("config_patch", () => {
+  test("merges nested objects key by key and replaces arrays whole", async () => {
+    const { fake, client } = await setup();
+    const first = await call(client, "rerun_turn", {
+      session_id: "exp",
+      turn_id: "e2",
+      config_patch: { model: { params: { stop: ["a", "b"] } } },
+    });
+    expect(first.isError).toBe(false);
+    const second = await call(client, "rerun_turn", {
+      session_id: "exp",
+      turn_id: "e2",
+      config_patch: {
+        model: { params: { stop: ["c"] } },
+        context_management: { compaction: { trigger: { value: 4_000 } } },
+      },
+    });
+    expect(second.isError).toBe(false);
+    const updates = fake.mutations().filter((c) => c.method === "updateSession");
+    const spec = (updates.at(-1)?.args[1] as { spec: typeof SPEC } | undefined)?.spec;
+    // Nested objects kept untouched keys (`maxTokens`, `type`), while the array replaced whole.
+    expect(spec?.model).toEqual({
+      type: "fixed",
+      name: MODEL_NAME,
+      params: { maxTokens: 4096, stop: ["c"] },
+    });
+    expect(spec?.config?.contextManagement).toEqual({
+      compaction: { trigger: { type: "input_tokens", value: 4_000 } },
+    });
   });
 
-  test("model.params lands on the model, the rest under config", () => {
-    const patched = applyConfigPatch(SPEC, { model: { params: { max_tokens: 1_024 } }, sandbox: { enabled: false } });
-    if (!patched.ok) throw new Error(patched.reason);
-    expect(patched.spec.model).toEqual({ type: "fixed", name: MODEL_NAME, params: { maxTokens: 1_024 } });
-    expect(patched.spec.config?.sandbox?.enabled).toBe(false);
-    expect(patched.spec.config?.iterationLimit).toBe(40);
+  test("model.params lands on the model, the rest under config, and the result serializes", async () => {
+    const { fake, client } = await setup();
+    const r = await call(client, "fork_turn", {
+      session_id: "exp",
+      from_turn_id: "e1",
+      message: "patched",
+      config_patch: { model: { params: { max_tokens: 1_024 } }, sandbox: { enabled: false } },
+    });
+    expect(r.isError).toBe(false);
+    const update = fake.mutations().find((c) => c.method === "updateSession");
+    const spec = (update?.args[1] as { spec: typeof SPEC } | undefined)?.spec;
+    if (!spec) throw new Error("expected updateSession with spec");
+    expect(spec.model).toEqual({ type: "fixed", name: MODEL_NAME, params: { maxTokens: 1_024 } });
+    expect(spec.config?.sandbox?.enabled).toBe(false);
+    expect(spec.config?.iterationLimit).toBe(40);
     // Still a spec the SDK can send.
-    expect(() => serialization.AgentSpec.jsonOrThrow(patched.spec)).not.toThrow();
+    expect(() => serialization.AgentSpec.jsonOrThrow(spec)).not.toThrow();
   });
 
-  test("an unknown key inside an allowed object is refused, not dropped", () => {
-    const patched = applyConfigPatch(SPEC, { dynamic_sub_agents: { enabeld: true } });
-    expect(patched.ok).toBe(false);
+  test("an unknown key inside an allowed object is refused for both in-place and replay writes", async () => {
+    const { fake, client } = await setup();
+    const inPlace = await call(client, "rerun_turn", {
+      session_id: "exp",
+      turn_id: "e2",
+      config_patch: { dynamic_sub_agents: { enabeld: true } },
+    });
+    const replay = await call(client, "fork_turn", {
+      session_id: "chat",
+      from_turn_id: "c1",
+      message: "try",
+      experiment: "bad-patch",
+      estimated_cost_usd: 0.02,
+      config_patch: { dynamic_sub_agents: { enabeld: true } },
+    });
+    for (const r of [inPlace, replay]) {
+      expect(r.isError).toBe(true);
+      expect(r.text).toMatch(/config_patch doesn't fit the spec:/);
+    }
+    expect(fake.mutations()).toEqual([]);
+  });
+});
+
+describe("replay", () => {
+  test("replays only the branch from root to from_turn_id, ignoring sibling branches", async () => {
+    const { fake, client, tasks } = await setup();
+    fake.addSession("branched");
+    fake.addTurn("branched", "a", { previous: null, text: "root", costUsd: 0.01 });
+    fake.addTurn("branched", "b", { previous: "a", text: "main step", costUsd: 0.02 });
+    fake.addTurn("branched", "side", { previous: "a", text: "other branch", costUsd: 0.99 });
+    fake.addTurn("branched", "c", { previous: "b", text: "leaf", costUsd: 0.03 });
+
+    const r = await call(client, "fork_turn", {
+      session_id: "branched",
+      from_turn_id: "c",
+      message: "next",
+      experiment: "branch-path",
+      estimated_cost_usd: 0.06,
+    });
+    expect(r.isError).toBe(false);
+    const id = r.data.citation.session_id as string;
+    await Promise.all(tasks);
+
+    const turns = fake
+      .mutations()
+      .filter((c) => c.method === "createTurn")
+      .map((c) => c.args[1]);
+    expect(turns).toEqual([
+      { input: [{ type: "user.message", content: "root" }], previousTurnId: "none" },
+      { input: [{ type: "user.message", content: "main step" }], previousTurnId: `${id}-t1` },
+      { input: [{ type: "user.message", content: "leaf" }], previousTurnId: `${id}-t2` },
+      { input: [{ type: "user.message", content: "next" }], previousTurnId: `${id}-t3` },
+    ]);
+    expect(fake.session(id).metadata.replay).toBe("done");
+  });
+
+  test("stops on a failed Turn, marks failed:<reason>, and releases WriteGate", async () => {
+    const { fake, client, tasks } = await setup();
+    fake.finishCreatedTurnsAs = "error";
+    const r = await call(client, "fork_turn", {
+      session_id: "chat",
+      from_turn_id: "c2",
+      message: "again",
+      experiment: "fails",
+      estimated_cost_usd: 0.05,
+    });
+    const id = r.data.citation.session_id as string;
+    await Promise.all(tasks);
+    expect(fake.session(id).metadata.replay).toBe("failed:turn 1 ended error");
+    expect(fake.mutations().filter((c) => c.method === "createTurn")).toHaveLength(1);
+    // WriteGate released its Replay lock, so the Session accepts new writes.
+    const after = await call(client, "fork_turn", { session_id: id, from_turn_id: `${id}-t1`, message: "retry" });
+    expect(after.isError).toBe(false);
+  });
+
+  test("cancels a paused Turn mid-replay, marks failed:<reason>, and releases WriteGate", async () => {
+    const { fake, client, tasks } = await setup();
+    const create = fake.createTurn.bind(fake);
+    let created = 0;
+    fake.createTurn = async (sessionId, body) => {
+      created += 1;
+      fake.finishCreatedTurnsAs = created === 2 ? "paused" : "done";
+      return create(sessionId, body);
+    };
+
+    const r = await call(client, "fork_turn", {
+      session_id: "chat",
+      from_turn_id: "c2",
+      message: "after",
+      experiment: "paused-mid-replay",
+      estimated_cost_usd: 0.05,
+    });
+    const id = r.data.citation.session_id as string;
+    await Promise.all(tasks);
+
+    expect(fake.session(id).metadata.replay).toBe("failed:turn 2 wants an Approval or answer");
+    expect(fake.mutations().filter((c) => c.method === "cancel")).toEqual([{ method: "cancel", args: [id] }]);
+    expect(fake.turnsOf(id)).toHaveLength(2); // the third Turn never started
+    // Once the cancelled Turn has ended, WriteGate does not block follow-up writes.
+    const [, t2] = fake.turnsOf(id);
+    if (t2) t2.state = { status: "cancelled", completedAt: "x", reason: "client-cancelled" };
+    const after = await call(client, "fork_turn", { session_id: id, from_turn_id: `${id}-t1`, message: "retry" });
+    expect(after.isError).toBe(false);
+  });
+
+  test("cancels a timed-out Turn, marks failed:<reason>, and releases WriteGate", async () => {
+    const { fake, clock, client, tasks } = await setup();
+    fake.finishCreatedTurnsAs = "running";
+    const r = await call(client, "fork_turn", {
+      session_id: "chat",
+      from_turn_id: "c2",
+      message: "after",
+      experiment: "timed-out",
+      estimated_cost_usd: 0.05,
+    });
+    const id = r.data.citation.session_id as string;
+    await Promise.all(tasks);
+
+    expect(fake.session(id).metadata.replay).toBe("failed:turn 1 ended running");
+    expect(fake.mutations().filter((c) => c.method === "cancel")).toEqual([{ method: "cancel", args: [id] }]);
+    expect(clock.slept.reduce((a, b) => a + b, 0)).toBe(660_000);
+    expect(fake.turnsOf(id)).toHaveLength(1);
+    const [t1] = fake.turnsOf(id);
+    if (t1) t1.state = { status: "cancelled", completedAt: "x", reason: "client-cancelled" };
+    const after = await call(client, "fork_turn", { session_id: id, from_turn_id: `${id}-t1`, message: "retry" });
+    expect(after.isError).toBe(false);
+  });
+
+  test("cancel_session between Turns aborts before the next Turn without calling api.cancel", async () => {
+    const { fake, client, tasks } = await setup();
+    // Hold only waitForTurn's first getTurn read (turn 1 is already `done` in the fake).
+    const reached = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const getTurn = fake.getTurn.bind(fake);
+    let holdFirstRead = true;
+    fake.getTurn = async (sessionId, turnId) => {
+      if (holdFirstRead) {
+        holdFirstRead = false;
+        reached.resolve();
+        await held.promise;
+      }
+      return getTurn(sessionId, turnId);
+    };
+
+    const forked = await call(client, "fork_turn", {
+      session_id: "chat",
+      from_turn_id: "c2",
+      message: "after",
+      experiment: "cancel-between",
+      estimated_cost_usd: 0.05,
+    });
+    const id = forked.data.citation.session_id as string;
+    await reached.promise;
+
+    const cancelled = await call(client, "cancel_session", { session_id: id });
+    expect(cancelled.data).toMatchObject({
+      mode: "cancel",
+      status: "cancelled",
+      note: "the replay was between Turns, and starts no other",
+    });
+    held.resolve();
+    await Promise.all(tasks);
+
+    expect(fake.session(id).metadata.replay).toBe("failed:cancelled before turn 2");
+    expect(fake.mutations().filter((c) => c.method === "cancel")).toEqual([]);
+    expect(fake.turnsOf(id)).toHaveLength(1);
+    const after = await call(client, "fork_turn", { session_id: id, from_turn_id: `${id}-t1`, message: "retry" });
+    expect(after.isError).toBe(false);
+  });
+
+  test("cancel_session during a running Turn cancels it, marks cancelled during turn 1, and releases WriteGate", async () => {
+    const { fake, clock, client, tasks } = await setup();
+    fake.finishCreatedTurnsAs = "running";
+    const reached = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const sleep = clock.sleep.bind(clock);
+    let holdFirstSleep = true;
+    clock.sleep = async (ms) => {
+      if (holdFirstSleep) {
+        holdFirstSleep = false;
+        reached.resolve();
+        await held.promise;
+      }
+      return sleep(ms);
+    };
+
+    const forked = await call(client, "fork_turn", {
+      session_id: "chat",
+      from_turn_id: "c2",
+      message: "after",
+      experiment: "cancel-during",
+      estimated_cost_usd: 0.05,
+    });
+    const id = forked.data.citation.session_id as string;
+    await reached.promise;
+
+    const cancelled = await call(client, "cancel_session", { session_id: id });
+    expect(cancelled.data).toMatchObject({
+      mode: "cancel",
+      citation: { session_id: id, turn_id: `${id}-t1` },
+    });
+    held.resolve();
+    await Promise.all(tasks);
+
+    expect(fake.session(id).metadata.replay).toBe("failed:cancelled during turn 1");
+    expect(fake.mutations().filter((c) => c.method === "cancel").length).toBeGreaterThanOrEqual(1);
+    expect(fake.turnsOf(id)).toHaveLength(1);
+    const [t1] = fake.turnsOf(id);
+    if (t1) t1.state = { status: "cancelled", completedAt: "x", reason: "client-cancelled" };
+    const after = await call(client, "fork_turn", { session_id: id, from_turn_id: `${id}-t1`, message: "retry" });
+    expect(after.isError).toBe(false);
+  });
+
+  // Wraps `fake.updateSession` so the first `failingWrites` calls throw like an
+  // HTTP 503, while recording every `replay` tag value attempted.
+  function failTagWrites(fake: FakeSessionsApi, failingWrites: number) {
+    const attempts: (string | undefined)[] = [];
+    // `bind` keeps `this` pointing at the fake when the wrapper calls the original.
+    const update = fake.updateSession.bind(fake);
+    let remaining = failingWrites;
+    fake.updateSession = async (sessionId, body) => {
+      attempts.push(body.metadata?.replay);
+      if (remaining-- > 0) throw new Error(`HTTP 503: unavailable (${failingWrites - remaining})`);
+      return update(sessionId, body);
+    };
+    return attempts;
+  }
+
+  test("a Turn's failure is still what the tag records when the first updateSession fails", async () => {
+    const { fake, client, tasks } = await setup();
+    fake.finishCreatedTurnsAs = "error";
+    failTagWrites(fake, 1);
+
+    const forked = await call(client, "fork_turn", {
+      session_id: "chat",
+      from_turn_id: "c1",
+      message: "next",
+      experiment: "tag-retry-ok",
+      estimated_cost_usd: 0.02,
+    });
+    const id = forked.data.citation.session_id as string;
+
+    // The write's error still surfaces, so the caller hears that something broke.
+    await expect(Promise.all(tasks)).rejects.toThrow("HTTP 503: unavailable (1)");
+    expect(fake.session(id).metadata.replay).toBe("failed:turn 1 ended error");
+    // WriteGate's `finally` still released the lock despite the thrown error.
+    const after = await call(client, "fork_turn", { session_id: id, from_turn_id: `${id}-t1`, message: "retry" });
+    expect(after.isError).toBe(false);
+  });
+
+  test("when the retry fails too, the first write's error surfaces and the tag is left alone", async () => {
+    const { fake, client, tasks } = await setup();
+    fake.finishCreatedTurnsAs = "error";
+    const attempts = failTagWrites(fake, 2);
+
+    const forked = await call(client, "fork_turn", {
+      session_id: "chat",
+      from_turn_id: "c1",
+      message: "next",
+      experiment: "tag-retry-fails",
+      estimated_cost_usd: 0.02,
+    });
+    const id = forked.data.citation.session_id as string;
+
+    // The retry's error is swallowed: the one rethrown is the error that started it.
+    await expect(Promise.all(tasks)).rejects.toThrow("HTTP 503: unavailable (1)");
+    // Both attempts carried the Turn's reason, never an HTTP error's message.
+    expect(attempts).toEqual(["failed:turn 1 ended error", "failed:turn 1 ended error"]);
+    expect(fake.session(id).metadata.replay).toBe("running");
+    // WriteGate's `finally` still released the lock despite the thrown error.
+    const after = await call(client, "fork_turn", { session_id: id, from_turn_id: `${id}-t1`, message: "retry" });
+    expect(after.isError).toBe(false);
   });
 });
 
@@ -545,17 +832,5 @@ describe("the Turn cap", () => {
     // The scan still detects `own`, so the fork goes ahead instead of "can't tell".
     const r = await call(client, "fork_turn", { session_id: "exp", from_turn_id: "e1", message: "x" });
     expect(r.data).toMatchObject({ mode: "in-place" });
-  });
-});
-
-describe("branchTo", () => {
-  test("follows previous_turn_id from the root, ignoring other branches", async () => {
-    const fake = new FakeSessionsApi();
-    fake.addSession("s");
-    fake.addTurn("s", "a", { previous: null });
-    fake.addTurn("s", "b", { previous: "a" });
-    fake.addTurn("s", "fork", { previous: "a" });
-    fake.addTurn("s", "c", { previous: "b" });
-    expect(branchTo(fake.turnsOf("s"), "c").map((t) => t.id)).toEqual(["a", "b", "c"]);
   });
 });

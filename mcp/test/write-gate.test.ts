@@ -1,11 +1,10 @@
 // Writes that overlap (write-gate.ts): two on one Session, and one on a Session
 // that a background replay is still filling. Each used to pass its checks,
 // because no Turn was running at the moment it looked.
-import { beforeAll, expect, test } from "bun:test";
-import { replayRunner } from "../src/sessions/replay";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { WriteGate } from "../src/sessions/write-gate";
 import type { SourceSnapshot } from "../src/source/snapshot";
-import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
+import { call, connect, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
 
 let source: SourceSnapshot;
@@ -61,6 +60,64 @@ test("a write that throws doesn't block the next one, and other Sessions don't w
   await expect(failed).rejects.toThrow("boom");
   await Promise.all([next, other]);
   expect(order).toEqual(["b1", "a1", "a2"]);
+});
+
+describe("trackReplay", () => {
+  test("marks the Session active, aborts its signal on stopReplay, and clears when done", async () => {
+    const gate = new WriteGate();
+    expect(gate.isReplaying("s")).toBe(false);
+    expect(gate.stopReplay("s")).toBe(false);
+
+    const hold = Promise.withResolvers<void>();
+    let observedSignal: AbortSignal | undefined;
+    const running = gate.trackReplay("s", async (stop) => {
+      observedSignal = stop;
+      await hold.promise;
+    });
+
+    expect(gate.isReplaying("s")).toBe(true);
+    expect(observedSignal?.aborted).toBe(false);
+    expect(gate.stopReplay("s")).toBe(true);
+    expect(observedSignal?.aborted).toBe(true);
+
+    hold.resolve();
+    await running;
+    expect(gate.isReplaying("s")).toBe(false);
+    expect(gate.stopReplay("s")).toBe(false);
+  });
+
+  test("releases the Replay lock in finally even when run throws", async () => {
+    const gate = new WriteGate();
+    const failed = gate.trackReplay("s", async () => {
+      expect(gate.isReplaying("s")).toBe(true);
+      throw new Error("boom");
+    });
+    await expect(failed).rejects.toThrow("boom");
+    expect(gate.isReplaying("s")).toBe(false);
+  });
+
+  test("does not delete a newer Replay's lock if the same Session slot was replaced", async () => {
+    const gate = new WriteGate();
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    let secondSignal: AbortSignal | undefined;
+
+    const r1 = gate.trackReplay("s", () => first.promise);
+    const r2 = gate.trackReplay("s", async (stop) => {
+      secondSignal = stop;
+      await second.promise;
+    });
+
+    first.resolve();
+    await r1;
+    expect(gate.isReplaying("s")).toBe(true);
+    expect(gate.stopReplay("s")).toBe(true);
+    expect(secondSignal?.aborted).toBe(true);
+
+    second.resolve();
+    await r2;
+    expect(gate.isReplaying("s")).toBe(false);
+  });
 });
 
 test("a write cancelled while it waits its turn changes nothing", async () => {
@@ -144,14 +201,32 @@ test("cancel_session between two Turns stops the replay, and the Turn it was cre
   expect(fake.turnsOf(id)).toHaveLength(2); // the third never started
 });
 
-test("a replay that can't read its Turn cancels it rather than leaving it to run", async () => {
-  const fake = new FakeSessionsApi();
-  const tags = { experiment: "x", depth: "1", origin: "chat:c1", replay: "running" };
-  fake.addSession("new", { metadata: tags, inline: true });
+test("a replay that can't read its Turn cancels it and releases the gate", async () => {
+  const { fake, client, tasks } = await setup();
   fake.finishCreatedTurnsAs = "running";
-  fake.getTurn = () => Promise.reject(new Error("timeout"));
-  const replay = replayRunner(fake, fakeClock())("new", tags, [[{ type: "user.message", content: "go" }]]);
-  await expect(replay).rejects.toThrow("timeout");
-  expect(fake.mutations().map((c) => c.method)).toEqual(["createTurn", "cancel", "updateSession"]);
-  expect(fake.session("new").metadata.replay).toBe("failed:timeout");
+  const getTurn = fake.getTurn.bind(fake);
+  let failOnce = true;
+  fake.getTurn = async (sessionId, turnId) => {
+    if (failOnce) {
+      failOnce = false;
+      throw new Error("timeout");
+    }
+    return getTurn(sessionId, turnId);
+  };
+  const forked = await call(client, "fork_turn", {
+    session_id: "chat",
+    from_turn_id: "c1",
+    message: "go",
+    experiment: "read-fails",
+    estimated_cost_usd: 0.02,
+  });
+  const id = forked.data.citation.session_id as string;
+  await expect(Promise.all(tasks)).rejects.toThrow("timeout");
+  expect(fake.mutations().map((c) => c.method)).toEqual(["createSession", "createTurn", "cancel", "updateSession"]);
+  expect(fake.session(id).metadata.replay).toBe("failed:timeout");
+  // Once the cancelled Turn has wound down, the gate lets new writes in.
+  const [t1] = fake.turnsOf(id);
+  if (t1) t1.state = { status: "cancelled", completedAt: "x", reason: "client-cancelled" };
+  const after = await call(client, "fork_turn", { session_id: id, from_turn_id: `${id}-t1`, message: "again" });
+  expect(after.isError).toBe(false);
 });

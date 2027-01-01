@@ -1,25 +1,27 @@
 // The sessions server's three write tools (#8, amended by #9 and #24): fork,
 // re-run and cancel. Each is Approval-gated through its annotations and asks
 // the Session policy (access.ts) before mutating, so it acts only on Experiment
-// Sessions.
+// Sessions. Also owns `config_patch` merging and the background Replay runner.
 
 import { errorText } from "@forge-lab/lib/errors";
 import { withReplay } from "@forge-lab/lib/experiment-tags";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import { serialization } from "@truefoundry/trueforge-sdk";
 import { z } from "zod";
+import type { Clock } from "../clock";
 import { guarded, ok, refuse } from "../result";
 import type { SessionPolicy } from "./access";
-import type { CreateTurnBody, Session, Turn, UserMessage } from "./api";
+import type { AgentSpec, CreateTurnBody, Metadata, Session, SessionsApi, Turn, UserMessage } from "./api";
 import { SessionCitation } from "./project";
-import { branchTo, replayRunner, userMessagesOf } from "./replay";
 import { DESTRUCTIVE_ANNOTATIONS, type SessionsDeps, sessionId, sum, WRITE_ANNOTATIONS } from "./shared";
-import { applyConfigPatch, ConfigPatch } from "./spec";
-import { costOf, isUnfinished } from "./turns";
+import { costOf, isPaused, isUnfinished, waitForTurn } from "./turns";
 import type { WriteGate } from "./write-gate";
 
 export const MAX_REPLAY = 5;
 // A replay's cost estimate may be rough, but not hide most of the real cost.
 const MIN_ESTIMATE_SHARE = 0.5;
+// A replayed Turn may take a while on Opus; TrueForge itself stops a Turn at 600 s.
+const REPLAY_TURN_TIMEOUT_MS = 660_000;
 
 const turnIdInput = z.string().min(1).describe("A Turn id, as get_turn returns it. Never `auto` or `none`.");
 const callerSessionId = z
@@ -31,6 +33,142 @@ const experimentName = z
   .string()
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "kebab-case, e.g. compaction-trigger")
   .max(60);
+
+// `config_patch` (#9, #24): an Experiment changes one thing about the inline
+// copy of Cartographer's spec. TrueForge's PATCH replaces the whole spec, so the
+// patch is merged here, client-side, and the full spec is sent back.
+//
+// The allowlist, in the wire's snake_case, since that's what the docs and the
+// model see. `.strict()` makes zod reject any other key, so nothing outside it
+// can be patched. The values' own shapes are checked by the SDK's schema below.
+//
+// Any JSON object; the SDK's schema checks what's inside.
+const anyObject = z.record(z.string(), z.unknown());
+const ConfigPatch = z
+  .object({
+    context_management: anyObject.optional(),
+    iteration_limit: z.number().int().min(1).max(200).optional(),
+    model: z.object({ params: anyObject }).strict().optional(),
+    dynamic_sub_agents: anyObject.optional(),
+    sandbox: z.object({ enabled: z.boolean() }).strict().optional(),
+  })
+  .strict()
+  .describe(
+    "Changes to the Experiment Session's own copy of the spec. Only these keys; nested objects are merged, other values replaced.",
+  );
+type ConfigPatch = z.infer<typeof ConfigPatch>;
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+
+// Objects merge key by key; anything else (numbers, arrays) is replaced whole.
+function deepMerge(base: Json, patch: Json): Json {
+  const out: Json = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    const current = out[key];
+    out[key] = isObject(current) && isObject(value) ? deepMerge(current, value) : value;
+  }
+  return out;
+}
+
+// `unrecognizedObjectKeys: "fail"` makes the SDK's schema reject a key it
+// doesn't know, so a typo inside an allowed object is refused, not dropped.
+const strict = { unrecognizedObjectKeys: "fail" } as const;
+
+type Patched = { ok: true; spec: AgentSpec } | { ok: false; refusal: CallToolResult };
+
+function applyConfigPatch(spec: AgentSpec, patch?: ConfigPatch): Patched {
+  if (!patch) return { ok: true, spec };
+  // The SDK types the wire form as its own `Raw` interface; going through
+  // `unknown` tells TypeScript we mean to treat it as plain JSON.
+  const wire = serialization.AgentSpec.jsonOrThrow(spec) as unknown as Json;
+  // `model.params` sits on the model; everything else sits under `config`.
+  const { model, ...config } = patch;
+  let merged = deepMerge(wire, { config });
+  if (model) merged = deepMerge(merged, { model });
+  const parsed = serialization.AgentSpec.parse(merged, strict);
+  if (!parsed.ok) {
+    const reason = parsed.errors.map((e) => `${e.path.join(".")}: ${e.message}`).join("; ");
+    return { ok: false, refusal: refuse(`config_patch doesn't fit the spec: ${reason}`, "fix the patch's values") };
+  }
+  return { ok: true, spec: parsed.value };
+}
+
+// The background Replay behind `fork_turn` from the user's chat (#9): the
+// chat's user messages are sent again, one Turn at a time, into a new inline
+// Experiment Session, and the Session's `replay` tag records how it ended.
+function replayRunner(api: SessionsApi, clock: Clock) {
+  // Runs the replayed Turns one after another: each must finish before the next
+  // chains on it, or creating the next would cancel it (#21 6.2). When `stop`
+  // aborts (cancel_session), it cancels the Turn it's on and starts no other.
+  return async function replay(newSessionId: string, tags: Metadata, inputs: UserMessage[][], stop?: AbortSignal) {
+    const markFailed = (reason: string) =>
+      api.updateSession(newSessionId, { metadata: withReplay(tags, { status: "failed", reason }) });
+    // Set once a Turn has failed, so an error while writing that down can't
+    // replace it as the reason in the tag.
+    let turnFailure: string | undefined;
+    // True from the moment a Turn may exist until it's known to have ended.
+    let turnOpen = false;
+    try {
+      let previous = "none";
+      for (const [index, input] of inputs.entries()) {
+        if (stop?.aborted) {
+          turnFailure = `cancelled before turn ${index + 1}`;
+          await markFailed(turnFailure);
+          return;
+        }
+        // Set before the call: a create that times out may still have started the Turn.
+        turnOpen = true;
+        const created = await api.createTurn(newSessionId, { input, previousTurnId: previous });
+        const { turn } = await waitForTurn(api, clock, newSessionId, created.id, REPLAY_TURN_TIMEOUT_MS, stop);
+        turnOpen = false; // from here on, the lines below deal with an unfinished one
+        const failed = isPaused(turn)
+          ? `turn ${index + 1} wants an Approval or answer`
+          : turn.state.status === "done"
+            ? undefined
+            : stop?.aborted
+              ? `cancelled during turn ${index + 1}`
+              : `turn ${index + 1} ended ${turn.state.status}`;
+        if (failed) {
+          turnFailure = failed;
+          // A Turn that timed out is still running, and a paused one would wait
+          // for an answer nobody gives; stop it so it isn't left unattended.
+          if (isUnfinished(turn)) await api.cancel(newSessionId).catch(() => undefined);
+          await markFailed(failed);
+          return;
+        }
+        previous = turn.id;
+      }
+      await api.updateSession(newSessionId, { metadata: withReplay(tags, { status: "done" }) });
+    } catch (error) {
+      // A failed read says nothing about the Turn, which may still be running
+      // and spending with nobody following it.
+      if (turnOpen) await api.cancel(newSessionId).catch(() => undefined);
+      // Best effort: if TrueForge is unreachable the tag can't be written either.
+      // If a Turn had failed, writing its reason is what threw: try that again.
+      // `??` falls back only when the left side is undefined (or null).
+      const reason = turnFailure ?? errorText(error);
+      await markFailed(reason).catch(() => undefined);
+      throw error;
+    }
+  };
+}
+
+// The Turns from the root down to `turnId`, following `previousTurnId`.
+function branchTo(turns: Turn[], turnId: string): Turn[] {
+  const byId = new Map(turns.map((t) => [t.id, t]));
+  const path: Turn[] = [];
+  for (let t = byId.get(turnId); t; t = t.previousTurnId ? byId.get(t.previousTurnId) : undefined) path.unshift(t);
+  return path;
+}
+
+// Only a Turn's user messages are replayed. A Turn from before 0.185 could
+// also carry Approval answers, which belong to the original Turn's pending
+// calls; the replay doesn't have those, and a new Turn takes only messages.
+function userMessagesOf(t: Turn): UserMessage[] {
+  // `i is UserMessage` is a type predicate: `filter` then returns only that member's type.
+  return (t.input ?? []).filter((i): i is UserMessage => i.type === "user.message");
+}
 
 export function registerWriteTools(
   server: McpServer,
@@ -132,15 +270,13 @@ export function registerWriteTools(
           `set estimated_cost_usd to at least ${(cost * MIN_ESTIMATE_SHARE).toFixed(4)} (session_stats has the figures)`,
         );
       const base = session.agent.type === "inline" ? session.agent.spec : await api.getAgentSpec(session.agent.id);
-      const spec = args.config_patch ? applyConfigPatch(base, args.config_patch) : { ok: true as const, spec: base };
-      if (!spec.ok) return refuse(`config_patch doesn't fit the spec: ${spec.reason}`, "fix the patch's values");
+      const patched = applyConfigPatch(base, args.config_patch);
+      if (!patched.ok) return patched.refusal;
 
       const tags = withReplay(decision.replayTags(args.experiment), { status: "running" });
-      const created = await api.createSession({ spec: spec.spec, metadata: tags });
+      const created = await api.createSession({ spec: patched.spec, metadata: tags });
       const inputs = [...replayed.map(userMessagesOf), [message]];
-      const stop = gate.startReplay(created.id);
-      // `finally` runs however the replay ends, and passes its result or error on.
-      spawn(replay(created.id, tags, inputs, stop).finally(() => gate.endReplay(created.id)));
+      spawn(gate.trackReplay(created.id, (stop) => replay(created.id, tags, inputs, stop)));
       return ok({
         provenance: "observed" as const,
         citation: { session_id: created.id },
@@ -241,7 +377,7 @@ export function registerWriteTools(
         "fork the user's chat into an inline Experiment Session and patch that",
       );
     const patched = applyConfigPatch(session.agent.spec, patch);
-    if (!patched.ok) return refuse(`config_patch doesn't fit the spec: ${patched.reason}`, "fix the patch's values");
+    if (!patched.ok) return patched.refusal;
     await api.updateSession(session.id, { spec: patched.spec });
     return undefined;
   }

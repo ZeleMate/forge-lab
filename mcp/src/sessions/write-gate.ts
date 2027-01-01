@@ -26,16 +26,18 @@ export class WriteGate {
     }
   }
 
-  // Marks a Session as being replayed into. The replay stops when the returned
-  // signal aborts, and must call `endReplay` however it ends.
-  startReplay(sessionId: string): AbortSignal {
+  // Tracks a background Replay for `sessionId`: registers an AbortController so
+  // `isReplaying` and `stopReplay` see it while `run` is active, and always
+  // clears the entry in `finally` so the lock can't leak if `run` throws.
+  async trackReplay(sessionId: string, run: (stop: AbortSignal) => Promise<void>): Promise<void> {
     const controller = new AbortController();
     this.replays.set(sessionId, controller);
-    return controller.signal;
-  }
-
-  endReplay(sessionId: string): void {
-    this.replays.delete(sessionId);
+    try {
+      await run(controller.signal);
+    } finally {
+      // Remove only our own controller in case a newer Replay replaced this slot.
+      if (this.replays.get(sessionId) === controller) this.replays.delete(sessionId);
+    }
   }
 
   isReplaying(sessionId: string): boolean {
