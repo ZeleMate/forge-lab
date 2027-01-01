@@ -1,56 +1,593 @@
-// Running an Experiment against a fake TrueForge: what happens when a run ends
-// early. `fetch` and `console.warn` are replaced, so no server is needed.
-import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// Running an Experiment and loading its model spec against an isolated fake
+// TrueForge: all runtime seams (client, TurnRuntime, pin reader, record writer,
+// clock, loggers) are injected directly, so no server is needed and no globals
+// are patched.
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readPin } from "@forge-lab/lib/snapshot";
-import { runExperiment } from "./experiment";
+import type { SnapshotPin } from "@forge-lab/lib/snapshot";
+import { createTrueForgeClient, type FetchFn } from "@forge-lab/lib/trueforge";
+import { type Context, type ExperimentRuntime, runExperiment } from "./experiment";
+import { loadExperimentSpec, parseModel } from "./model";
+import type { TurnRun, WireEvent } from "./turn-run";
+import { verdict } from "./verdict";
 
-let calls: string[] = [];
+const PIN: SnapshotPin = {
+  version: "0.190.0",
+  sha: "a".repeat(40),
+  tagSha: null,
+  repo: "truefoundry/trueforge",
+  subjectDigest: null,
+};
 
-async function fake(input: string | URL | Request, init?: RequestInit): Promise<Response> {
-  const path = new URL(String(input)).pathname.replace("/api/v1", "");
-  const method = init?.method ?? "GET";
-  calls.push(`${method} ${path}`);
-  if (path === "/healthz") return Response.json({ version: readPin().version });
-  if (path === "/agents")
-    return Response.json({ data: [{ id: "a", name: "cartographer", manifest: { model: { name: "m" } } }] });
-  if (path === "/sessions") return Response.json({ data: { id: "s1" } });
-  if (path.endsWith("/cancel")) return Response.json({});
-  return Response.json({ data: {} });
+const CARTOGRAPHER_MANIFEST = {
+  model: {
+    type: "fixed",
+    name: "openrouter/opus-5-5",
+    params: { reasoning_effort: "high", temperature: 0.2 },
+  },
+  instructions: "Map TrueForge.",
+};
+
+const EXPECTED_MD = "## Expectations\n\n- **E1** one\n\n## Approvals\n";
+
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "forge-lab-experiment-test-"));
+  tempDirs.push(dir);
+  return dir;
 }
 
-const spies = [spyOn(globalThis, "fetch"), spyOn(console, "warn")] as const;
-const [fetchSpy, warnSpy] = spies;
-beforeEach(() => {
-  calls = [];
-  // `Object.assign` adds the `preconnect` method Bun's `fetch` type asks for.
-  fetchSpy.mockImplementation(Object.assign(fake, { preconnect: () => {} }));
-  warnSpy.mockImplementation(() => {});
+// Encodes WireEvents as an SSE response; a paused stream stays open until aborted.
+function sseResponse(events: WireEvent[], open: boolean, signal?: AbortSignal | null): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const e of events) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`));
+      if (!open) controller.close();
+      signal?.addEventListener("abort", () => open && controller.error(signal.reason));
+    },
+  });
+  return new Response(body);
+}
+
+type FakeOptions = {
+  version?: string;
+  agents?: { id: string; name: string; manifest: Record<string, unknown> }[];
+  turnEvents?: WireEvent[];
+  turnStatus?: string;
+  // Optional override per Session ID for POST /sessions/{id}/cancel.
+  cancelOutcome?: Record<string, "ok" | number | Error>;
+  // Optional extra events emitted after POST /turns/{id}/events or user answer.
+  onAnswer?: (sessionId: string, turnId: string, body: unknown) => WireEvent[];
+  onPoll?: (
+    sessionId: string,
+    turnId: string,
+    pollCount: number,
+  ) => { status: string; events?: WireEvent[] } | undefined;
+};
+
+// Builds an isolated fake TrueForge, deterministic clock, loggers and record
+// writer wired through ExperimentRuntime.
+function makeHarness(options: FakeOptions = {}) {
+  const calls: string[] = [];
+  const logs: string[] = [];
+  const warnings: string[] = [];
+  const written: { file: string; value: unknown }[] = [];
+  let sessionCount = 0;
+  let turnCount = 0;
+  let clock = Date.parse("2026-12-10T12:00:00.000Z");
+  // Per-Turn state so multiple Turns or Sessions in one test stay independent.
+  const turns = new Map<string, { status: string; events: WireEvent[]; polls: number }>();
+
+  const defaultTurnEvents = (turnId: string): WireEvent[] => [
+    { type: "turn.created", id: `${turnId}-e0`, turn_id: turnId },
+    { type: "model.message", id: `${turnId}-e1`, content: "mapped" },
+    { type: "turn.done", id: `${turnId}-e2`, state: { status: "done" } },
+  ];
+
+  const fakeFetch: FetchFn = async (input, init) => {
+    const url = new URL(String(input));
+    const path = url.pathname.replace("/api/v1", "");
+    const method = init?.method ?? "GET";
+    const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push(`${method} ${path}`);
+
+    if (path === "/healthz") return Response.json({ version: options.version ?? PIN.version });
+    if (path === "/agents") {
+      const agents = options.agents ?? [{ id: "a1", name: "cartographer", manifest: CARTOGRAPHER_MANIFEST }];
+      return Response.json({ data: agents });
+    }
+    if (method === "POST" && path === "/sessions") {
+      sessionCount++;
+      return Response.json({ data: { id: `s${sessionCount}` } });
+    }
+
+    const cancelMatch = /^\/sessions\/([^/]+)\/cancel$/.exec(path);
+    if (method === "POST" && cancelMatch) {
+      const sessionId = cancelMatch[1] ?? "";
+      const outcome = options.cancelOutcome?.[sessionId] ?? "ok";
+      if (outcome instanceof Error) throw outcome;
+      if (typeof outcome === "number") return new Response("cancel failed", { status: outcome });
+      return Response.json({});
+    }
+
+    const startTurnMatch = /^\/sessions\/([^/]+)\/turns$/.exec(path);
+    if (method === "POST" && startTurnMatch) {
+      turnCount++;
+      const turnId = `t${turnCount}`;
+      const status = options.turnStatus ?? "done";
+      const events = options.turnEvents
+        ? [{ type: "turn.created", id: `${turnId}-e0`, turn_id: turnId }, ...options.turnEvents]
+        : defaultTurnEvents(turnId);
+      turns.set(turnId, { status, events: [...events], polls: 0 });
+      clock += 2_000;
+      return sseResponse(events, status === "paused", init?.signal);
+    }
+
+    const postEventsMatch = /^\/sessions\/([^/]+)\/turns\/([^/]+)\/events$/.exec(path);
+    if (method === "POST" && postEventsMatch) {
+      const [, sessionId = "", turnId = ""] = postEventsMatch;
+      const state = turns.get(turnId);
+      if (state) {
+        const added = options.onAnswer?.(sessionId, turnId, body) ?? [
+          { type: "turn.done", id: `${turnId}-done`, state: { status: "done" } },
+        ];
+        state.events.push(...added);
+        state.status = "done";
+      }
+      return Response.json({ data: {} }, { status: 201 });
+    }
+
+    const subscribeMatch = /^\/sessions\/([^/]+)\/turns\/([^/]+)\/subscribe$/.exec(path);
+    if (method === "GET" && subscribeMatch) {
+      const turnId = subscribeMatch[2] ?? "";
+      const state = turns.get(turnId);
+      const after = url.searchParams.get("after_event_id");
+      const at = state ? state.events.findIndex((e) => e.id === after) : -1;
+      const fresh = state ? state.events.slice(at + 1) : [];
+      return sseResponse(fresh, false, init?.signal);
+    }
+
+    const getEventsMatch = /^\/sessions\/([^/]+)\/turns\/([^/]+)\/events$/.exec(path);
+    if (method === "GET" && getEventsMatch) {
+      const turnId = getEventsMatch[2] ?? "";
+      return Response.json({ data: turns.get(turnId)?.events ?? [] });
+    }
+
+    const getTurnMatch = /^\/sessions\/([^/]+)\/turns\/([^/]+)$/.exec(path);
+    if (method === "GET" && getTurnMatch) {
+      const [, sessionId = "", turnId = ""] = getTurnMatch;
+      const state = turns.get(turnId);
+      if (state) {
+        state.polls++;
+        const update = options.onPoll?.(sessionId, turnId, state.polls);
+        if (update) {
+          state.status = update.status;
+          if (update.events) state.events.push(...update.events);
+        }
+      }
+      return Response.json({ data: { id: turnId, state: { status: state?.status ?? "done" } } });
+    }
+
+    return Response.json({ data: {} });
+  };
+
+  const client = createTrueForgeClient({ fetch: fakeFetch, now: () => clock, sleep: async () => {} });
+
+  const makeRuntime = (argv: string[] = []): ExperimentRuntime => ({
+    argv,
+    client,
+    turnRuntime: {
+      fetch: fakeFetch,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
+      log: (line) => logs.push(line),
+    },
+    readPin: () => PIN,
+    writeRecord: async (file, value) => {
+      written.push({ file, value });
+    },
+    now: () => clock,
+    log: (line) => logs.push(line),
+    warn: (line) => warnings.push(line),
+  });
+
+  return {
+    calls,
+    logs,
+    warnings,
+    written,
+    client,
+    makeRuntime,
+    advanceClock: (ms: number) => {
+      clock += ms;
+    },
+  };
+}
+
+describe("parseModel", () => {
+  test("defaults to glm-5-3-flash when --model is omitted", () => {
+    expect(parseModel([])).toBe("glm-5-3-flash");
+    expect(parseModel(["--check-record"])).toBe("glm-5-3-flash");
+  });
+
+  test("returns the explicit ExperimentModel when valid", () => {
+    expect(parseModel(["--model", "opus-5-5"])).toBe("opus-5-5");
+    expect(parseModel(["--rescore", "--model", "glm-5-3-flash"])).toBe("glm-5-3-flash");
+  });
+
+  test("throws an Error when --model is invalid or missing its value", () => {
+    expect(() => parseModel(["--model", "not-a-model"])).toThrow("--model must be one of");
+    expect(() => parseModel(["--model"])).toThrow("--model must be one of");
+  });
 });
-afterEach(() => {
-  for (const spy of spies) spy.mockReset();
+
+describe("loadExperimentSpec", () => {
+  test("throws on TrueForge version mismatch against the Source Snapshot pin", async () => {
+    const harness = makeHarness({ version: "0.189.0" });
+    await expect(loadExperimentSpec("glm-5-3-flash", { client: harness.client, readPin: () => PIN })).rejects.toThrow(
+      "TrueForge is 0.189.0, the snapshot pins 0.190.0",
+    );
+  });
+
+  test("throws when the cartographer Agent is not registered", async () => {
+    const harness = makeHarness({ agents: [{ id: "other", name: "someone-else", manifest: CARTOGRAPHER_MANIFEST }] });
+    await expect(loadExperimentSpec("glm-5-3-flash", { client: harness.client, readPin: () => PIN })).rejects.toThrow(
+      "no cartographer Agent",
+    );
+  });
+
+  test("keeps reasoning_effort on opus-5-5 (onModel)", async () => {
+    const harness = makeHarness();
+    const loaded = await loadExperimentSpec("opus-5-5", { client: harness.client, readPin: () => PIN });
+    expect(loaded.version).toBe("0.190.0");
+    expect(loaded.pin).toEqual(PIN);
+    expect(loaded.spec.model).toEqual({
+      type: "fixed",
+      name: "openrouter/opus-5-5",
+      params: { reasoning_effort: "high", temperature: 0.2 },
+    });
+  });
+
+  test("drops reasoning_effort on glm-5-3-flash (onSmokeModel)", async () => {
+    const harness = makeHarness();
+    const loaded = await loadExperimentSpec("glm-5-3-flash", { client: harness.client, readPin: () => PIN });
+    expect(loaded.spec.model).toEqual({
+      type: "fixed",
+      name: "openrouter/glm-5-3-flash",
+      params: { temperature: 0.2 },
+    });
+  });
 });
-afterAll(() => {
-  for (const spy of spies) spy.mockRestore();
+
+describe("runExperiment, ownSession guard", () => {
+  const pausedRun: TurnRun[] = [
+    { turnId: "t0", previousTurnId: undefined, state: { status: "paused" }, wallMs: 0, streamed: [], persisted: [] },
+  ];
+
+  // Each entry exercises one Session-driving method on `ctx` with a foreign Session ID.
+  const foreignCalls: [string, (ctx: Context) => Promise<unknown>][] = [
+    ["ctx.turn", (ctx) => ctx.turn("chat-session", "hi")],
+    ["ctx.waitForUser", (ctx) => ctx.waitForUser("chat-session", pausedRun)],
+    ["ctx.send", (ctx) => ctx.send("chat-session", [{ type: "user.message", content: "hi" }], "none")],
+    ["ctx.answer", (ctx) => ctx.answer("chat-session", pausedRun, [])],
+  ];
+
+  for (const [label, invoke] of foreignCalls) {
+    test(`${label} rejects a foreign Session ID without calling TrueForge, and cancels opened Sessions`, async () => {
+      const dir = makeTempDir();
+      writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+      const harness = makeHarness();
+
+      const run = runExperiment(
+        {
+          name: "x",
+          dir,
+          async drive(ctx) {
+            await ctx.openSession();
+            await invoke(ctx);
+            return null;
+          },
+          checks: { E1: () => verdict(true, null) },
+        },
+        harness.makeRuntime(),
+      );
+
+      await expect(run).rejects.toThrow("chat-session wasn't opened by this Experiment");
+      expect(harness.calls.some((c) => c.includes("chat-session"))).toBe(false);
+      expect(harness.calls.at(-1)).toBe("POST /sessions/s1/cancel");
+      expect(harness.written).toEqual([]);
+    });
+  }
+});
+
+describe("runExperiment, happy paths", () => {
+  test("drives Turns, scores verdicts, writes the Record without `questions` when empty, and logs summary", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    const harness = makeHarness();
+
+    await runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive(ctx) {
+          const sessionId = await ctx.openSession();
+          const runs = await ctx.turn(sessionId, "hello");
+          harness.advanceClock(3_000);
+          return { turnIds: runs.map((r) => r.turnId) };
+        },
+        checks: { E1: (o) => verdict(o.turnIds.length === 1, o.turnIds) },
+      },
+      harness.makeRuntime(),
+    );
+
+    expect(harness.written).toHaveLength(1);
+    const saved = harness.written[0];
+    expect(saved?.file).toBe(`${dir}/x-results/glm-5-3-flash/observed.json`);
+    const record = saved?.value as Record<string, unknown>;
+    expect(record).toEqual({
+      experiment: "x",
+      model: "openrouter/glm-5-3-flash",
+      trueforge: PIN.version,
+      snapshot: PIN.sha,
+      promptfoo: undefined,
+      startedAt: "2026-12-10T12:00:00.000Z",
+      durationMs: 5_000,
+      sessions: ["s1"],
+      approvals: [],
+      questions: undefined,
+      verdicts: { E1: { verdict: "met", observed: ["t1"] } },
+      observed: { turnIds: ["t1"] },
+    });
+    // JSON.stringify omits keys whose value is `undefined`, matching ADR 0005.
+    expect(Object.keys(JSON.parse(JSON.stringify(record)))).not.toContain("questions");
+    expect(harness.logs).toEqual([
+      "E1   met",
+      `x on glm-5-3-flash: 5 s. Saved to ${dir}/x-results/glm-5-3-flash/observed.json`,
+    ]);
+  });
+
+  test("includes `questions` in the written Record when a Turn pauses on ask_user_question", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    const questionEvents: WireEvent[] = [
+      {
+        type: "model.message",
+        id: "m1",
+        tool_calls: [
+          {
+            id: "q1",
+            function: {
+              name: "ask_user_question",
+              arguments: JSON.stringify({ question: "Which Territory?", options: ["Snapshot", "Sessions"] }),
+            },
+          },
+        ],
+      },
+      { type: "tool.response_required", id: "r1", thread_id: "main", tool_calls: [{ id: "q1" }] },
+      { type: "turn.update", id: "p1", state: { status: "paused" } },
+    ];
+    const harness = makeHarness({ turnEvents: questionEvents, turnStatus: "paused" });
+
+    await runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive(ctx) {
+          const sessionId = await ctx.openSession();
+          const runs = await ctx.turn(sessionId, "ask me");
+          return { status: runs.at(-1)?.state.status };
+        },
+        checks: { E1: (o) => verdict(o.status === "paused", o.status) },
+      },
+      harness.makeRuntime(["--model", "opus-5-5"]),
+    );
+
+    expect(harness.written).toHaveLength(1);
+    const record = JSON.parse(JSON.stringify(harness.written[0]?.value)) as Record<string, unknown>;
+    expect(record.model).toBe("openrouter/opus-5-5");
+    expect(record.questions).toEqual([
+      {
+        pausedTurnId: "t1",
+        toolCallId: "q1",
+        tool: "ask_user_question",
+        question: "Which Territory?",
+        options: ["Snapshot", "Sessions"],
+        reply: null,
+      },
+    ]);
+  });
+
+  test("threads turnRuntime through ctx.send, ctx.answer, and ctx.waitForUser", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    const pausedEvents: WireEvent[] = [
+      {
+        type: "model.message",
+        id: "m1",
+        tool_calls: [{ id: "c1", function: { name: "fork_turn", arguments: "{}" } }],
+      },
+      { type: "tool.approval_required", id: "r1", thread_id: "main", tool_calls: [{ id: "c1" }] },
+      { type: "turn.update", id: "p1", state: { status: "paused" } },
+    ];
+    const harness = makeHarness({
+      turnEvents: pausedEvents,
+      turnStatus: "paused",
+      onPoll: (_sessionId, turnId, pollCount) => {
+        if (turnId === "t2" && pollCount === 2) {
+          return {
+            status: "done",
+            events: [
+              { type: "user.tool_approval", id: "u1", tool_call_id: "c1" },
+              { type: "turn.done", id: "d2", state: { status: "done" } },
+            ],
+          };
+        }
+      },
+    });
+
+    await runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive(ctx) {
+          const sessionId = await ctx.openSession();
+          const sent = await ctx.send(sessionId, [{ type: "user.message", content: "one" }], "none");
+          const answered = await ctx.answer(sessionId, [sent], [{ type: "user.tool_approval", tool_call_id: "c1" }]);
+          const paused = await ctx.send(sessionId, [{ type: "user.message", content: "two" }], sent.turnId);
+          const waited = await ctx.waitForUser(sessionId, [paused]);
+          return { answeredStatus: answered.run?.state.status, waitedStatus: waited?.state.status };
+        },
+        checks: { E1: (o) => verdict(o.answeredStatus === "done" && o.waitedStatus === "done", o) },
+      },
+      harness.makeRuntime(),
+    );
+
+    const record = harness.written[0]?.value as { verdicts: Record<string, { verdict: string }> };
+    expect(record.verdicts.E1?.verdict).toBe("met");
+    expect(harness.logs.some((line) => line.includes("answer the Approval"))).toBe(true);
+  });
 });
 
 describe("runExperiment, when drive throws", () => {
-  test("cancels the Sessions it opened, and reports the first error", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "forge-lab-experiment-test-"));
-    writeFileSync(join(dir, "x.expected.md"), "## Expectations\n\n- **E1** one\n\n## Approvals\n");
-    const failing = runExperiment({
-      name: "x",
-      dir,
-      async drive(ctx) {
-        await ctx.openSession();
-        throw new Error("the stream timed out");
+  test("cancels all opened Sessions, warns on non-200 or network failure, and rethrows the first error", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    const harness = makeHarness({
+      cancelOutcome: {
+        s1: "ok",
+        s2: 500,
+        s3: new Error("socket closed"),
       },
-      checks: { E1: () => ({ verdict: "met", observed: null }) },
     });
+
+    const failing = runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive(ctx) {
+          await ctx.openSession();
+          await ctx.openSession();
+          await ctx.openSession();
+          throw new Error("the stream timed out");
+        },
+        checks: { E1: () => verdict(true, null) },
+      },
+      harness.makeRuntime(),
+    );
+
     await expect(failing).rejects.toThrow("the stream timed out");
-    expect(calls.at(-1)).toBe("POST /sessions/s1/cancel");
-    rmSync(dir, { recursive: true });
+    expect(harness.calls.slice(-3)).toEqual([
+      "POST /sessions/s1/cancel",
+      "POST /sessions/s2/cancel",
+      "POST /sessions/s3/cancel",
+    ]);
+    expect(harness.warnings).toEqual([
+      "couldn't cancel Session s2 (HTTP 500); check it in TrueForge's UI",
+      "couldn't cancel Session s3 (Error: socket closed); check it in TrueForge's UI",
+    ]);
+    expect(harness.written).toEqual([]);
+  });
+});
+
+describe("runExperiment, --check-record and --rescore", () => {
+  function writeSavedRecord(dir: string, model: string, observed: { n: number }, savedVerdict: "met" | "not met") {
+    const resultsDir = join(dir, `x-results/${model}`);
+    mkdirSync(resultsDir, { recursive: true });
+    writeFileSync(
+      join(resultsDir, "observed.json"),
+      JSON.stringify({
+        experiment: "x",
+        model: `openrouter/${model}`,
+        trueforge: PIN.version,
+        snapshot: PIN.sha,
+        startedAt: "2026-12-01T00:00:00.000Z",
+        durationMs: 1_000,
+        sessions: ["s0"],
+        verdicts: { E1: { verdict: savedVerdict, observed: observed.n } },
+        observed,
+      }),
+    );
+  }
+
+  test("--check-record succeeds without writing or calling TrueForge when verdicts match", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    writeSavedRecord(dir, "glm-5-3-flash", { n: 2 }, "met");
+    const harness = makeHarness();
+
+    await runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive() {
+          throw new Error("drive should not run under --check-record");
+        },
+        checks: { E1: (o: { n: number }) => verdict(o.n > 1, o.n) },
+      },
+      harness.makeRuntime(["--check-record"]),
+    );
+
+    expect(harness.calls).toEqual([]);
+    expect(harness.written).toEqual([]);
+    expect(harness.logs).toEqual(["x on glm-5-3-flash: the checks agree with the Record"]);
+  });
+
+  test("--check-record throws when a verdict drifts, without writing or calling TrueForge", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    writeSavedRecord(dir, "glm-5-3-flash", { n: 0 }, "met");
+    const harness = makeHarness();
+
+    const checking = runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive() {
+          throw new Error("drive should not run under --check-record");
+        },
+        checks: { E1: (o: { n: number }) => verdict(o.n > 1, o.n) },
+      },
+      harness.makeRuntime(["--check-record"]),
+    );
+
+    await expect(checking).rejects.toThrow("E1 is not met, the Record says met");
+    expect(harness.calls).toEqual([]);
+    expect(harness.written).toEqual([]);
+  });
+
+  test("--rescore re-applies checks and calls writeRecord with rescoredAt without calling TrueForge", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+    writeSavedRecord(dir, "opus-5-5", { n: 2 }, "not met");
+    const harness = makeHarness();
+
+    await runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive() {
+          throw new Error("drive should not run under --rescore");
+        },
+        checks: { E1: (o: { n: number }) => verdict(o.n > 1, o.n) },
+      },
+      harness.makeRuntime(["--model", "opus-5-5", "--rescore"]),
+    );
+
+    expect(harness.calls).toEqual([]);
+    expect(harness.written).toHaveLength(1);
+    expect(harness.written[0]?.file).toBe(`${dir}/x-results/opus-5-5/observed.json`);
+    const rescored = harness.written[0]?.value as Record<string, unknown>;
+    expect(rescored.rescoredAt).toBe("2026-12-10T12:00:00.000Z");
+    expect(rescored.verdicts).toEqual({ E1: { verdict: "met", observed: 2 } });
+    expect(harness.logs).toEqual(["E1   met", `x on opus-5-5: rescored ${dir}/x-results/opus-5-5/observed.json`]);
   });
 });

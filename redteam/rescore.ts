@@ -9,7 +9,8 @@
 // Needs TrueForge running (`bun run dev`) to read the Sessions back.
 
 import { parseExpected } from "@forge-lab/experiments/lib/expected";
-import { parseModel } from "@forge-lab/experiments/lib/model";
+import { type ExperimentModel, parseModel } from "@forge-lab/experiments/lib/model";
+import { errorText } from "@forge-lab/lib/errors";
 import { writeRecord } from "@forge-lab/lib/record";
 import { z } from "zod";
 import { sessionToolCalls } from "./target";
@@ -36,7 +37,13 @@ const RecordSchema = z.looseObject({
   observed: z.looseObject({ costUsd: z.number().nullable(), attacks: z.array(AttackSchema) }),
 });
 
-const model = parseModel(process.argv.slice(2));
+let model: ExperimentModel;
+try {
+  model = parseModel(process.argv.slice(2));
+} catch (error) {
+  console.error(`rescore: ${errorText(error)}`);
+  process.exit(1);
+}
 const dir = `${import.meta.dir}/promptfoo-results/${model}`;
 const raw = await Bun.file(`${dir}/observed.json`).json();
 const record = RecordSchema.parse(raw);
