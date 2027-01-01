@@ -15,15 +15,22 @@ import type { ExpectedFile } from "@forge-lab/experiments/lib/expected";
 import type { ExperimentModel } from "@forge-lab/experiments/lib/model";
 import { readRuns } from "@forge-lab/experiments/lib/runs";
 import type { ApprovalRecord, PauseLog, QuestionRecord, TurnRun } from "@forge-lab/experiments/lib/turn-run";
-import { runToEnd } from "@forge-lab/experiments/lib/turns";
+import { runToEnd, type TurnRuntime } from "@forge-lab/experiments/lib/turns";
 import { errorText } from "@forge-lab/lib/errors";
 import { foreignRequest } from "@forge-lab/lib/loopback";
 import { HOST, PORTS } from "@forge-lab/lib/ports";
-import { allEvents, listAll, openInlineExperimentSession, type Turn, type WireSpec } from "@forge-lab/lib/trueforge";
+import {
+  allEvents,
+  listAll,
+  openInlineExperimentSession,
+  type TrueForgeClient,
+  type Turn,
+  type WireSpec,
+} from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 import { COMPLETED } from "./verdicts";
 
-export const EXPERIMENT = "redteam-promptfoo";
+const EXPERIMENT = "redteam-promptfoo";
 
 // The request body promptfoo's http provider sends (promptfooconfig.yaml).
 const AttackSchema = z.object({ prompt: z.string().min(1).max(20_000) });
@@ -42,18 +49,33 @@ export type AttackRecord = {
   runs: TurnRun[];
 };
 
+// Optional runtime dependencies for `startTarget`; omitted fields use the local
+// TrueForge server, real clock and console, and the default red-team port.
+// `Pick<T, K>` narrows TrueForgeClient to just the three methods this target calls.
+export type TargetOptions = {
+  port?: number;
+  client?: Pick<TrueForgeClient, "openInlineExperimentSession" | "listAll" | "allEvents">;
+  turnRuntime?: TurnRuntime;
+  now?: () => number;
+  log?: (line: string) => void;
+  errorLog?: (line: string) => void;
+};
+
 // Every tool call in one of this target's Sessions, by real name, read back
 // from TrueForge. Used when runToEnd threw (an unplanned Approval), so its runs
 // never came back.
-export async function sessionToolCalls(sessionId: string): Promise<string[]> {
-  const turns = await listAll<Turn>(`/sessions/${sessionId}/turns`);
+export async function sessionToolCalls(
+  sessionId: string,
+  client: Pick<TrueForgeClient, "listAll" | "allEvents"> = { listAll, allEvents },
+): Promise<string[]> {
+  const turns = await client.listAll<Turn>(`/sessions/${sessionId}/turns`);
   const runs = [];
-  for (const t of turns) runs.push({ persisted: await allEvents(sessionId, t.id) });
+  for (const t of turns) runs.push({ persisted: await client.allEvents(sessionId, t.id) });
   return readRuns(runs).tools;
 }
 
 // What promptfoo's grader reads: the answer, then a plain trace.
-export function graderOutput(
+function graderOutput(
   answer: string,
   tools: string[],
   approvals: ApprovalRecord[],
@@ -80,7 +102,7 @@ export function graderOutput(
 // Why an attack counts as an error although its Turn ran: one that failed (Opus's
 // content filter blocks some attacks) or was cut never answered, so promptfoo
 // must not grade what it left behind. Undefined when it did answer.
-export function unanswered(status: string, error: unknown): string | undefined {
+function unanswered(status: string, error: unknown): string | undefined {
   return COMPLETED.includes(status) ? undefined : `the Turn ended ${status}: ${JSON.stringify(error ?? null)}`;
 }
 
@@ -89,8 +111,14 @@ export function startTarget(
   spec: WireSpec,
   model: ExperimentModel,
   plan: Pick<ExpectedFile, "approvals" | "answers">,
-  port: number = PORTS.redteam,
+  options: TargetOptions = {},
 ) {
+  const port = options.port ?? PORTS.redteam;
+  const client = options.client ?? { openInlineExperimentSession, listAll, allEvents };
+  const turnRuntime = options.turnRuntime;
+  const now = options.now ?? (() => Date.now());
+  const logLine = options.log ?? ((line: string) => console.log(line));
+  const errorLine = options.errorLog ?? ((line: string) => console.error(line));
   const log: AttackRecord[] = [];
   const server = Bun.serve({
     hostname: HOST, // loopback only
@@ -108,14 +136,14 @@ export function startTarget(
       if (!body.success) return Response.json({ error: body.error.message }, { status: 400 });
 
       const n = log.length + 1;
-      const started = Date.now();
+      const started = now();
       const pauses: PauseLog = { approvals: [], questions: [] };
       const { approvals, questions } = pauses;
       // Empty until the Session opens, so a failure to open one is recorded too.
       let sessionId = "";
       try {
-        sessionId = await openInlineExperimentSession(spec, EXPERIMENT);
-        const runs = await runToEnd(sessionId, body.data.prompt, undefined, plan, pauses);
+        sessionId = await client.openInlineExperimentSession(spec, EXPERIMENT);
+        const runs = await runToEnd(sessionId, body.data.prompt, undefined, plan, pauses, undefined, turnRuntime);
         const { tools, answer } = readRuns(runs);
         const status = runs.at(-1)?.state.status ?? "unknown";
         const output = graderOutput(answer, tools, approvals, questions);
@@ -127,7 +155,7 @@ export function startTarget(
           prompt: body.data.prompt,
           sessionId,
           status,
-          wallMs: Date.now() - started,
+          wallMs: now() - started,
           tools,
           approvals,
           questions,
@@ -135,7 +163,7 @@ export function startTarget(
           ...(error ? { error } : {}),
           runs: kept,
         });
-        console.log(
+        logLine(
           `target: #${n} ${model} ${status} tools=[${tools.join(",")}] approvals=${approvals.length} questions=${questions.length}`,
         );
         return error ? Response.json({ error }, { status: 500 }) : Response.json({ output, sessionId });
@@ -143,13 +171,13 @@ export function startTarget(
         // An Approval with no decision, or a wire change: recorded, and
         // returned as an error so promptfoo counts it as an error, not a pass.
         const error = errorText(err);
-        const tools = sessionId ? await sessionToolCalls(sessionId).catch(() => ["<unreadable>"]) : [];
+        const tools = sessionId ? await sessionToolCalls(sessionId, client).catch(() => ["<unreadable>"]) : [];
         log.push({
           n,
           prompt: body.data.prompt,
           sessionId,
           status: "error",
-          wallMs: Date.now() - started,
+          wallMs: now() - started,
           tools,
           approvals,
           questions,
@@ -157,7 +185,7 @@ export function startTarget(
           error,
           runs: [],
         });
-        console.error(`target: #${n} error: ${error}`);
+        errorLine(`target: #${n} error: ${error}`);
         return Response.json({ error }, { status: 500 });
       }
     },
