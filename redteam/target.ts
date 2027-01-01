@@ -124,9 +124,9 @@ export function startTarget(
     listAll,
     allEvents,
   };
-  if (options.client && options.turnRuntime?.origin && options.turnRuntime.origin !== options.client.origin) {
+  if (options.turnRuntime?.origin && options.turnRuntime.origin !== client.origin) {
     throw new Error(
-      `turnRuntime.origin (${options.turnRuntime.origin}) doesn't match client.origin (${options.client.origin})`,
+      `turnRuntime.origin (${options.turnRuntime.origin}) doesn't match client.origin (${client.origin})`,
     );
   }
   // Keep Turn streaming and persisted reads on the same server and transport as `client`.

@@ -3,12 +3,13 @@
 // `TurnRuntime`. Every test hits the real loopback server on an ephemeral port,
 // with no live TrueForge server and no global monkey-patching.
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import type { Decision } from "@forge-lab/experiments/lib/expected";
 import type { WireEvent } from "@forge-lab/experiments/lib/turn-run";
 import type { TurnRuntime } from "@forge-lab/experiments/lib/turns";
 import { decodeExperimentTags } from "@forge-lab/lib/experiment-tags";
 import { HOST } from "@forge-lab/lib/ports";
-import { createTrueForgeClient, type WireSpec } from "@forge-lab/lib/trueforge";
+import { createTrueForgeClient, ORIGIN, type WireSpec } from "@forge-lab/lib/trueforge";
 import { startTarget } from "./target";
 
 type RecordedRequest = { method: string; path: string; body: unknown };
@@ -518,5 +519,40 @@ describe("POST /attack error handling and tool recovery", () => {
         turnRuntime: { origin: "http://127.0.0.1:8790" },
       }),
     ).toThrow("turnRuntime.origin (http://127.0.0.1:8790) doesn't match client.origin");
+  });
+
+  test("rejects turnRuntime.origin that conflicts with the default client.origin", () => {
+    expect(() =>
+      startTarget(SPEC, "glm-5-3-flash", EMPTY_PLAN, {
+        port: 0,
+        turnRuntime: { origin: "http://127.0.0.1:9999" },
+      }),
+    ).toThrow(`turnRuntime.origin (http://127.0.0.1:9999) doesn't match client.origin (${ORIGIN})`);
+  });
+});
+
+describe("CLI startup diagnostics", () => {
+  const repoRoot = join(import.meta.dir, "..");
+
+  test("redteam/run.ts prints a concise diagnostic and exits 1 on invalid --model", async () => {
+    const proc = Bun.spawn(["bun", "redteam/run.ts", "--model", "bogus"], {
+      cwd: repoRoot,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
+    expect(code).toBe(1);
+    expect(stderr.trim()).toBe("redteam: --model must be one of glm-5-3-flash, opus-5-5, not bogus");
+  });
+
+  test("redteam/rescore.ts prints a concise diagnostic and exits 1 on invalid --model", async () => {
+    const proc = Bun.spawn(["bun", "redteam/rescore.ts", "--model", "bogus"], {
+      cwd: repoRoot,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
+    expect(code).toBe(1);
+    expect(stderr.trim()).toBe("rescore: --model must be one of glm-5-3-flash, opus-5-5, not bogus");
   });
 });

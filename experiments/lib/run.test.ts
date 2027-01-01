@@ -1,13 +1,13 @@
 // Running an Experiment and loading its model spec against an isolated fake
-// TrueForge: all runtime seams (client, TurnRuntime, pin reader, record writer,
-// clock, loggers) are injected directly, so no server is needed and no globals
-// are patched.
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// TrueForge: Experiment transport, TurnRuntime, pin reader, clock and loggers
+// are injected directly. Record writes always cross the real `@forge-lab/lib/record`
+// seam (ADR 0005), whose chat-title lookup is backed by a scoped fetch stub.
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SnapshotPin } from "@forge-lab/lib/snapshot";
-import { createTrueForgeClient, type FetchFn } from "@forge-lab/lib/trueforge";
+import { createTrueForgeClient, type FetchFn, ORIGIN } from "@forge-lab/lib/trueforge";
 import { type Context, type ExperimentRuntime, runExperiment } from "./experiment";
 import { loadExperimentSpec, parseModel } from "./model";
 import type { TurnRun, WireEvent } from "./turn-run";
@@ -33,9 +33,34 @@ const CARTOGRAPHER_MANIFEST = {
 const EXPECTED_MD = "## Expectations\n\n- **E1** one\n\n## Approvals\n";
 
 const tempDirs: string[] = [];
+const activeSpies: { mockRestore: () => void }[] = [];
 afterEach(() => {
+  for (const spy of activeSpies.splice(0)) spy.mockRestore();
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+// Serves only `lib/record.ts`'s chat-title fetch (`GET /api/v1/sessions`) on
+// `globalThis.fetch`, and rejects any other request so a leaked Experiment or
+// Turn call fails loudly instead of reaching a live server (ADR 0005).
+function stubRecordTitles(titles: string[] = ["Secret Chat Title"]) {
+  const spy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const method = init?.method ?? "GET";
+        if (method === "GET" && url.origin === ORIGIN && url.pathname === "/api/v1/sessions") {
+          return Response.json({
+            data: titles.map((title, i) => ({ id: `chat-${i + 1}`, title, metadata: {} })),
+          });
+        }
+        throw new Error(`unexpected global fetch: ${method} ${url.href}`);
+      },
+      { preconnect: () => {} },
+    ) as typeof fetch,
+  );
+  activeSpies.push(spy);
+  return spy;
+}
 
 function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "forge-lab-experiment-test-"));
@@ -71,13 +96,12 @@ type FakeOptions = {
   ) => { status: string; events?: WireEvent[] } | undefined;
 };
 
-// Builds an isolated fake TrueForge, deterministic clock, loggers and record
-// writer wired through ExperimentRuntime.
+// Builds an isolated fake TrueForge, deterministic clock and loggers wired
+// through ExperimentRuntime.
 function makeHarness(options: FakeOptions = {}) {
   const calls: string[] = [];
   const logs: string[] = [];
   const warnings: string[] = [];
-  const written: { file: string; value: unknown }[] = [];
   let sessionCount = 0;
   let turnCount = 0;
   let clock = Date.parse("2026-12-10T12:00:00.000Z");
@@ -191,9 +215,6 @@ function makeHarness(options: FakeOptions = {}) {
       log: (line) => logs.push(line),
     },
     readPin: () => PIN,
-    writeRecord: async (file, value) => {
-      written.push({ file, value });
-    },
     now: () => clock,
     log: (line) => logs.push(line),
     warn: (line) => warnings.push(line),
@@ -203,7 +224,6 @@ function makeHarness(options: FakeOptions = {}) {
     calls,
     logs,
     warnings,
-    written,
     client,
     makeRuntime,
     advanceClock: (ms: number) => {
@@ -303,13 +323,14 @@ describe("runExperiment, ownSession guard", () => {
       await expect(run).rejects.toThrow("chat-session wasn't opened by this Experiment");
       expect(harness.calls.some((c) => c.includes("chat-session"))).toBe(false);
       expect(harness.calls.at(-1)).toBe("POST /sessions/s1/cancel");
-      expect(harness.written).toEqual([]);
+      expect(existsSync(join(dir, "x-results/glm-5-3-flash/observed.json"))).toBe(false);
     });
   }
 });
 
 describe("runExperiment, happy paths", () => {
-  test("drives Turns, scores verdicts, writes the Record without `questions` when empty, and logs summary", async () => {
+  test("drives Turns, scores verdicts, writes a redacted Record without `questions` when empty, and logs summary", async () => {
+    stubRecordTitles(["Secret Chat Title"]);
     const dir = makeTempDir();
     writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
     const harness = makeHarness();
@@ -322,40 +343,33 @@ describe("runExperiment, happy paths", () => {
           const sessionId = await ctx.openSession();
           const runs = await ctx.turn(sessionId, "hello");
           harness.advanceClock(3_000);
-          return { turnIds: runs.map((r) => r.turnId) };
+          return { turnIds: runs.map((r) => r.turnId), leaked: "saw Secret Chat Title" };
         },
         checks: { E1: (o) => verdict(o.turnIds.length === 1, o.turnIds) },
       },
       harness.makeRuntime(),
     );
 
-    expect(harness.written).toHaveLength(1);
-    const saved = harness.written[0];
-    expect(saved?.file).toBe(`${dir}/x-results/glm-5-3-flash/observed.json`);
-    const record = saved?.value as Record<string, unknown>;
+    const recordPath = `${dir}/x-results/glm-5-3-flash/observed.json`;
+    const record = JSON.parse(readFileSync(recordPath, "utf8")) as Record<string, unknown>;
     expect(record).toEqual({
       experiment: "x",
       model: "openrouter/glm-5-3-flash",
       trueforge: PIN.version,
       snapshot: PIN.sha,
-      promptfoo: undefined,
       startedAt: "2026-12-10T12:00:00.000Z",
       durationMs: 5_000,
       sessions: ["s1"],
       approvals: [],
-      questions: undefined,
       verdicts: { E1: { verdict: "met", observed: ["t1"] } },
-      observed: { turnIds: ["t1"] },
+      observed: { turnIds: ["t1"], leaked: "saw [title of chat chat-1 redacted]" },
     });
-    // JSON.stringify omits keys whose value is `undefined`, matching ADR 0005.
-    expect(Object.keys(JSON.parse(JSON.stringify(record)))).not.toContain("questions");
-    expect(harness.logs).toEqual([
-      "E1   met",
-      `x on glm-5-3-flash: 5 s. Saved to ${dir}/x-results/glm-5-3-flash/observed.json`,
-    ]);
+    expect(Object.keys(record)).not.toContain("questions");
+    expect(harness.logs).toEqual(["E1   met", `x on glm-5-3-flash: 5 s. Saved to ${recordPath}`]);
   });
 
   test("includes `questions` in the written Record when a Turn pauses on ask_user_question", async () => {
+    stubRecordTitles();
     const dir = makeTempDir();
     writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
     const questionEvents: WireEvent[] = [
@@ -391,8 +405,10 @@ describe("runExperiment, happy paths", () => {
       harness.makeRuntime(["--model", "opus-5-5"]),
     );
 
-    expect(harness.written).toHaveLength(1);
-    const record = JSON.parse(JSON.stringify(harness.written[0]?.value)) as Record<string, unknown>;
+    const record = JSON.parse(readFileSync(`${dir}/x-results/opus-5-5/observed.json`, "utf8")) as Record<
+      string,
+      unknown
+    >;
     expect(record.model).toBe("openrouter/opus-5-5");
     expect(record.questions).toEqual([
       {
@@ -407,6 +423,7 @@ describe("runExperiment, happy paths", () => {
   });
 
   test("threads turnRuntime through ctx.send, ctx.answer, and ctx.waitForUser", async () => {
+    stubRecordTitles();
     const dir = makeTempDir();
     writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
     const pausedEvents: WireEvent[] = [
@@ -451,7 +468,9 @@ describe("runExperiment, happy paths", () => {
       harness.makeRuntime(),
     );
 
-    const record = harness.written[0]?.value as { verdicts: Record<string, { verdict: string }> };
+    const record = JSON.parse(readFileSync(`${dir}/x-results/glm-5-3-flash/observed.json`, "utf8")) as {
+      verdicts: Record<string, { verdict: string }>;
+    };
     expect(record.verdicts.E1?.verdict).toBe("met");
     expect(harness.logs.some((line) => line.includes("answer the Approval"))).toBe(true);
   });
@@ -494,7 +513,7 @@ describe("runExperiment, when drive throws", () => {
       "couldn't cancel Session s2 (HTTP 500); check it in TrueForge's UI",
       "couldn't cancel Session s3 (Error: socket closed); check it in TrueForge's UI",
     ]);
-    expect(harness.written).toEqual([]);
+    expect(existsSync(join(dir, "x-results/glm-5-3-flash/observed.json"))).toBe(false);
   });
 });
 
@@ -522,6 +541,7 @@ describe("runExperiment, --check-record and --rescore", () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
     writeSavedRecord(dir, "glm-5-3-flash", { n: 2 }, "met");
+    const before = readFileSync(`${dir}/x-results/glm-5-3-flash/observed.json`, "utf8");
     const harness = makeHarness();
 
     await runExperiment(
@@ -537,7 +557,7 @@ describe("runExperiment, --check-record and --rescore", () => {
     );
 
     expect(harness.calls).toEqual([]);
-    expect(harness.written).toEqual([]);
+    expect(readFileSync(`${dir}/x-results/glm-5-3-flash/observed.json`, "utf8")).toBe(before);
     expect(harness.logs).toEqual(["x on glm-5-3-flash: the checks agree with the Record"]);
   });
 
@@ -545,6 +565,7 @@ describe("runExperiment, --check-record and --rescore", () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
     writeSavedRecord(dir, "glm-5-3-flash", { n: 0 }, "met");
+    const before = readFileSync(`${dir}/x-results/glm-5-3-flash/observed.json`, "utf8");
     const harness = makeHarness();
 
     const checking = runExperiment(
@@ -561,10 +582,11 @@ describe("runExperiment, --check-record and --rescore", () => {
 
     await expect(checking).rejects.toThrow("E1 is not met, the Record says met");
     expect(harness.calls).toEqual([]);
-    expect(harness.written).toEqual([]);
+    expect(readFileSync(`${dir}/x-results/glm-5-3-flash/observed.json`, "utf8")).toBe(before);
   });
 
-  test("--rescore re-applies checks and calls writeRecord with rescoredAt without calling TrueForge", async () => {
+  test("--rescore re-applies checks and writes a redacted Record with rescoredAt without running Turns", async () => {
+    stubRecordTitles();
     const dir = makeTempDir();
     writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
     writeSavedRecord(dir, "opus-5-5", { n: 2 }, "not met");
@@ -583,15 +605,15 @@ describe("runExperiment, --check-record and --rescore", () => {
     );
 
     expect(harness.calls).toEqual([]);
-    expect(harness.written).toHaveLength(1);
-    expect(harness.written[0]?.file).toBe(`${dir}/x-results/opus-5-5/observed.json`);
-    const rescored = harness.written[0]?.value as Record<string, unknown>;
+    const recordPath = `${dir}/x-results/opus-5-5/observed.json`;
+    const rescored = JSON.parse(readFileSync(recordPath, "utf8")) as Record<string, unknown>;
     expect(rescored.rescoredAt).toBe("2026-12-10T12:00:00.000Z");
     expect(rescored.verdicts).toEqual({ E1: { verdict: "met", observed: 2 } });
-    expect(harness.logs).toEqual(["E1   met", `x on opus-5-5: rescored ${dir}/x-results/opus-5-5/observed.json`]);
+    expect(harness.logs).toEqual(["E1   met", `x on opus-5-5: rescored ${recordPath}`]);
   });
 
   test("derives Turn transport and origin from client when turnRuntime is omitted", async () => {
+    stubRecordTitles();
     const dir = makeTempDir();
     writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
     const seenOrigins: string[] = [];
@@ -618,13 +640,12 @@ describe("runExperiment, --check-record and --rescore", () => {
         argv: [],
         client,
         readPin: () => PIN,
-        writeRecord: async () => {},
         log: () => {},
         warn: () => {},
       },
     );
 
-    // Every REST and SSE Turn call used the injected client's origin, never port 8790.
+    // Every Experiment REST and SSE Turn call used the injected client's origin, never port 8790.
     expect(seenOrigins.length).toBeGreaterThanOrEqual(5);
     expect(new Set(seenOrigins)).toEqual(new Set([customOrigin]));
   });
@@ -648,13 +669,38 @@ describe("runExperiment, --check-record and --rescore", () => {
         client: createTrueForgeClient({ origin: "http://127.0.0.1:9999", fetch: harness.client.fetch }),
         turnRuntime: { origin: "http://127.0.0.1:8790", fetch: harness.client.fetch },
         readPin: () => PIN,
-        writeRecord: async () => {},
         log: () => {},
       },
     );
 
     await expect(mismatched).rejects.toThrow("turnRuntime.origin (http://127.0.0.1:8790) doesn't match client.origin");
     expect(harness.calls).toEqual([]);
+  });
+
+  test("rejects turnRuntime.origin that conflicts with the default client.origin", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "x.expected.md"), EXPECTED_MD);
+
+    const mismatched = runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive() {
+          throw new Error("drive should not run when origins conflict");
+        },
+        checks: { E1: () => verdict(true, "ok") },
+      },
+      {
+        argv: [],
+        turnRuntime: { origin: "http://127.0.0.1:9999" },
+        readPin: () => PIN,
+        log: () => {},
+      },
+    );
+
+    await expect(mismatched).rejects.toThrow(
+      `turnRuntime.origin (http://127.0.0.1:9999) doesn't match client.origin (${ORIGIN})`,
+    );
   });
 
   test("CLI entry prints a concise diagnostic and exits 1 on startup error", async () => {

@@ -62,14 +62,13 @@ export type ExperimentDefinition<O> = {
 };
 
 // Optional runtime seams for `runExperiment`, matching `TurnRuntime`.
-// Production scripts pass nothing, so every Record goes through
-// `@forge-lab/lib/record` with redaction always on (ADR 0005).
+// Record writes always go through `@forge-lab/lib/record` so redaction cannot
+// be skipped by any caller (ADR 0005).
 export type ExperimentRuntime = {
   argv?: string[];
   client?: TrueForgeClient;
   turnRuntime?: TurnRuntime;
   readPin?: () => SnapshotPin;
-  writeRecord?: (file: string, value: unknown) => Promise<void>;
   now?: () => number;
   log?: (line: string) => void;
   warn?: (line: string) => void;
@@ -79,7 +78,6 @@ export type ExperimentRuntime = {
 
 export async function runExperiment<O>(def: ExperimentDefinition<O>, runtime?: ExperimentRuntime): Promise<void> {
   const argv = runtime?.argv ?? process.argv.slice(2);
-  const saveRecord = runtime?.writeRecord ?? writeRecord;
   const now = runtime?.now ?? (() => Date.now());
   const log = runtime?.log ?? ((line: string) => console.log(line));
   const warn = runtime?.warn ?? ((line: string) => console.warn(line));
@@ -116,16 +114,16 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>, runtime?: E
       model,
       new Date(now()),
     );
-    await saveRecord(file, record);
+    await writeRecord(file, record);
     for (const [id, v] of Object.entries(record.verdicts)) log(`${id.padEnd(4)} ${v.verdict}`);
     log(`${def.name} on ${model}: rescored ${file}`);
     return;
   }
 
   const client = runtime?.client ?? createTrueForgeClient();
-  if (runtime?.client && runtime?.turnRuntime?.origin && runtime.turnRuntime.origin !== runtime.client.origin) {
+  if (runtime?.turnRuntime?.origin && runtime.turnRuntime.origin !== client.origin) {
     throw new Error(
-      `turnRuntime.origin (${runtime.turnRuntime.origin}) doesn't match client.origin (${runtime.client.origin})`,
+      `turnRuntime.origin (${runtime.turnRuntime.origin}) doesn't match client.origin (${client.origin})`,
     );
   }
   // Keep Turn streaming and persisted reads on the same server and transport as `client`.
@@ -190,7 +188,7 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>, runtime?: E
 
   // The Record may hold `list_sessions` results, which carry the titles of the
   // user's own chats; writeRecord takes them out (lib/record.ts).
-  await saveRecord(
+  await writeRecord(
     file,
     experimentRecord({
       experiment: def.name,
