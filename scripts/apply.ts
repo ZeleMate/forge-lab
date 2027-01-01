@@ -15,7 +15,7 @@
 import { parseArgs } from "node:util";
 import { cartographer, mcpServers } from "@forge-lab/agents/cartographer";
 import { errorText } from "@forge-lab/lib/errors";
-import { api, findAgent, listAll, request, serverVersion } from "@forge-lab/lib/trueforge";
+import { createTrueForgeClient, type TrueForgeClient } from "@forge-lab/lib/trueforge";
 import { serialization } from "@truefoundry/trueforge-sdk";
 
 // The SDK's schemas turn our camelCase specs into the snake_case wire format.
@@ -90,17 +90,34 @@ function changed(before: Json, after: Json): Change[] {
 
 type Outcome = "new" | "changed" | "unchanged";
 
-function report(kind: string, name: string, outcome: Outcome, changes: Change[], dryRun: boolean) {
+// Optional overrides so tests can inject a client and capture output without patching globals.
+export type ApplyOptions = {
+  dryRun?: boolean;
+  client?: TrueForgeClient;
+  log?: (line: string) => void;
+};
+
+// `Required<T>` drops the `?` from every option once `apply()` fills in defaults.
+type ApplyContext = Required<ApplyOptions>;
+
+function report(
+  kind: string,
+  name: string,
+  outcome: Outcome,
+  changes: Change[],
+  dryRun: boolean,
+  log: (line: string) => void,
+) {
   const verb = { new: dryRun ? "would create" : "created", changed: dryRun ? "would overwrite" : "overwrote" };
-  if (outcome === "unchanged") return console.log(`= ${kind} ${name}: matches the repo`);
+  if (outcome === "unchanged") return log(`= ${kind} ${name}: matches the repo`);
   const mark = outcome === "new" ? "+" : "~";
-  console.log(`${mark} ${kind} ${name}: ${verb[outcome]}`);
-  for (const c of changes) console.log(`    ${c.path}: ${c.server} -> ${c.repo}`);
+  log(`${mark} ${kind} ${name}: ${verb[outcome]}`);
+  for (const c of changes) log(`    ${c.path}: ${c.server} -> ${c.repo}`);
 }
 
-async function requireProvider(modelName: string) {
+async function requireProvider(client: TrueForgeClient, modelName: string) {
   // The listing includes the provider's auth block: read names only, never print it.
-  const providers = await listAll<{ name: string; manifest?: { models?: { name: string }[] } }>(
+  const providers = await client.listAll<{ name: string; manifest?: { models?: { name: string }[] } }>(
     "/settings/model-providers",
   );
   // Destructuring with a default: `model` is "" when the name has no "/".
@@ -112,10 +129,10 @@ async function requireProvider(modelName: string) {
   }
 }
 
-async function applyMcpServer(manifest: (typeof mcpServers)[number], dryRun: boolean) {
+async function applyMcpServer(manifest: (typeof mcpServers)[number], { dryRun, client, log }: ApplyContext) {
   const wire = serialization.RemoteMcpServerManifest.jsonOrThrow(manifest, strict);
   const read = async (): Promise<Json> => {
-    const res = await request("GET", `/settings/mcp-servers/${manifest.name}`);
+    const res = await client.request("GET", `/settings/mcp-servers/${manifest.name}`);
     if (res.status === 404) return undefined;
     if (res.status >= 400) throw new Error(`GET mcp-server ${manifest.name}: HTTP ${res.status}`);
     // `?.` stops at the first missing link and yields undefined instead of throwing.
@@ -123,9 +140,9 @@ async function applyMcpServer(manifest: (typeof mcpServers)[number], dryRun: boo
   };
   const current = await read();
   // PUT is an upsert by name.
-  if (!dryRun) await api("PUT", "/settings/mcp-servers", { manifest: wire });
+  if (!dryRun) await client.api("PUT", "/settings/mcp-servers", { manifest: wire });
   const changes = current === undefined ? [] : dryRun ? diff(wire, current) : changed(current, await read());
-  report("MCP server", manifest.name, outcomeOf(current, changes), changes, dryRun);
+  report("MCP server", manifest.name, outcomeOf(current, changes), changes, dryRun, log);
 }
 
 function outcomeOf(current: Json, changes: Change[]): Outcome {
@@ -133,35 +150,42 @@ function outcomeOf(current: Json, changes: Change[]): Outcome {
   return changes.length ? "changed" : "unchanged";
 }
 
-async function applyAgent(dryRun: boolean) {
+async function applyAgent({ dryRun, client, log }: ApplyContext) {
   const { name, description, manifest } = cartographer;
   const wire = serialization.AgentSpec.jsonOrThrow(manifest, strict);
-  await requireProvider(manifest.model.name);
+  await requireProvider(client, manifest.model.name);
   // Only what a write replaces: ids and timestamps would always differ.
   const read = async () => {
-    const agent = await findAgent(name);
+    const agent = await client.findAgent(name);
     return agent && { id: agent.id, spec: { description: agent.description, manifest: agent.manifest } };
   };
   const existing = await read();
   if (!dryRun) {
     // Updates omit `name`: it's immutable, and PUT rejects it.
-    if (existing) await api("PUT", `/agents/${existing.id}`, { description, manifest: wire });
-    else await api("POST", "/agents", { name, description, manifest: wire });
+    if (existing) await client.api("PUT", `/agents/${existing.id}`, { description, manifest: wire });
+    else await client.api("POST", "/agents", { name, description, manifest: wire });
   }
   const changes = !existing
     ? []
     : dryRun
       ? diff({ description, manifest: wire }, existing.spec)
       : changed(existing.spec, (await read())?.spec);
-  report("Agent", name, outcomeOf(existing, changes), changes, dryRun);
+  report("Agent", name, outcomeOf(existing, changes), changes, dryRun, log);
 }
 
 // Throws on any failure, so `dev.ts` can stop the stack instead of exiting mid-shutdown.
-export async function apply({ dryRun = false } = {}) {
-  if ((await serverVersion()) === "unreachable") throw new Error("TrueForge isn't answering on 127.0.0.1:8790");
+export async function apply({
+  dryRun = false,
+  client = createTrueForgeClient(),
+  log = (line) => console.log(line),
+}: ApplyOptions = {}) {
+  if ((await client.serverVersion()) === "unreachable") {
+    throw new Error(`TrueForge isn't answering on ${client.origin.replace(/^https?:\/\//, "")}`);
+  }
+  const ctx: ApplyContext = { dryRun, client, log };
   // Servers first: the Agent attaches them by name.
-  for (const server of mcpServers) await applyMcpServer(server, dryRun);
-  await applyAgent(dryRun);
+  for (const server of mcpServers) await applyMcpServer(server, ctx);
+  await applyAgent(ctx);
 }
 
 // `import.meta.main` is true only when this file is run directly, not imported by dev.ts.
