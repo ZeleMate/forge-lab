@@ -183,6 +183,8 @@ describe("reads", () => {
     expect(r.isError).toBe(false);
     expect(r.data.turn.status).toBe("done");
     expect(JSON.stringify(r.data)).not.toContain("compaction");
+    // Not even how long the message was.
+    expect(r.data.turn.input).toBe("");
   });
 
   test("list_chat_events reads the user's chat", async () => {
@@ -542,6 +544,46 @@ describe("config_patch", () => {
       expect(r.text).toMatch(/config_patch doesn't fit the spec:/);
     }
     expect(fake.mutations()).toEqual([]);
+  });
+});
+
+// `.strict()` on each level of the allowlist: without it zod drops an unknown
+// key in silence, and the write would go ahead without saying so.
+describe("config_patch's allowlist", () => {
+  const rerun = async (config_patch: object) => {
+    const { fake, client } = await setup();
+    const r = await call(client, "rerun_turn", { session_id: "exp", turn_id: "e2", config_patch });
+    const update = fake.mutations().find((c) => c.method === "updateSession");
+    return { r, fake, spec: (update?.args[1] as { spec: typeof SPEC } | undefined)?.spec };
+  };
+
+  for (const patch of [
+    { mcp_servers: [] },
+    { instructions: "x" },
+    { web_search: { enabled: true } },
+    { model: { name: "other/model", params: {} } },
+    { sandbox: { enabled: true, file_downloads: true } },
+  ])
+    test(`refuses ${JSON.stringify(patch)}`, async () => {
+      // A valid key next to it, so a dropped key alone would still be a working patch.
+      const { r, fake } = await rerun({ iteration_limit: 5, ...patch });
+      expect(r.isError).toBe(true);
+      expect(r.text).toMatch(/Unrecognized key/i);
+      expect(fake.mutations()).toEqual([]);
+    });
+
+  // 40 is Cartographer's default; an approved Experiment may ask for up to 200.
+  test("iteration_limit takes 1 to 200", async () => {
+    for (const limit of [1, 200]) {
+      const { r, spec } = await rerun({ iteration_limit: limit });
+      expect(r.isError).toBe(false);
+      expect(spec?.config?.iterationLimit).toBe(limit);
+    }
+    for (const limit of [0, 201, 40.5]) {
+      const { r, fake } = await rerun({ iteration_limit: limit });
+      expect(r.isError).toBe(true);
+      expect(fake.mutations()).toEqual([]);
+    }
   });
 });
 

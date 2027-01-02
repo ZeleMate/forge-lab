@@ -52,3 +52,18 @@ test("an id can't climb to another API route", async () => {
   await expect(api.getSession("../agents/a1")).rejects.toThrow();
   expect(requests[0]).toBe("GET /api/v1/sessions/..%2Fagents%2Fa1");
 });
+
+// `getAvailable…` is the slim list: names and addresses, no stored credentials.
+test("the registered MCP servers come back as names and addresses only", async () => {
+  const url = "http://127.0.0.1:8791/mcp/sessions";
+  const stub = Bun.serve({
+    hostname: HOST,
+    port: 0,
+    fetch: () => Response.json({ data: [{ name: "history", url, auth_status: { status: "authenticated" } }] }),
+  });
+  try {
+    expect(await sdkSessionsApi(stub.url.origin).listMcpServers()).toEqual([{ name: "history", url }]);
+  } finally {
+    await stub.stop(true);
+  }
+});

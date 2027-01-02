@@ -372,6 +372,7 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, policy:
       const read =
         isPaused(turn) && !statusOnly ? await pendingOf(api, args.session_id, turn.id) : { items: [], cut: false };
       const pending = read.items.map(pendingView);
+      const summary = turnSummary(turn, 500, { detail: !statusOnly });
       return ok({
         provenance: "observed" as const,
         still_running: turn.state.status === "running",
@@ -379,7 +380,8 @@ export function registerReadTools(server: McpServer, deps: SessionsDeps, policy:
         ...(pending.length ? { pending } : {}),
         ...(read.cut ? { pending_cut: true as const } : {}),
         waited_ms: waited.waitedMs,
-        turn: turnSummary(waited.turn, statusOnly ? 0 : 500, { detail: !statusOnly }),
+        // Empty rather than cut to 0 characters, because a cut text says how long it was.
+        turn: statusOnly ? { ...summary, input: "" } : summary,
       });
     }),
   );

@@ -3,11 +3,12 @@
 // no backend, the budget is spent or a call fails, and check_events reading
 // only Experiment Sessions with each event's type in the input.
 import { beforeAll, describe, expect, test } from "bun:test";
+import OpenAI from "openai";
 import type { SessionEvent } from "../src/sessions/api";
 import type { SourceSnapshot } from "../src/source/snapshot";
 import { BilledCallError, type Decide, type Judged, type Question } from "../src/triage/decide";
 import { createTriageJudge } from "../src/triage/judge";
-import { CONCURRENCY } from "../src/triage/tools";
+import { CONCURRENCY, JUDGE_WINDOW_MS, MAX_EVENT_PAGES } from "../src/triage/tools";
 import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps, tmpBudget } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
 
@@ -25,7 +26,7 @@ type Calls = { input: string; questions: Question[] }[];
 
 // A fake judge that records every call. `scores` maps a path to its score;
 // `probability` answers every predicate. It costs $0.001 per call.
-function fakeDecide(opts: { scores?: Record<string, number | null>; probability?: number; fail?: string } = {}) {
+function fakeDecide(opts: { scores?: Record<string, number | null>; probability?: number; fail?: Error } = {}) {
   const calls: Calls = [];
   const judged = (answers: Judged["answers"]): Judged => ({ answers, costUsd: 0.001, ms: 1 });
   const decide: Decide = {
@@ -33,7 +34,7 @@ function fakeDecide(opts: { scores?: Record<string, number | null>; probability?
     estimateUsd: () => 0.001,
     async score(input, questions) {
       calls.push({ input, questions });
-      if (opts.fail) throw new Error(opts.fail);
+      if (opts.fail) throw opts.fail;
       // Each question names its candidate's path in its instructions.
       return judged(
         Object.fromEntries(
@@ -46,7 +47,7 @@ function fakeDecide(opts: { scores?: Record<string, number | null>; probability?
     },
     async predicate(input, questions) {
       calls.push({ input, questions });
-      if (opts.fail) throw new Error(opts.fail);
+      if (opts.fail) throw opts.fail;
       return judged(Object.fromEntries(questions.map((q) => [q.name, opts.probability ?? 0.5])));
     },
   };
@@ -116,12 +117,22 @@ describe("rank_relevance", () => {
   });
 
   test("is unscored with the error when the call fails, and spends nothing", async () => {
-    const { decide } = fakeDecide({ fail: "HTTP 500" });
+    const { decide } = fakeDecide({ fail: new OpenAI.APIError(500, undefined, "down", undefined) });
     const budget = tmpBudget();
     const { client } = await connect(testDeps(source, {}, makeJudge(decide, budget)), "triage");
     const r = await call(client, "rank_relevance", { question: "Where does the agent loop run?", paths: [LOOP] });
     expect(r.data.reason).toMatch(/decisions call failed: HTTP 500/);
     expect(budget.status().spentUsd).toBe(0);
+  });
+
+  test("refuses a question long enough to carry a chat to the outside judge", async () => {
+    const { decide, calls } = fakeDecide();
+    const { client } = await connect(testDeps(source, {}, makeJudge(decide)), "triage");
+    const ask = (length: number) => call(client, "rank_relevance", { question: "x".repeat(length), paths: [LOOP] });
+    expect((await ask(301)).isError).toBe(true);
+    expect(calls).toHaveLength(0);
+    expect((await ask(300)).isError).toBe(false);
+    expect(calls).toHaveLength(1);
   });
 
   test("a billed call with no usable answer still counts toward the cap", async () => {
@@ -146,6 +157,22 @@ describe("rank_relevance", () => {
     expect(budget.status().spentUsd).toBe(0.001);
   });
 });
+
+// The model message that made these tool calls, which comes before their responses.
+function toolCalls(calls: { id: string; name: string; args?: string; resolved?: string }[]): SessionEvent {
+  return {
+    type: "model.message",
+    id: `mm-${calls[0]?.id}`,
+    createdAt: "x",
+    threadId: "main",
+    toolCalls: calls.map(({ id, name, args = "{}", resolved = name }) => ({
+      id,
+      type: "function",
+      function: { name, arguments: args },
+      toolInfo: { type: "mcp", name: resolved, serverId: "sessions", serverName: "sessions" },
+    })),
+  } as SessionEvent;
+}
 
 describe("check_events", () => {
   async function withSessions(decide?: Decide) {
@@ -322,6 +349,7 @@ describe("check_events", () => {
     const fake = new FakeSessionsApi();
     fake.addSession("exp", { metadata: { experiment: "x", depth: "0" }, inline: true });
     fake.addTurn("exp", "e1");
+    fake.addEvent("e1", toolCalls(Array.from({ length: 8 }, (_, i) => ({ id: `call-${i}`, name: "exec" }))));
     for (let i = 0; i < 8; i++)
       fake.addEvent("e1", {
         type: "tool.response",
@@ -390,5 +418,69 @@ describe("check_events", () => {
       predicates: [...predicates, ...predicates],
     });
     expect(r.isError).toBe(true);
+  });
+
+  // An Experiment Session may have read a chat behind an Approval. That was a yes
+  // to reading it, not to sending it to an outside API.
+  describe("a chat read's response", () => {
+    const MARK = "PRIVATE-CHAT-TEXT";
+    const viaCallTool = (tool: string) => JSON.stringify({ mcp_server: "sessions", tool_name: tool, input: {} });
+    const reads: Record<string, SessionEvent[]> = {
+      get_chat_turn: [toolCalls([{ id: "k", name: "get_chat_turn" }])],
+      list_chat_events: [toolCalls([{ id: "k", name: "list_chat_events" }])],
+      "get_chat_turn through call_tool": [
+        toolCalls([{ id: "k", name: "call_tool", args: viaCallTool("get_chat_turn") }]),
+      ],
+      "a renamed get_chat_turn": [toolCalls([{ id: "k", name: "get_chat_turn_2", resolved: "get_chat_turn" }])],
+      "a call that isn't in the Turn": [],
+    };
+    for (const [name, before] of Object.entries(reads))
+      for (const types of [[], ["tool.response"]])
+        test(`never reaches the judge: ${name}, types [${types}]`, async () => {
+          const { decide, calls } = fakeDecide({ probability: 1 });
+          const { client, fake } = await withSessions(decide);
+          for (const e of before) fake.addEvent("e1", e);
+          const respond = (id: string, toolCallId: string, content: string) =>
+            fake.addEvent("e1", { type: "tool.response", id, toolCallId, content, createdAt: "x" } as SessionEvent);
+          respond("private", "k", MARK);
+          // An ordinary call next to it is still judged.
+          fake.addEvent("e1", toolCalls([{ id: "o", name: "exec" }]));
+          respond("ordinary", "o", "exit 0");
+          const r = await call(client, "check_events", { session_id: "exp", turn_id: "e1", predicates, types });
+          expect(r.data.status).toBe("judged");
+          expect(JSON.stringify(calls)).not.toContain(MARK);
+          expect(JSON.stringify(calls)).toContain("exit 0");
+          const row = (id: string) =>
+            r.data.events.find((e: { citation: { event_id: string } }) => e.citation.event_id === id);
+          expect(row("private")).toMatchObject({ answers: { calls_exec: null } });
+          expect(row("private").unscored).toMatch(/user's chat/);
+          expect(row("ordinary")).toMatchObject({ answers: { calls_exec: 1 } });
+        });
+  });
+
+  test("time spent reading events counts toward the 80 s: once it's gone, no judge call starts", async () => {
+    const clock = fakeClock();
+    const { decide, calls } = fakeDecide();
+    const { fake } = await withSessions();
+    for (let i = 0; i < MAX_EVENT_PAGES * 100; i++)
+      fake.addEvent("e1", { type: "thread.done", id: `done-${i}`, createdAt: "x" } as SessionEvent);
+    // 20 pages at 4.1 s each pass the 80 s on their own.
+    const read = fake.listTurnEvents.bind(fake);
+    fake.listTurnEvents = async (...args) => {
+      await clock.sleep(4_100);
+      return read(...args);
+    };
+    const started = clock.now();
+    const { client } = await connect(testDeps(source, { api: fake, clock }, makeJudge(decide)), "triage");
+    const r = await call(client, "check_events", {
+      session_id: "exp",
+      turn_id: "e1",
+      predicates,
+      types: ["turn.created", "mcp.initialize"],
+    });
+    expect(clock.now() - started).toBeGreaterThan(JUDGE_WINDOW_MS);
+    expect(calls).toHaveLength(0);
+    expect(r.data).toMatchObject({ status: "unscored", cost_usd: 0 });
+    expect(r.data.reason).toMatch(/too slow/);
   });
 });

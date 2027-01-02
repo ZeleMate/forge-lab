@@ -5,6 +5,7 @@
 // backend, the budget is spent or a call fails, the result is `unscored` with a
 // reason, never a guess.
 
+import { calledTool } from "@forge-lab/lib/tool-calls";
 import type { CallToolResult, McpServer, ToolAnnotations } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Clock } from "../clock";
@@ -12,6 +13,7 @@ import { fitList, guarded, listCut, maxChars, ok, refuse, SourceCitation } from 
 import { createReadPolicy } from "../sessions/access";
 import type { SessionEvent, SessionsApi } from "../sessions/api";
 import { excerpt, SessionCitation, textOf } from "../sessions/project";
+import { CHAT_READ_TOOLS } from "../sessions/shared";
 import { allEvents, EVENTS_PAGE_SIZE } from "../sessions/turns";
 import type { SourceSnapshot } from "../source/snapshot";
 import type { Level, Question } from "./decide";
@@ -254,6 +256,9 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       annotations: TRIAGE_ANNOTATIONS,
     },
     guarded(async (args, signal): Promise<CallToolResult> => {
+      // Set before anything is read: MCP's own timeout started with the call, so
+      // slow Session reads use up the same time as slow judge calls.
+      const lastStart = deps.clock.now() + JUDGE_WINDOW_MS;
       const names = args.predicates.map((p) => p.name);
       if (new Set(names).size !== names.length) return refuse("two predicates share a name", "give each a unique name");
       // Event text goes to an outside API, so only Experiment Sessions without
@@ -262,21 +267,32 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       const allowed = await policy.authorizeJudge(session);
       if (!allowed.ok) return allowed.refusal;
       // Page through the Turn until `limit` events match, so the type filter
-      // sees past the first 100, up to MAX_EVENT_PAGES pages.
+      // sees past the first 100, up to MAX_EVENT_PAGES pages. `match` is given every
+      // event in order, so it also notes each tool call, filtered out or not,
+      // before that call's response comes by.
+      const calls = new Map<string, string[]>();
       const { items: events, cut } = await allEvents(deps.sessions, args.session_id, args.turn_id, {
         maxPages: MAX_EVENT_PAGES,
-        match: (e) => !args.types.length || args.types.includes(e.type),
+        match: (e) => {
+          if (e.type === "model.message") for (const c of e.toolCalls ?? []) calls.set(c.id, toolNames(c));
+          return !args.types.length || args.types.includes(e.type);
+        },
         until: args.limit,
       });
 
       // Every call is checked against the budget on its own, so the events
       // judged before the cap is reached keep their answers.
-      const lastStart = deps.clock.now() + JUDGE_WINDOW_MS;
       const results = await mapLimit(events, CONCURRENCY, async (e): Promise<JudgeOutcome> => {
         // Nobody reads the answers of a cancelled call, so don't pay for more.
         if (signal.aborted) return { ok: false, reason: "the call was cancelled", costUsd: 0 };
+        const withheld = withheldReason(e, calls);
+        if (withheld) return { ok: false, reason: withheld, costUsd: 0 };
         if (deps.clock.now() > lastStart)
-          return { ok: false, reason: "not judged: the judge was too slow; ask for fewer events", costUsd: 0 };
+          return {
+            ok: false,
+            reason: "not judged: reading and judging the events was too slow; ask for fewer events",
+            costUsd: 0,
+          };
         return judge.predicate(eventInput(e), args.predicates, signal);
       });
       const costUsd = results.reduce((a, b) => a + b.costUsd, 0);
@@ -327,6 +343,34 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       );
     }),
   );
+}
+
+type ModelMessage = Extract<SessionEvent, { type: "model.message" }>;
+type ToolCall = NonNullable<ModelMessage["toolCalls"]>[number];
+
+// Every name a call goes by: the one the model wrote, the tool behind `call_tool`,
+// and the one TrueForge resolved, which differs when it renamed a tool whose name
+// was taken. `?.` because older recorded events have no `toolInfo`.
+const toolNames = (c: ToolCall): string[] => [
+  c.function.name,
+  calledTool(c.function.name, c.function.arguments),
+  c.toolInfo?.name ?? "",
+];
+
+// Why an event isn't sent to the judge, or undefined when it may be. An Experiment
+// Session that read a chat holds the chat's text in that call's response, and the
+// user approved a read, not sending it to an outside API. A response whose call
+// isn't in this Turn can't be told apart from one, so it's withheld too. Chat text
+// the model repeats in a later message isn't recognised.
+function withheldReason(e: SessionEvent, calls: Map<string, string[]>): string | undefined {
+  if (e.type !== "tool.response") return undefined;
+  const names = calls.get(e.toolCallId);
+  if (!names) return "not judged: this response's tool call isn't in the Turn, so it may hold the user's chat";
+  // `readonly string[]` widens the tuple, so `includes` accepts any string.
+  const chatReads: readonly string[] = CHAT_READ_TOOLS;
+  return names.some((n) => chatReads.includes(n))
+    ? "not judged: this response holds the user's chat, which isn't sent to the triage judge"
+    : undefined;
 }
 
 // One event as the judge sees it. The `type` always goes first: #17 found that

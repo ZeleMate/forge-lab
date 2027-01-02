@@ -3,7 +3,6 @@
 // OpenRouter runs only when no OpenAI key is set. A failed call is never retried
 // on the other backend, so one result never mixes two models' judgements.
 
-import { errorText } from "@forge-lab/lib/errors";
 import OpenAI from "openai";
 import { z } from "zod";
 
@@ -25,6 +24,8 @@ export interface Decide {
 
 // A call that failed after the provider may have billed it: a timeout, or a reply
 // that can't be used. `costUsd` is set when the reply still said what it cost.
+// `message` reaches the model and the Session's history, so it's always our own
+// wording, never text from the provider; `cause` holds the original.
 export class BilledCallError extends Error {
   readonly costUsd: number | undefined;
   // `cause` keeps the original error attached, for a stack trace that shows both.
@@ -61,8 +62,28 @@ async function send<T>(
       throw new BilledCallError("the request timed out", undefined, error);
     const refused = error instanceof OpenAI.APIError && error.status !== undefined;
     if (refused || error instanceof OpenAI.APIConnectionError) throw error;
-    throw new BilledCallError(`the reply couldn't be read: ${errorText(error)}`, undefined, error);
+    throw new BilledCallError("the reply couldn't be read", undefined, error);
   }
+}
+
+// Why a judge call failed, safe to show: a fixed sentence plus the numeric HTTP
+// status. The SDK's own text is never passed on, because a provider's error can
+// repeat the key it was sent, and so can the SDK's error about a malformed one.
+export function failureText(error: unknown): string {
+  if (error instanceof BilledCallError) return error.message;
+  // The SDK types `status` as a number, but it's checked again since it's put into text.
+  if (error instanceof OpenAI.APIError && Number.isInteger(error.status))
+    return `HTTP ${error.status} (${statusText(Number(error.status))})`;
+  if (error instanceof OpenAI.APIConnectionError) return "couldn't connect to the provider";
+  if (error instanceof Error && error.name === "AbortError") return "the request was cancelled";
+  return "the request couldn't be sent";
+}
+
+function statusText(status: number): string {
+  if (status === 401 || status === 403) return "the provider refused the API key";
+  if (status === 402) return "the provider account is out of credit";
+  if (status === 429) return "rate limit or quota reached";
+  return status >= 500 ? "the provider had an error" : "the provider refused the request";
 }
 
 // Code and JSON tokenize nearer 3 characters per token than 4, and the API adds
@@ -76,7 +97,8 @@ const tokensFor = (input: string, questions: Question[], levels: readonly Level[
 // ---------- Decisions ----------
 
 export const DECISIONS_MODEL = "gpt-6-luna";
-// $ per input token. Output tokens were 0 on every response #17 recorded.
+// $ per input token. Output isn't charged for (and was 0 tokens on every response
+// #17 recorded), and the API has no parameter that bounds it, so none is sent.
 export const DECISIONS_INPUT_PRICE = 0.1 / 1e6;
 
 // The parts of a Decisions response the tools read, checked before use: a
@@ -154,21 +176,39 @@ export function decisionsDecide(client: OpenAI, limitMs = JUDGE_CALL_MS): Decide
 export const GPT_OSS_MODEL = "openai/gpt-oss-20b";
 // $ per token, used only when OpenRouter's `usage.cost` is missing.
 const GPT_OSS_PRICES = { input: 0.018 / 1e6, output: 0.09 / 1e6 };
-// Output allowance per question for the estimate: a short label or a boolean.
+// The most output one call may use: a short label or boolean per question, plus
+// room for the model's reasoning, which counts as output too. The request sends
+// it as `max_tokens` and the estimate prices all of it, so a reply can't use more
+// output than was set aside. A reply cut off here fails as an unusable answer.
 const GPT_OSS_OUTPUT_PER_QUESTION = 40;
+const GPT_OSS_REASONING_TOKENS = 1_024;
+const gptOssMaxTokens = (questions: Question[]) =>
+  GPT_OSS_REASONING_TOKENS + questions.length * GPT_OSS_OUTPUT_PER_QUESTION;
 
 // The parts of a chat completion the tools read. OpenRouter adds `cost` (in $) to
-// `usage`; the SDK's type doesn't declare it.
+// `usage`; the SDK's type doesn't declare it. Nothing defaults to 0: a missing
+// count means the cost is unknown, not free. `nullish` accepts null and absent.
 const Completion = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }) })),
   usage: z
     .object({
-      prompt_tokens: z.number().nonnegative().default(0),
-      completion_tokens: z.number().nonnegative().default(0),
-      cost: z.number().nonnegative().optional(),
+      prompt_tokens: z.number().nonnegative().nullish(),
+      completion_tokens: z.number().nonnegative().nullish(),
+      cost: z.number().nonnegative().nullish(),
     })
     .nullish(),
 });
+
+// What a reply cost: OpenRouter's own figure, or else both token counts priced.
+// Undefined when neither is complete, so the caller keeps its estimate instead.
+function gptOssCost(usage: z.infer<typeof Completion>["usage"]): number | undefined {
+  // `?? {}` lets the destructuring work when `usage` is null or absent.
+  const { cost, prompt_tokens: input, completion_tokens: output } = usage ?? {};
+  // `typeof` rather than a truthiness check, because a reported 0 is a real price.
+  if (typeof cost === "number") return cost;
+  if (typeof input !== "number" || typeof output !== "number") return undefined;
+  return input * GPT_OSS_PRICES.input + output * GPT_OSS_PRICES.output;
+}
 
 export function gptOssDecide(client: OpenAI, limitMs = JUDGE_CALL_MS): Decide {
   // One structured-output call answers every question at once: a JSON object
@@ -197,6 +237,7 @@ export function gptOssDecide(client: OpenAI, limitMs = JUDGE_CALL_MS): Decide {
             messages: [{ role: "user", content: `${input}\n\nAnswer each of these:\n${asked}` }],
             response_format: { type: "json_schema", json_schema: { name: "answers", strict: true, schema } },
             reasoning_effort: "low",
+            max_tokens: gptOssMaxTokens(questions), // OpenRouter's name for it
           },
           { signal: stop },
         ),
@@ -208,22 +249,19 @@ export function gptOssDecide(client: OpenAI, limitMs = JUDGE_CALL_MS): Decide {
     const checked = Completion.safeParse(reply);
     if (!checked.success) throw new BilledCallError("the reply doesn't have a chat completion's shape");
     const { choices, usage } = checked.data;
-    const costUsd = usage
-      ? (usage.cost ?? usage.prompt_tokens * GPT_OSS_PRICES.input + usage.completion_tokens * GPT_OSS_PRICES.output)
-      : undefined;
+    const costUsd = gptOssCost(usage);
     const content = choices[0]?.message.content;
     if (!content) throw new BilledCallError("gpt-oss-20b returned no content", costUsd);
     const parsed = parseAnswers(content);
     if (!parsed) throw new BilledCallError("gpt-oss-20b's answer isn't a JSON object", costUsd);
-    if (costUsd === undefined) throw new BilledCallError("gpt-oss-20b's reply has no usage, so its cost is unknown");
+    if (costUsd === undefined) throw new BilledCallError("gpt-oss-20b's reply doesn't say what it cost");
     const answers = Object.fromEntries(questions.map((q) => [q.name, toNumber(parsed[q.name])]));
     return { answers, costUsd, ms: Math.round(performance.now() - started) };
   }
   return {
     backend: "gpt-oss-20b",
     estimateUsd: (input, questions, levels) =>
-      tokensFor(input, questions, levels) * GPT_OSS_PRICES.input +
-      questions.length * GPT_OSS_OUTPUT_PER_QUESTION * GPT_OSS_PRICES.output,
+      tokensFor(input, questions, levels) * GPT_OSS_PRICES.input + gptOssMaxTokens(questions) * GPT_OSS_PRICES.output,
     score: (input, questions, levels, signal) => {
       const labels = levels.map((l) => l.label);
       const guide = levels.map((l) => `${l.label}: ${l.description}`).join("\n");
@@ -254,9 +292,19 @@ function parseAnswers(content: string): Record<string, unknown> | undefined {
 // otherwise (the tools then return `unscored`). The keys are read, never logged.
 export function decideFromEnv(env: Record<string, string | undefined>): Decide | undefined {
   // `timeout` is in milliseconds and covers the wait for a reply to start;
-  // JUDGE_CALL_MS covers the whole call.
+  // JUDGE_CALL_MS covers the whole call. Each `baseURL` is written out, because the
+  // SDK otherwise takes it from OPENAI_BASE_URL, and the key would go there. The
+  // SDK's log is off for the same reason: OPENAI_LOG could have it print replies.
   if (env.OPENAI_API_KEY)
-    return decisionsDecide(new OpenAI({ apiKey: env.OPENAI_API_KEY, maxRetries: 0, timeout: 20_000 }));
+    return decisionsDecide(
+      new OpenAI({
+        apiKey: env.OPENAI_API_KEY,
+        baseURL: "https://api.openai.com/v1",
+        maxRetries: 0,
+        timeout: 20_000,
+        logLevel: "off",
+      }),
+    );
   if (env.OPENROUTER_API_KEY)
     return gptOssDecide(
       new OpenAI({
@@ -264,6 +312,7 @@ export function decideFromEnv(env: Record<string, string | undefined>): Decide |
         baseURL: "https://openrouter.ai/api/v1",
         maxRetries: 0,
         timeout: 30_000,
+        logLevel: "off",
       }),
     );
   return undefined;

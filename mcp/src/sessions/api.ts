@@ -42,6 +42,9 @@ export interface SessionsApi {
   tipTurnId(sessionId: string): Promise<string | undefined>;
   findAgentId(name: string): Promise<string | undefined>;
   getAgentSpec(agentId: string): Promise<AgentSpec>;
+  // The MCP servers registered on TrueForge. A spec attaches a server by its
+  // registered name only, so this is how a name is traced back to an address.
+  listMcpServers(): Promise<{ name: string; url: string }[]>;
   // writes: the only four calls that change anything
   createSession(body: { spec: AgentSpec; metadata: Metadata }): Promise<Session>;
   updateSession(sessionId: string, body: { spec?: AgentSpec; metadata?: Metadata }): Promise<Session>;
@@ -123,6 +126,9 @@ export function sdkSessionsApi(baseUrl: string): SessionsApi {
     },
     async getAgentSpec(agentId) {
       return (await read.agents.get(agentId)).data.manifest;
+    },
+    async listMcpServers() {
+      return (await read.mcpServers.list()).data.map(({ name, url }) => ({ name, url }));
     },
     async createSession(body) {
       return (await write.sessions.create({ agent: { spec: body.spec }, metadata: body.metadata })).data;
