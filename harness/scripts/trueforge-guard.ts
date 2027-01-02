@@ -7,15 +7,15 @@
 //
 // `--import` runs this file before TrueForge, in the same process, so there's no second
 // port that skips it. TrueForge's own code stays as published. It runs on Node, which
-// strips the types itself; hence the `.ts` in the relative import.
+// strips TypeScript types natively.
 
 import { readFileSync } from "node:fs";
 import { type IncomingMessage, Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import { buildPagePolicy } from "@forge-lab/lib/csp";
 import { foreignRequest } from "@forge-lab/lib/loopback";
 import { PORTS } from "@forge-lab/lib/ports";
-import { pagePolicy } from "./lib/page-policy.ts";
 
 // Matches TrueForge's own PORT parsing (blank falls back to 8790), failing closed on bad values.
 function parsePort(raw: string | undefined): number {
@@ -30,8 +30,14 @@ function parsePort(raw: string | undefined): number {
 // Fail fast if PORT is already invalid; re-read per event so `trueforge --port <n>` is guarded too.
 parsePort(process.env.PORT);
 
+// TrueForge substitutes `%%TRUEFORGE_BASE_PATH%%` with "/" at runtime (when PUBLIC_BASE_URL
+// is unset), and `frame-ancestors 'self'` stops other sites from framing the UI (ADR 0010).
+const BASE_PATH_TOKEN = "%%TRUEFORGE_BASE_PATH%%";
 const INDEX_HTML = join(import.meta.dirname, "../node_modules/@truefoundry/trueforge/dist/_frontend/index.html");
-const POLICY = pagePolicy(readFileSync(INDEX_HTML, "utf8"));
+const POLICY = buildPagePolicy(readFileSync(INDEX_HTML, "utf8"), {
+  frameAncestors: "'self'",
+  replaceTokens: { [BASE_PATH_TOKEN]: "/" },
+});
 
 // Node hands every request to its server as an event, so all of them pass through here.
 // Only TrueForge's port is checked: the sandbox's network proxy is an HTTP server in this
