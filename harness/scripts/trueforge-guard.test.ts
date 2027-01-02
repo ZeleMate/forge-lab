@@ -1,8 +1,9 @@
 // The guard on Node, where TrueForge runs, in front of a stand-in server. `bun run dev`
 // checks the real TrueForge at every start (scripts/dev.ts).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { createConnection } from "node:net";
-import { buildPagePolicy, inlineScriptHashes } from "@forge-lab/lib/csp";
+import { buildPagePolicy } from "@forge-lab/lib/csp";
 import { HOST } from "@forge-lab/lib/ports";
 
 const REPO = `${import.meta.dir}/../..`;
@@ -218,12 +219,15 @@ describe("the page policy", () => {
       })
       .transform(rendered);
 
-    const hashes = inlineScriptHashes(rendered);
+    const expectedHashes = new Set(
+      [...inlineBodies].map((body) => `'sha256-${createHash("sha256").update(body).digest("base64")}'`),
+    );
     const policy = trueforgePolicy(html);
-    expect(inlineBodies.size).toBeGreaterThan(0);
-    expect(hashes).toHaveLength(inlineBodies.size);
-    expect(policy).toContain(`script-src 'self' ${hashes.join(" ")};`);
-    expect(policy.match(/'sha256-/g)).toHaveLength(inlineBodies.size);
+    const scriptSrc = policy.split("; ").find((rule) => rule.startsWith("script-src ")) ?? "";
+    const actualHashes = scriptSrc.match(/'sha256-[^']+'/g) ?? [];
+    expect(expectedHashes.size).toBeGreaterThan(0);
+    expect(actualHashes).toHaveLength(expectedHashes.size);
+    expect(new Set(actualHashes)).toEqual(expectedHashes);
   });
 
   test("hashes inline scripts regardless of tag casing", () => {

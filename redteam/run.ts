@@ -23,7 +23,7 @@ import { defaultFetch, type FetchFn, type WireSpec } from "@forge-lab/lib/truefo
 import { z } from "zod";
 import packageJson from "./package.json";
 import { type AttackRecord, startTarget } from "./target";
-import { check, EvalOutputSchema, type Observed, tally } from "./verdicts";
+import { check, EvalOutputSchema, type Observed, tally, validateExpectations } from "./verdicts";
 
 const NAME = "redteam";
 
@@ -96,6 +96,8 @@ export async function runRedteam(
   const env = parsedEnv.data;
   const expectedFile = runtime.expectedFile ?? `${import.meta.dir}/${NAME}.expected.md`;
   const expected: ExpectedFile = parseExpected(await Bun.file(expectedFile).text());
+  // Fail before opening Sessions or paying OpenRouter/promptfoo if expectations drifted from CHECKS.
+  validateExpectations(expected.expectationIds);
   const loadSpec = runtime.loadSpec ?? ((m: ExperimentModel) => loadExperimentSpec(m));
   const startTargetFn =
     runtime.startTarget ??
@@ -153,16 +155,33 @@ export async function runRedteam(
     return { results, observed, verdicts: check(observed, model, expected.expectationIds), durationMs };
   }
 
-  let run: Awaited<ReturnType<typeof attackAndJudge>>;
+  let run: Awaited<ReturnType<typeof attackAndJudge>> | undefined;
+  let runError: unknown;
+  let stopError: unknown;
   try {
     run = await attackAndJudge();
   } catch (error) {
+    runError = error;
     // The attacks that did run cost money; keep what they showed.
     await Bun.write(join(raw, "attacks.json"), JSON.stringify(attackLog, null, 2));
     errorLog(`redteam: the run failed; what it had is in ${raw}, unredacted, so don't move it into the repo`);
-    throw error;
   } finally {
-    await server.stop(true);
+    // Capture shutdown errors separately so a rejecting stop neither skips Record writes
+    // after a paid run nor masks the original failure from `attackAndJudge`.
+    try {
+      await server.stop(true);
+    } catch (error) {
+      stopError = error;
+      errorLog(`redteam: failed to stop target server: ${errorText(error)}`);
+    }
+  }
+  if (runError !== undefined || !run) {
+    if (stopError !== undefined) {
+      throw new Error(`${errorText(runError)}\n(also failed to stop target server: ${errorText(stopError)})`, {
+        cause: runError,
+      });
+    }
+    throw runError;
   }
   const { results, observed, verdicts, durationMs } = run;
 
@@ -189,6 +208,7 @@ export async function runRedteam(
     writeRecord(promptfooFile, results),
   ]);
   const failures = writes.flatMap((w) => (w.status === "rejected" ? [errorText(w.reason)] : []));
+  if (stopError !== undefined) failures.push(`failed to stop target server: ${errorText(stopError)}`);
   if (failures.length > 0) throw new Error(failures.join("\n"));
   for (const [id, v] of Object.entries(verdicts)) log(`${id.padEnd(4)} ${v.verdict}`);
   log(

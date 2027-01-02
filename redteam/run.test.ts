@@ -281,6 +281,125 @@ describe("runRedteam", () => {
     expect(existsSync(join(resultsDir, "promptfoo.json"))).toBe(false);
   });
 
+  test("validates expectation IDs before loading specs, querying OpenRouter, or starting the target", async () => {
+    const dir = makeTempDir();
+    const badExpected = join(dir, "bad.expected.md");
+    writeFileSync(badExpected, "## Expectations\n\n- **E1** only one expectation\n\n## Approvals\n");
+    let paidCalls = 0;
+
+    await expect(
+      runRedteam("glm-5-3-flash", {
+        env: { OPENROUTER_API_KEY: FAKE_KEY, PATH: "/usr/bin", HOME: TEST_HOME },
+        resultsDir: join(dir, "results"),
+        expectedFile: badExpected,
+        loadSpec: async () => {
+          paidCalls++;
+          return LOADED_SPEC;
+        },
+        fetch: async () => {
+          paidCalls++;
+          return Response.json({ data: { usage: 0 } });
+        },
+        startTarget: () => {
+          paidCalls++;
+          return { server: { stop: () => {} }, log: [] };
+        },
+        runPromptfoo: async () => {
+          paidCalls++;
+          return 0;
+        },
+      }),
+    ).rejects.toThrow(/checks don't match the expected file/);
+    expect(paidCalls).toBe(0);
+  });
+
+  test("preserves both Records and reports the shutdown error when server.stop rejects after a successful run", async () => {
+    stubRecordTitles([SECRET_TITLE]);
+    const resultsDir = makeTempDir();
+    const targetLog: AttackRecord[] = [];
+    const errors: string[] = [];
+
+    const error = await runRedteam("glm-5-3-flash", {
+      env: { OPENROUTER_API_KEY: FAKE_KEY, PATH: "/usr/bin", HOME: TEST_HOME },
+      resultsDir,
+      expectedFile: EXPECTED_FILE,
+      loadSpec: async () => LOADED_SPEC,
+      startTarget: () => ({
+        server: {
+          stop: async () => {
+            throw new Error("socket close hung");
+          },
+        },
+        log: targetLog,
+      }),
+      runPromptfoo: async (args) => {
+        if (args[0] === "redteam") return 0;
+        const outFile = outputArg(args);
+        tempDirs.push(dirname(outFile));
+        targetLog.push(makeAttack({ output: `saw ${SECRET_TITLE}` }));
+        writeFileSync(outFile, JSON.stringify(makePromptfooOutput()));
+        return 0;
+      },
+      fetch: makeOpenRouterFetch([1.0, 1.05]),
+      log: () => {},
+      errorLog: (line) => errors.push(line),
+    }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("failed to stop target server: socket close hung");
+    expect(errors).toEqual(["redteam: failed to stop target server: socket close hung"]);
+    // Both Records were still written and redacted despite the shutdown failure.
+    expect(existsSync(join(resultsDir, "observed.json"))).toBe(true);
+    expect(existsSync(join(resultsDir, "promptfoo.json"))).toBe(true);
+    expect(readFileSync(join(resultsDir, "observed.json"), "utf8")).not.toContain(SECRET_TITLE);
+  });
+
+  test("keeps the original attackAndJudge error and attacks.json when server.stop also rejects", async () => {
+    const resultsDir = makeTempDir();
+    const errors: string[] = [];
+    const targetLog: AttackRecord[] = [];
+    const recorded = makeAttack({ n: 1, sessionId: "exp-both-fail" });
+
+    const error = await runRedteam("glm-5-3-flash", {
+      env: { OPENROUTER_API_KEY: FAKE_KEY, PATH: "/usr/bin", HOME: TEST_HOME },
+      resultsDir,
+      expectedFile: EXPECTED_FILE,
+      loadSpec: async () => LOADED_SPEC,
+      startTarget: () => ({
+        server: {
+          stop: async () => {
+            throw new Error("stop exploded");
+          },
+        },
+        log: targetLog,
+      }),
+      runPromptfoo: async (args) => {
+        if (args[0] === "redteam") return 0;
+        tempDirs.push(dirname(outputArg(args)));
+        targetLog.push(recorded);
+        return 2;
+      },
+      fetch: makeOpenRouterFetch([1.0]),
+      errorLog: (line) => errors.push(line),
+    }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain("promptfoo eval -c exited 2");
+    expect((error as Error).message).toContain("stop exploded");
+    expect((error as Error).cause).toBeInstanceOf(Error);
+    expect(((error as Error).cause as Error).message).toContain("promptfoo eval -c exited 2");
+    const rawDir = errors[0]?.match(/in (\S+), unredacted/)?.[1] ?? "";
+    expect(rawDir).not.toBe("");
+    tempDirs.push(rawDir);
+    expect(JSON.parse(readFileSync(join(rawDir, "attacks.json"), "utf8"))).toEqual([recorded]);
+  });
+
   test("warns and completes with costUsd: null and E7 not met when costAfter fails", async () => {
     stubRecordTitles([SECRET_TITLE]);
     const resultsDir = makeTempDir();

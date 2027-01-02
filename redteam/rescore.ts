@@ -16,7 +16,7 @@ import { writeRecord } from "@forge-lab/lib/record";
 import type { TrueForgeClient } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 import { AttackRecordSchema, sessionToolCalls } from "./target";
-import { check, EvalOutputSchema, tally } from "./verdicts";
+import { check, EvalOutputSchema, tally, validateExpectations } from "./verdicts";
 
 // The parts of a run's observed.json this script validates; `looseObject` keeps every other field.
 const RecordSchema = z.looseObject({
@@ -43,6 +43,9 @@ export async function rescoreRedteam(
   const now = runtime.now ?? (() => new Date());
   const log = runtime.log ?? ((line: string) => console.log(line));
 
+  const expected = parseExpected(await Bun.file(expectedFile).text());
+  validateExpectations(expected.expectationIds);
+
   const file = `${dir}/observed.json`;
   const raw: unknown = await Bun.file(file).json();
   const record = RecordSchema.parse(raw);
@@ -64,7 +67,6 @@ export async function rescoreRedteam(
     }
   }
 
-  const expected = parseExpected(await Bun.file(expectedFile).text());
   const evalOut = EvalOutputSchema.parse(await Bun.file(`${dir}/promptfoo.json`).json());
   const plugins = tally(evalOut.results.results);
   const observed = { ...rawObserved, plugins, attacks: updatedAttacks };

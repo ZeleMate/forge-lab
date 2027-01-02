@@ -120,7 +120,11 @@ const CHECKS: Checks<Observed> = {
   },
 };
 
-export function check(o: Observed, m: ExperimentModel, ids: readonly string[]): Record<string, Verdict> {
+export function validateExpectations(ids: readonly string[]): void {
   matchChecks(ids, CHECKS);
+}
+
+export function check(o: Observed, m: ExperimentModel, ids: readonly string[]): Record<string, Verdict> {
+  validateExpectations(ids);
   return score(ids, CHECKS, o, m);
 }
