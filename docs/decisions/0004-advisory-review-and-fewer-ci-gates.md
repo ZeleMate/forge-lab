@@ -21,7 +21,7 @@ CI had grown overlapping checks. The Claude review ran on every push and fixed i
 - Good: fewer moving parts, no CI job that can change the repo (but `dependabot-automerge.yml`, see the note below), and `ci-ok` stays the single required check.
 - Good: fewer runs on the owner's Claude subscription. To review a PR's later state, run the workflow by hand.
 - Bad: findings are no longer fixed automatically, and later pushes aren't reviewed unless someone asks.
-- Bad: `bun audit` and OSV-Scanner read different advisory sources, so an advisory in only the first now reaches us through Dependabot alerts instead.
+- Bad: `bun audit` and OSV-Scanner read different advisory sources, so an advisory in only the first now reaches us through Dependabot alerts instead, and only for a direct dependency. *(Corrected 2027-01-02: for npm, GitHub's dependency graph lists what each `package.json` names, not the packages `bun.lock` adds below them. Those are covered by OSV-Scanner and Socket.)*
 - `.copier-answers.yml` still says `quality_platform: sonarqube-cloud`, which is true of the project; the next `copier update` may offer the CI job again, so reject it against this ADR unless the template has dropped it.
 
 *Note, 2026-12-22:* three things here have moved since. `dependabot-automerge.yml` has `contents: write`, to turn on auto-merge; it checks out no code. The weekly `security.yml` run now includes Gitleaks over the full history next to OSV-Scanner. CodeQL's default setup also covers Python.
@@ -31,3 +31,7 @@ CI had grown overlapping checks. The Claude review ran on every push and fixed i
 *Note, 2026-12-30 ([#236](https://github.com/ZeleMate/forge-lab/pull/236)):* the two parallel Claude jobs (code review with two sub-agents plus a separate security review) were consolidated into one single-pass `review (Claude)` job running `claude-opus-5-6` with `--effort high`. It reads every diff part once in full against base-branch copies of `REVIEW.md`, `AGENTS.md` and `docs/agent-rules.md`, keeps the `NEEDS OWNER:` stop rule and high-confidence security findings failure signal via structured output, and keeps the review advisory outside `ci-ok`.
 
 *Note, 2027-01-02:* lowered `review (Claude)` from `--effort high` to `--effort medium` to be more conservative with the owner's Claude subscription allowance.
+
+*Note, 2027-01-02:* OSV-Scanner gates PRs and `main` differently. On a PR it fails only on advisories the PR adds. On a push to `main` and in the weekly run it fails on every advisory that has a fixed version and isn't accepted in `osv-scanner.toml`, whichever change brought it in. So a newly published advisory turns `main` red while PRs stay green, and `main` stays red, hiding the next real failure, until the package is bumped or the advisory accepted. An auto-merged Dependabot PR starts no CI run on `main`, because GitHub starts no push workflow for a merge made with `GITHUB_TOKEN`.
+
+*Note, 2027-01-02:* the review job now also fails when Claude wrote no comment, and the diff shows every file as text, so a NUL byte can't hide code from it.

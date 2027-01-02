@@ -3,6 +3,8 @@
 
     python3 tests/claude-review/test_claude_review.py
 
+That command, which CI runs, also runs the other test files in this folder.
+
 Ported from ZeleMate/repo-template (tests/claude-review/, #151). The scripts are inline so that a PR
 can't supply the code that checks its own review. These tests take them out of the workflow file and
 run them as the jobs do. No test calls Claude or GitHub: the session log is written here.
@@ -13,24 +15,27 @@ import re
 import subprocess
 import sys
 import tempfile
-import textwrap
 import unittest
 from pathlib import Path
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "claude-review.yml"
+import steps
+
+WORKFLOW = steps.WORKFLOWS / "claude-review.yml"
 
 
 def scripts(step):
-    """The run: block of each step with this name, in file order."""
-    bodies = WORKFLOW.read_text(encoding="utf-8").split(f"- name: {step}\n")[1:]
-    blocks = (re.search(r"^        run: \|\n((?:          .*\n|\n)+)", body, re.M)[1] for body in bodies)
-    return [textwrap.dedent(block).rstrip("\n") + "\n" for block in blocks]
+    return steps.scripts(step, WORKFLOW)
 
 
 def script(step):
     return scripts(step)[0]
 
 
+GATE = steps.scripts("pr", WORKFLOW, key="id")[0]
+ISSUES = script("Hand Claude the referenced issues")
+POST = script("Post the review")
+SHOW = script("Show denied tools and errors")
+FINDINGS = script("Fail on security findings or an incomplete review")
 HAND = script("Hand Claude the diff")
 SPLIT = script("Split the diff into readable parts")
 CHECK = script("Check that the whole diff was read")
@@ -153,11 +158,157 @@ class Workflow(unittest.TestCase):
         rules = (WORKFLOW.parents[2] / "docs" / "agent-rules.md").read_text(encoding="utf-8")
         self.assertIn("\n## Before you merge\n", rules)
 
+    def test_claude_reaches_only_the_workspace_without_its_tokens(self):
+        # Exact lists: a bare `Read` would allow the whole disk, and /proc shows the job's environment.
+        args = re.search(r"^          claude_args: >-\n((?:            .*\n)+)", self._review_job(), re.M)[1]
+        self.assertEqual(re.search(r'--allowedTools "([^"]*)"', args)[1].split(","),
+                         ["Read(./**)", "Edit(./.review/comment.md)"])
+        denied = re.search(r'--disallowedTools "([^"]*)"', args)[1].split(",")
+        for rule in ("Bash", "Read(//proc/**)", "Read(//sys/**)", "Read(~/.claude/**)", "Read(~/.config/**)",
+                     "Read(./.git/**)", "Edit(./.git/**)"):
+            self.assertIn(rule, denied)
+
+    def test_the_jobs_tokens_cant_change_the_repo(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("\npermissions: {}\n", text)
+        self.assertNotIn("pull_request_target:", text)
+        jobs = steps.jobs(WORKFLOW)
+        self.assertEqual({name: steps.permissions(job) for name, job in jobs.items()}, {
+            "gate": {"pull-requests": "read"},
+            "claude-review": {"contents": "read", "issues": "read", "pull-requests": "write"}})
+        checkouts = re.findall(r"- uses: actions/checkout@.*\n        with:\n((?:          .*\n)+)", text)
+        self.assertEqual(len(checkouts), text.count("actions/checkout@"))
+        for options in checkouts:
+            self.assertRegex(options, r"(?m)^          persist-credentials: false$")
+
+    def test_only_a_pr_the_gate_allows_is_reviewed(self):
+        job = self._review_job()
+        self.assertIn("    needs: gate\n    if: needs.gate.outputs.review == 'true'\n", job)
+
+    def test_findings_reach_the_log_even_when_posting_failed(self):
+        # By default a step is skipped after a failed one, and the missing comment fails the job.
+        step = self._review_job().split("- name: Fail on security findings or an incomplete review\n")[1]
+        self.assertTrue(step.startswith("        if: ${{ !cancelled() && steps.review.outcome == 'success' }}\n"))
+
     def test_claude_can_write_its_comment_but_not_the_diff_parts(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertEqual(text.count("Edit(./.review/comment.md)"), 1)
         self.assertNotIn("Edit(./.review/**)", text)
         self.assertNotIn(".review/pr.diff", text)
+
+
+class ShellTest(ReviewTest):
+    """A bash step, run with the stand-in `gh`."""
+
+    def shell(self, text, answers=None, **env):
+        self.gh = steps.StubGh(self.dir / "gh", answers)
+        return self.gh.run(text, self.dir, **env)
+
+
+class Gate(ShellTest):
+    """Which PRs are reviewed."""
+
+    def review(self, actor="owner", **fields):
+        pr = {"head": {"repo": {"full_name": "o/r"}, "sha": "h"}, "base": {"sha": "b"},
+              "user": {"login": "owner"}, "draft": False, "state": "open", **fields}
+        output = self.dir / "output"
+        output.unlink(missing_ok=True)
+        done = self.shell(GATE, {"repos/o/r/pulls/7": [pr]}, REPO="o/r", ACTOR=actor, PR="7", GITHUB_OUTPUT=str(output))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        out = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        self.assertEqual((out["number"], out["base"], out["head"]), ("7", "b", "h"))
+        return out["review"]
+
+    def test_an_open_pr_from_this_repo_is_reviewed(self):
+        self.assertEqual(self.review(), "true")
+
+    def test_a_fork_pr_is_not(self):
+        self.assertEqual(self.review(head={"repo": {"full_name": "stranger/r"}, "sha": "h"}), "false")
+        self.assertEqual(self.review(head={"repo": None, "sha": "h"}), "false")  # the fork was deleted
+
+    def test_a_dependabot_pr_is_not_whoever_pushed_last(self):
+        self.assertEqual(self.review(user={"login": "dependabot[bot]"}), "false")
+        self.assertEqual(self.review(actor="dependabot[bot]"), "false")
+
+    def test_a_draft_or_closed_pr_is_not(self):
+        self.assertEqual(self.review(draft=True), "false")
+        self.assertEqual(self.review(state="closed"), "false")
+
+    def test_the_pr_number_must_be_digits(self):
+        for number in ("", "7 --repo x/y", "7;id"):
+            done = self.shell(GATE, REPO="o/r", ACTOR="owner", PR=number, GITHUB_OUTPUT=str(self.dir / "output"))
+            self.assertEqual(done.returncode, 1, number)
+            self.assertEqual(self.gh.calls, [])
+
+
+class Issues(ShellTest):
+    """The referenced issues: anyone can write one, so only trusted authors' text is handed over."""
+
+    def test_only_owner_and_collaborator_text_reaches_claude(self):
+        people = ["OWNER", "COLLABORATOR", "MEMBER", "CONTRIBUTOR", "FIRST_TIMER", "NONE"]
+        comments = [{"author_association": who, "user": {"login": "x"}, "body": f"comment by {who}"} for who in people]
+        answers = {"pr view": [{"title": "t", "body": " ".join(f"#{n}" for n in range(1, 7)), "commits": []}]}
+        for n, who in enumerate(people, 1):
+            answers[f"repos/o/r/issues/{n}"] = [{"number": n, "title": "t", "author_association": who, "body": f"issue by {who}"}]
+            # One comment on each page, so a trusted author's issue also carries strangers' comments.
+            answers[f"repos/o/r/issues/{n}/comments"] = [[comment] for comment in comments]
+        (self.dir / ".review" / "pr-log.txt").write_text("")
+        done = self.shell(ISSUES, answers, REPO="o/r", PR="7")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        handed = sorted((self.dir / ".review" / "issues").iterdir())
+        self.assertEqual([path.name for path in handed], ["1.md", "2.md"])
+        for path, who in zip(handed, people):
+            self.assertEqual(re.findall(r"^(?:issue|comment) by \w+$", path.read_text(), re.M),
+                             [f"issue by {who}", "comment by OWNER", "comment by COLLABORATOR"])
+
+
+class Result(ShellTest):
+    """What the steps after the review post, print and fail on."""
+
+    def test_the_review_is_posted(self):
+        (self.dir / ".review" / "comment.md").write_text("no findings\n")
+        done = self.shell(POST, PR="7")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.gh.calls, [["pr", "comment", "7", "--repo", "o/r", "--body-file", ".review/comment.md"]])
+
+    def test_a_missing_or_empty_review_fails(self):
+        for empty in (False, True):
+            if empty:
+                (self.dir / ".review" / "comment.md").write_text("")
+            done = self.shell(POST, PR="7")
+            self.assertEqual(done.returncode, 1, done.stdout)
+            self.assertIn("::error::Claude wrote no review", done.stdout)
+            self.assertEqual(self.gh.calls, [])
+
+    def test_no_findings_pass(self):
+        done = self.shell(FINDINGS, RESULT='{"findings":[]}')
+        self.assertEqual((done.returncode, done.stdout), (0, "No security findings.\n"))
+
+    def test_a_finding_fails_and_prints_on_one_line(self):
+        finding = {"file": "a,b.ts", "line": 3, "severity": "high", "description": "bad\n::set-output name=x::y"}
+        done = self.shell(FINDINGS, RESULT=json.dumps({"findings": [finding]}))
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(done.stdout, "::error file=a%2Cb.ts,line=3::[high] bad ::set-output name=x::y\n")
+
+    def test_a_missing_or_malformed_result_fails(self):
+        for result in ("", "not json", "{}", '{"findings":null}', '{"findings":"none"}'):
+            done = self.shell(FINDINGS, RESULT=result)
+            self.assertEqual(done.returncode, 1, result)
+            self.assertIn("::error::no structured result", done.stdout)
+
+    def test_model_text_in_the_log_cant_run_workflow_commands(self):
+        self.log.write_text(json.dumps([{"type": "result", "result": "::error::from the model", "permission_denials": [
+            {"tool_name": "Bash", "tool_input": "::add-mask::x"}]}]))
+        tokens = set()
+        for _ in range(2):
+            done = self.shell(SHOW, EXECUTION_FILE=str(self.log), FAILED="true")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            first, *body, last = done.stdout.splitlines()
+            token = re.fullmatch(r"::stop-commands::([0-9a-f]{32})", first)[1]
+            self.assertEqual(last, f"::{token}::")
+            self.assertEqual(body, ["denied: Bash ::add-mask::x", "::error::from the model"])
+            tokens.add(token)
+        self.assertEqual(len(tokens), 2, "the token must be random, or the text could turn commands back on")
 
 
 class Hand(ReviewTest):
@@ -175,15 +326,17 @@ class Hand(ReviewTest):
         return subprocess.run(["git", *config, *args], cwd=self.dir, env=self.env, check=True,
                               capture_output=True, text=True).stdout
 
-    def hand(self, files):
-        """Commit `files` on top of an empty base and run the step; the diff and the recorded-output list."""
+    def hand(self, files, content=b"one\ntwo\n"):
+        """Commit `files`, each with this content, on top of an empty base and run the step.
+
+        Returns the diff and the recorded-output list."""
         self.git("init", "-q")
         self.git("commit", "-q", "--allow-empty", "-m", "base")
         base = self.git("rev-parse", "HEAD").strip()
         for name in files:
             path = self.dir / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("one\ntwo\n", encoding="utf-8")
+            path.write_bytes(content)
         self.git("add", "--", *files)
         self.git("commit", "-q", "-m", "change")
         subprocess.run(["bash", "-e", "-c", HAND], cwd=self.dir, check=True, capture_output=True,
@@ -204,6 +357,12 @@ class Hand(ReviewTest):
         diff, listed = self.hand(files)
         self.assertEqual(sorted(re.findall(r"^diff --git a/(\S+)", diff, re.M)), sorted(files))
         self.assertEqual(listed, "")
+
+    def test_a_nul_byte_cant_hide_code_from_the_review(self):
+        # Git calls such a file binary and prints "Binary files differ", but Bun runs it.
+        diff, _ = self.hand(["evil.ts"], b"// \x00\nconsole.log('hidden')\n")
+        self.assertNotIn("Binary files", diff)
+        self.assertIn("+console.log('hidden')\n", "".join(self.split(diff)))
 
 
 class Split(ReviewTest):
@@ -288,4 +447,5 @@ class Check(CheckTest):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    # Every test file here, not just this one: CI runs this file by name.
+    unittest.main(module=None, argv=[sys.argv[0], "discover", "-s", str(Path(__file__).parent), *sys.argv[1:]])

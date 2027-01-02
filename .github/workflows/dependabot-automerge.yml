@@ -8,7 +8,10 @@ name: Dependabot automerge
 #   the Claude review doesn't look at Dependabot's PRs;
 # - the actions that are handed release credentials (release-please-action and the PyPI and
 #   crates.io publishers): the merge gate never runs them. None is used here today;
-# - fetch-metadata: its output decides below what merges without a person.
+# - fetch-metadata: its output decides below what merges without a person;
+# - a PR with a commit that isn't Dependabot's own: nobody has reviewed it, because the Claude
+#   review skips Dependabot's PRs. Every event turns auto-merge off first, so a push to a PR
+#   that was already waiting to merge can't ride along.
 # It merges the way the repo allows: the methods the repo settings and every ruleset on the
 # base branch permit, preferring squash, then a merge commit, then rebase.
 # Kept in this repo, not in the central workflow repo, because it holds write permissions.
@@ -18,7 +21,37 @@ on:
 
 permissions: {}
 
+# One run per PR: a newer push cancels the older run, which could otherwise turn auto-merge
+# back on after the newer one turned it off.
+concurrency:
+  group: dependabot-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
+  # Needs no other job, so a failure of fetch-metadata can't leave auto-merge on.
+  disarm:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Turn auto-merge off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          # GitHub answers with an error when auto-merge is already off, so the state read
+          # afterwards decides, not this command's exit code.
+          gh pr merge --disable-auto "$PR_URL" || echo "Nothing was turned off; checking the state."
+          state=$(gh pr view "$PR_URL" --json autoMergeRequest --jq 'if .autoMergeRequest == null then "off" else "on" end')
+          if [ "$state" != off ]; then
+            echo "::error::auto-merge is still on, or the PR merged before it could be turned off"
+            exit 1
+          fi
+          echo "Auto-merge is off."
+
   # The third-party action gets a read-only token, in a job of its own. A PR that bumps it runs
   # the new version before anyone has looked at it, so it must never share a job with write access.
   metadata:
@@ -32,14 +65,15 @@ jobs:
     outputs:
       update-type: ${{ steps.metadata.outputs.update-type }}
       dependency-names: ${{ steps.metadata.outputs.dependency-names }}
+      updated-dependencies-json: ${{ steps.metadata.outputs.updated-dependencies-json }}
     steps:
       - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98  # v3.1.0
         id: metadata
 
   automerge:
-    needs: metadata
-    # A grouped PR reports its highest update type. An update whose type can't be told (it is empty when
-    # Dependabot gives no versions) may be a major, so it waits for a person too.
+    needs: [disarm, metadata]
+    # A grouped PR reports its highest known update type here, and drops the ones it can't tell.
+    # The step below checks each update's own type.
     if: >-
       contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), needs.metadata.outputs.update-type)
       && !contains(needs.metadata.outputs.dependency-names, '@truefoundry/')
@@ -60,7 +94,30 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          UPDATES: ${{ needs.metadata.outputs.updated-dependencies-json }}
         run: |
+          # fetch-metadata looks at the first commit only. Each commit must be written by Dependabot,
+          # made through GitHub (`web-flow` commits for it) and signed. The committer matters: anyone
+          # can name Dependabot as the author of a commit they sign with their own key. This event's
+          # head must be in the list too, so a list from before the push doesn't count.
+          commits=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" --jq '.[]
+            | [.sha, (.author.login == "dependabot[bot]"
+                and (.committer.login == "web-flow" or .committer.login == "dependabot[bot]")
+                and .commit.verification.verified == true | tostring)]
+            | join(" ")')
+          if grep -qv ' true$' <<< "$commits" || ! grep -qxF "$HEAD true" <<< "$commits"; then
+            echo "PR has a commit that isn't a verified Dependabot commit; waiting for a person."
+            exit 0
+          fi
+          # An update whose type can't be told (it is empty when Dependabot gives no versions) may be
+          # a major, so the whole PR waits for a person.
+          if ! jq -e 'type == "array" and length > 0 and all(.[];
+              .updateType == "version-update:semver-minor" or .updateType == "version-update:semver-patch")' \
+              <<< "$UPDATES" > /dev/null; then
+            echo "PR has an update that isn't known to be minor or patch; waiting for a person."
+            exit 0
+          fi
           # Don't take fetch-metadata's word for whether a PR touches a sensitive workflow:
           # a compromised bump to fetch-metadata runs in the metadata job and could spoof its outputs.
           changed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
@@ -86,4 +143,5 @@ jobs:
             exit 1
           fi
           echo "merging with: $method"
-          gh pr merge --auto "--$method" "$PR_URL"
+          # Refused if someone pushed since this event.
+          gh pr merge --auto "--$method" --match-head-commit "$HEAD" "$PR_URL"
