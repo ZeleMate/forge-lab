@@ -7,7 +7,19 @@ import { z } from "zod";
 import { encodeExperimentTags } from "./experiment-tags";
 import { TRUEFORGE_ORIGIN } from "./ports";
 
-export class HttpError extends Error {}
+export class HttpError extends Error {
+  // Keep diagnostics out of the message and enumerable properties that loggers serialize.
+  readonly #body?: string;
+  constructor(message: string, body?: string) {
+    super(message);
+    this.#body = body?.slice(0, 500);
+  }
+  get body() {
+    return this.#body;
+  }
+}
+
+export class SessionListError extends Error {}
 
 // A trusted script supplies the complete call, independently of the model's arguments.
 export type PlannedCall = { server: string; tool: string; input: Record<string, unknown> };
@@ -130,7 +142,13 @@ export function createTrueForgeClient(options?: TrueForgeClientOptions) {
     requestOptions?: RequestOptions,
   ): Promise<Envelope<T>> {
     const res = await request(method, path, body, requestOptions);
-    if (res.status >= 400) throw new HttpError(`${method} ${path.split("?")[0]} -> HTTP ${res.status}`);
+    if (res.status >= 400) {
+      const route = path.split("?")[0] ?? "";
+      // Only configuration validation needs details, never retain a Session read or Turn response.
+      const diagnostic =
+        res.status === 400 && ((method === "POST" && route === "/sessions") || /^\/agents(?:\/|$)/.test(route));
+      throw new HttpError(`${method} ${route} -> HTTP ${res.status}`, diagnostic ? res.text : undefined);
+    }
     return (res.json ?? { data: undefined }) as Envelope<T>;
   }
 
@@ -170,16 +188,15 @@ export function createTrueForgeClient(options?: TrueForgeClientOptions) {
       if (path.split("?")[0] === "/sessions") {
         const parsed = sessionPagination.safeParse(page.pagination);
         if (!parsed.success || !Array.isArray(page.data) || page.data.length > limit)
-          throw new Error("GET /sessions: invalid pagination");
-        if (page.data.length === limit && !parsed.data.next_page_token)
-          throw new Error("GET /sessions: ambiguous full page");
+          throw new SessionListError("GET /sessions: invalid pagination");
+        // TrueForge 0.190 fetches limit + 1 rows and omits the cursor even for exactly limit final rows.
       }
       out.push(...page.data);
       // A full page with no word on whether more follow would silently cut the list.
       if (!page.pagination && page.data.length >= limit) throw new Error(`GET ${path}: a full page without pagination`);
       token = page.pagination?.next_page_token;
       if (token) {
-        if (seen.has(token)) throw new Error("GET list: repeated pagination token");
+        if (seen.has(token)) throw new SessionListError("GET list: repeated pagination token");
         seen.add(token);
       }
     } while (token);

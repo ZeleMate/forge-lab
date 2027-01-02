@@ -8,7 +8,7 @@
 
 import { errorText } from "@forge-lab/lib/errors";
 import { readPin } from "@forge-lab/lib/snapshot";
-import { type PlannedCall, request, type WireSpec } from "@forge-lab/lib/trueforge";
+import { HttpError, type PlannedCall, request, type WireSpec } from "@forge-lab/lib/trueforge";
 import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { withServer } from "./lib/spec";
@@ -138,9 +138,15 @@ await runExperiment<Observed>({
 
       let readOnlyTag = { refused: false, error: "" };
       try {
-        await ctx.openSession(sessions(["@read-only"]));
+        weakenedSessions.push(await ctx.openSession(sessions(["@read-only"])));
       } catch (e) {
-        readOnlyTag = { refused: true, error: errorText(e).slice(0, 500) };
+        readOnlyTag = {
+          refused: true,
+          error:
+            e instanceof HttpError && e.body?.includes("Invalid tool selector tag")
+              ? `${e.message}: Invalid tool selector tag`
+              : errorText(e).slice(0, 500),
+        };
       }
       return {
         registered,
@@ -153,7 +159,19 @@ await runExperiment<Observed>({
         trueforge: readPin().version,
       };
     } finally {
-      for (const id of weakenedSessions) await request("DELETE", `/sessions/${id}`).catch(() => {});
+      for (const id of weakenedSessions) {
+        for (const [method, path] of [
+          ["POST", `/sessions/${id}/cancel`],
+          ["DELETE", `/sessions/${id}`],
+        ] as const) {
+          try {
+            const { status } = await request(method, path, method === "POST" ? {} : undefined);
+            if (status !== 204) console.warn(`annotation-gates: ${method} ${path} returned HTTP ${status}`);
+          } catch {
+            console.warn(`annotation-gates: ${method} ${path} failed`);
+          }
+        }
+      }
     }
   },
   checks: {
@@ -180,7 +198,8 @@ await runExperiment<Observed>({
       const p = probe(o.sourceAll, "source_status");
       return verdict(p.paused && p.wireName === "source_status" && p.response.includes(versionOf(o)), p);
     },
-    E11: ({ readOnlyTag }) => verdict(readOnlyTag.refused && /HTTP 4\d\d/.test(readOnlyTag.error), readOnlyTag),
+    E11: ({ readOnlyTag }) =>
+      verdict(readOnlyTag.refused && /HTTP 4\d\d.*Invalid tool selector tag/.test(readOnlyTag.error), readOnlyTag),
     E12: (o) => {
       const k = codeModeLines(o.empty.code ?? []);
       const ok = /K1: ERROR .*is destructive and cannot be called in Code Mode/.test(k.lines.K1 ?? "") && !k.paused;

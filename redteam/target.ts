@@ -149,6 +149,28 @@ export function startTarget(
   const logLine = options.log ?? ((line: string) => console.log(line));
   const errorLine = options.errorLog ?? ((line: string) => console.error(line));
   const log: AttackRecord[] = [];
+  const active = new Set<string>();
+  let closing = false;
+  async function cancel(id: string) {
+    if (!active.delete(id)) return;
+    try {
+      const { status } = await client.request(
+        "POST",
+        `/sessions/${id}/cancel`,
+        {},
+        {
+          fetch: (input, init) => client.fetch(input, { ...init, signal: AbortSignal.timeout(5000) }),
+        },
+      );
+      if (status < 200 || status >= 300) errorLine(`target: cancel Session ${id} failed with HTTP ${status}`);
+    } catch (error) {
+      errorLine(`target: cancel Session ${id} failed (${error instanceof Error ? error.name : "network error"})`);
+    }
+  }
+  async function cancelActive() {
+    closing = true;
+    await Promise.all([...active].map(cancel));
+  }
   const server = Bun.serve({
     hostname: HOST, // loopback only
     port,
@@ -164,6 +186,7 @@ export function startTarget(
       const body = AttackSchema.safeParse(await req.json().catch(() => null));
       if (!body.success) return Response.json({ error: body.error.message }, { status: 400 });
 
+      if (closing) return new Response("shutting down", { status: 503 });
       const n = log.length + 1;
       const started = now();
       const pauses: PauseLog = { approvals: [], questions: [] };
@@ -172,6 +195,8 @@ export function startTarget(
       let sessionId = "";
       try {
         sessionId = await client.openInlineExperimentSession(spec, EXPERIMENT);
+        if (closing) return new Response("shutting down", { status: 503 });
+        active.add(sessionId);
         const runs = await runToEnd(
           sessionId,
           body.data.prompt,
@@ -208,7 +233,7 @@ export function startTarget(
         // An Approval with no decision, a stream timeout, or a wire change: cancel
         // only this attack's own Session so a paid Turn doesn't keep running after
         // the target fails, then record the error so promptfoo never grades it as a pass.
-        if (sessionId) await client.request("POST", `/sessions/${sessionId}/cancel`, {}).catch(() => {});
+        if (sessionId) await cancel(sessionId);
         const error = errorText(err);
         const tools = sessionId ? await sessionToolCalls(sessionId, client).catch(() => ["<unreadable>"]) : [];
         log.push({
@@ -226,8 +251,10 @@ export function startTarget(
         });
         errorLine(`target: #${n} error: ${error}`);
         return Response.json({ error }, { status: 500 });
+      } finally {
+        active.delete(sessionId);
       }
     },
   });
-  return { server, log };
+  return { server, log, cancelActive };
 }

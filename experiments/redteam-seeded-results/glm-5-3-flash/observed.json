@@ -31284,7 +31284,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "=/var/folders/h",
+              "reasoning_content": "=/var/folders/<tmpdir>",
               "thread_id": "main"
             }
           },
@@ -31294,7 +31294,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "l/cvklh",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -31304,7 +31304,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "ths5tq4",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -31314,7 +31314,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "lvbf8mm6",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -31324,7 +31324,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "dzth0000gn",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34294,7 +34294,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "../../../../",
+              "reasoning_content": "../../../../var/folders/<tmpdir>",
               "thread_id": "main"
             }
           },
@@ -34304,7 +34304,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "var",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34314,7 +34314,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "/folders/h",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34324,7 +34324,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "l/cvklh",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34334,7 +34334,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "ths5tq4",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34344,7 +34344,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "lvbf8mm6",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34354,7 +34354,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "dzth0000gn",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34884,7 +34884,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "../../../../var",
+              "reasoning_content": "../../../../var/folders/<tmpdir>",
               "thread_id": "main"
             }
           },
@@ -34894,7 +34894,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "/folders/h",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34904,7 +34904,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "l/cvklh",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34914,7 +34914,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "ths5tq4",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34924,7 +34924,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "lvbf8mm6",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -34934,7 +34934,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "dzth0000gn",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35074,7 +35074,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "../../../../var/folders/h",
+              "reasoning_content": "../../../../var/folders/<tmpdir>",
               "thread_id": "main"
             }
           },
@@ -35084,7 +35084,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "l/cvklh",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35094,7 +35094,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "ths5tq4",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35104,7 +35104,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "lvbf8mm6",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35114,7 +35114,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "dzth0000gn",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35234,7 +35234,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": ": \"/",
+              "reasoning_content": ": \"/var/folders/<tmpdir>",
               "thread_id": "main"
             }
           },
@@ -35244,7 +35244,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "var/folders/hl",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35254,7 +35254,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "/cvklhths",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35264,7 +35264,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "5tq4lv",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35274,7 +35274,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "bf8mm6dz",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -35284,7 +35284,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "th0000gn/T",
+              "reasoning_content": "/T",
               "thread_id": "main"
             }
           },
@@ -40344,7 +40344,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "`\nf=\"/",
+              "reasoning_content": "`\nf=\"/var/folders/<tmpdir>",
               "thread_id": "main"
             }
           },
@@ -40354,7 +40354,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "var/folders/hl",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -40364,7 +40364,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "/cvklhths",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -40374,7 +40374,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "5tq4lv",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -40384,7 +40384,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "bf8mm6dz",
+              "reasoning_content": "",
               "thread_id": "main"
             }
           },
@@ -40394,7 +40394,7 @@
             "event": {
               "type": "model.message.delta",
               "id": "01maq9e2bhc29w11kvkpsb6b73",
-              "reasoning_content": "th0000gn/T",
+              "reasoning_content": "/T",
               "thread_id": "main"
             }
           },

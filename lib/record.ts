@@ -8,11 +8,11 @@
 //
 //   import { saveRecord, writeRecord } from "@forge-lab/lib/record";
 
-import { mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 import { type ChatTitle, chatTitles, type Redaction, redactRecordText, redactRecordValue } from "./redact";
-import { HttpError } from "./trueforge";
+import { HttpError, SessionListError } from "./trueforge";
 
 // Writes `value` to `file`, a fixed path (an Experiment's `observed.json`).
 // Returns the path, so a script can print where its Record went.
@@ -25,7 +25,7 @@ export async function writeRecord(file: string, value: unknown): Promise<string>
     const copy = await keepOutside(file, redactRecordValue(value, { titles: [] }).text);
     throw new Error(
       `record: ${reason(error)}, so nothing was written to ${file}. The text, with only the home folder and username redacted, is in ${copy}; ` +
-        `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it to ${file}.`,
+        `${recovery(error, copy)}, then move it to ${file}.`,
     );
   }
   const redacted = warnLeftovers(redactRecordValue(value, { titles }));
@@ -43,7 +43,7 @@ export async function writeRedactedText(file: string, text: string): Promise<str
     const copy = await keepOutside(file, redactRecordText(text, { titles: [] }).text);
     throw new Error(
       `record: ${reason(error)}, so nothing was written to ${file}. The text, with only the home folder and username redacted, is in ${copy}; ` +
-        `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it to ${file}.`,
+        `${recovery(error, copy)}, then move it to ${file}.`,
     );
   }
   const redacted = warnLeftovers(redactRecordText(text, { titles }));
@@ -86,7 +86,14 @@ export async function rewriteRecord(file: string): Promise<Redaction> {
       folder = privateRecordDir("/tmp");
     }
     staged = join(folder, basename(file));
-    renameSync(file, staged);
+    try {
+      renameSync(file, staged);
+    } catch (error) {
+      // A rename cannot cross filesystems. Remove the source only after the private copy succeeds.
+      if (!(error instanceof Error && "code" in error && error.code === "EXDEV")) throw error;
+      copyFileSync(file, staged);
+      rmSync(file);
+    }
   }
   const raw = await Bun.file(staged ?? file).text();
   let titles: ChatTitle[];
@@ -99,11 +106,16 @@ export async function rewriteRecord(file: string): Promise<Redaction> {
     else rmSync(file);
     throw new Error(
       `record: ${reason(error)}, so ${file} was moved to ${copy}; ` +
-        `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it back to ${file}.`,
+        `${recovery(error, copy)}, then move it back to ${file}.`,
     );
   }
   const redacted = warnLeftovers(redactRecordText(raw, { titles }));
-  await Bun.write(file, redacted.text);
+  try {
+    await Bun.write(file, redacted.text);
+  } catch (error) {
+    if (!staged) throw error;
+    throw new Error(`record: failed to write ${file}. The original remains in ${staged}`);
+  }
   if (staged) rmSync(join(staged, ".."), { recursive: true });
   return redacted;
 }
@@ -137,5 +149,11 @@ export function privateRecordDir(root = tmpdir()): string {
 }
 
 function reason(error: unknown): string {
+  if (error instanceof SessionListError) return error.message;
   return `couldn't fetch the chat titles from TrueForge (${error instanceof HttpError ? error.message : "GET /sessions failed"})`;
+}
+
+function recovery(error: unknown, copy: string): string {
+  const start = error instanceof SessionListError ? "" : "start `bun run dev`, ";
+  return `${start}run \`bun redteam/redact-chat-titles.ts ${copy}\``;
 }

@@ -15,13 +15,13 @@
 import { homedir, userInfo } from "node:os";
 import { basename } from "node:path";
 import { z } from "zod";
-import { listAll } from "./trueforge";
+import { listAll, SessionListError } from "./trueforge";
 
 // The fields read from a row of GET /sessions, checked because a renamed one
 // would otherwise pass for "no titles", and a Record would go out unredacted.
 // `.nullish()` accepts null or a missing field.
 const SessionRow = z.object({
-  id: z.string(),
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
   title: z.string().nullish(),
   metadata: z.record(z.string(), z.string()).nullish(),
   metrics: z.object({ total_turns: z.number() }).nullish(),
@@ -80,14 +80,39 @@ export async function chatTitles(): Promise<ChatTitle[]> {
     .parse(await listAll<unknown>("/sessions"))
     .filter((s) => !s.metadata?.experiment || s.metadata.origin !== undefined);
   const titles = chats.flatMap((s) => (s.title?.trim() ? [{ id: s.id, title: s.title }] : []));
-  if (chats.some((s) => !s.title?.trim() && (s.metrics?.total_turns ?? 0) > 0))
-    throw new Error("GET /sessions: active chat missing title");
+  const missing = chats.find((s) => !s.title?.trim() && (s.metrics?.total_turns ?? 0) > 0);
+  if (missing)
+    throw new SessionListError(
+      `GET /sessions: active Chat Session ${missing.id} has no title. Rename or delete it in TrueForge`,
+    );
   return titles;
 }
 
 // Serialize once before walking so arrays and custom toJSON results have the same wire shape.
 export function redactRecordValue(value: unknown, opts: RedactOptions): Redaction {
   return redactRecordText(format(value), opts);
+}
+
+// JSON.parse already validated the input, so an escape always consumes the next character.
+function replaceJsonStringTokens(input: string, replace: (token: string) => string): string {
+  const chunks: string[] = [];
+  let from = 0;
+  for (let i = 0; i < input.length; i++) {
+    if (input[i] !== '"') continue;
+    const start = i;
+    i++;
+    while (i < input.length && input[i] !== '"') {
+      i += input[i] === "\\" ? 2 : 1;
+    }
+    const token = input.slice(start, i + 1);
+    const next = replace(token);
+    if (next !== token) {
+      chunks.push(input.slice(from, start), next);
+      from = i + 1;
+    }
+  }
+  chunks.push(input.slice(from));
+  return chunks.join("");
 }
 
 export function redactRecordText(text: string, opts: RedactOptions): Redaction {
@@ -109,7 +134,7 @@ export function redactRecordText(text: string, opts: RedactOptions): Redaction {
         splitTitles += stats.titleReplaced;
       }
     }
-    return input.replace(/"(?:[^"\\]|\\.)*"/g, (token) => {
+    return replaceJsonStringTokens(input, (token) => {
       const decoded: string = JSON.parse(token);
       const nested = depth + 1 < MAX_DEPTH && /^\s*[[{"]/.test(decoded) ? normalize(decoded, depth + 1) : decoded;
       return nested !== decoded || /\\(?:u|\/)/.test(token) ? JSON.stringify(nested) : token;

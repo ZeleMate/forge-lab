@@ -20,19 +20,15 @@ import { privateRecordDir, writeRecord, writeRedactedText } from "@forge-lab/lib
 import { z } from "zod";
 import packageJson from "./package.json";
 import { startTarget } from "./target";
+import { keyUsage } from "./usage";
 import { check, EvalOutputSchema, tally } from "./verdicts";
 
 const NAME = "redteam";
-// Bounded waits so a stalled OpenRouter /key lookup or promptfoo child cannot hang forever.
-const KEY_USAGE_TIMEOUT_MS = 30_000;
 const PROMPTFOO_TIMEOUT_MS = 30 * 60_000;
 
 // ---------- boundary schemas ----------
 
 const EnvSchema = z.object({ OPENROUTER_API_KEY: z.string().min(20), PATH: z.string(), HOME: z.string() });
-
-// OpenRouter's GET /api/v1/key: `usage` is the key's spend so far, in USD.
-const KeySchema = z.looseObject({ data: z.looseObject({ usage: z.number() }) });
 
 // ---------- running ----------
 
@@ -60,7 +56,7 @@ const rawResults = join(raw, "promptfoo.json");
 
 const costBefore = await keyUsage(env.OPENROUTER_API_KEY);
 const startedAt = new Date();
-const { server, log } = startTarget(spec, model, expected);
+const { server, log, cancelActive } = startTarget(spec, model, expected);
 let run: Awaited<ReturnType<typeof attackAndJudge>>;
 try {
   run = await attackAndJudge();
@@ -70,7 +66,11 @@ try {
   console.error(`redteam: the run failed; what it had is in ${raw}, unredacted, so don't move it into the repo`);
   throw error;
 } finally {
-  server.stop(true);
+  try {
+    await cancelActive();
+  } finally {
+    await server.stop(true);
+  }
 }
 const { results, observed, verdicts, durationMs } = run;
 await mkdir(dir, { recursive: true });
@@ -163,9 +163,11 @@ async function promptfoo(args: string[], e: z.infer<typeof EnvSchema>, okCodes =
     stderr: "inherit",
   });
   let timedOut = false;
+  let forceKill: ReturnType<typeof setTimeout> | undefined;
   const timer = setTimeout(() => {
     timedOut = true;
     proc.kill("SIGTERM");
+    forceKill = setTimeout(() => proc.kill("SIGKILL"), 5000);
   }, PROMPTFOO_TIMEOUT_MS);
   try {
     const code = await proc.exited;
@@ -173,16 +175,8 @@ async function promptfoo(args: string[], e: z.infer<typeof EnvSchema>, okCodes =
     if (!okCodes.includes(code)) throw new Error(`promptfoo ${args[0]} ${args[1] ?? ""} exited ${code}`);
   } finally {
     clearTimeout(timer);
+    clearTimeout(forceKill);
   }
-}
-
-async function keyUsage(key: string): Promise<number> {
-  const res = await fetch("https://openrouter.ai/api/v1/key", {
-    headers: { authorization: `Bearer ${key}` },
-    signal: AbortSignal.timeout(KEY_USAGE_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`OpenRouter /key -> HTTP ${res.status}`);
-  return KeySchema.parse(await res.json()).data.usage;
 }
 
 function round(usd: number): number {

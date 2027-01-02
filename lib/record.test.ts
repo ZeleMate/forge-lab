@@ -8,6 +8,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { TRUEFORGE_ORIGIN } from "./ports";
 import { newestRecord, privateRecordDir, rewriteRecord, saveRecord, writeRecord, writeRedactedText } from "./record";
+import { redactRecordText } from "./redact";
 
 const chat = { id: "01chat", title: "Plan the move to Lisbon in spring" };
 const experiment = { id: "01exp", title: "an Experiment Session title", metadata: { experiment: "smoke" } };
@@ -173,6 +174,11 @@ test.each([
     (e: unknown) => e,
   );
   expect(error).toBeInstanceOf(Error);
+  if (_name === "one active chat has no title") {
+    expect(String(error)).toContain("active Chat Session other has no title. Rename or delete it in TrueForge");
+    expect(String(error)).not.toContain("bun run dev");
+  }
+  if (_name === "a cursor was renamed") expect(String(error)).toContain("invalid pagination");
   expect(readdirSync(dir)).toEqual([]);
   const copy = String((error as Error).message).match(/ is in (\S+\.json);/)?.[1] ?? "";
   expect(copy).not.toBe("");
@@ -241,7 +247,49 @@ test("tracked Records contain no macOS per-user temp directory", () => {
   expect(list.exitCode).toBe(0);
   const paths = list.stdout.toString().split("\0").filter(Boolean);
   expect(paths.length).toBeGreaterThan(4);
-  expect(
-    paths.filter((path) => /\/var\/folders\/[\w-]{2}\/[\w-]{16,}/.test(readFileSync(join(cwd, path), "utf8"))),
-  ).toEqual([]);
+  const leaks = paths.filter((path) => {
+    const raw = readFileSync(join(cwd, path), "utf8");
+    const { text } = redactRecordText(raw, { titles: [], home: "/", names: [] });
+    return (
+      /\/var\/folders\/[\w-]{2}\/[\w-]{16,}/.test(raw) || text.split("<tmpdir>").length !== raw.split("<tmpdir>").length
+    );
+  });
+  expect(leaks).toEqual([]);
+});
+
+test.each([200, 503])("rewrite stages an in-checkout file before fetching titles (HTTP %i)", async (status) => {
+  const folder = mkdtempSync(join(import.meta.dir, "record-test-"));
+  const file = join(folder, "record.json");
+  let absent = false;
+  try {
+    writeFileSync(file, JSON.stringify(value));
+    fetchSpy.mockImplementationOnce(
+      Object.assign(
+        async () => {
+          absent = !existsSync(file);
+          return status === 200
+            ? Response.json({ data: [chat], pagination: { limit: 25 } })
+            : new Response("private-marker", { status });
+        },
+        { preconnect: () => {} },
+      ),
+    );
+    if (status === 200) {
+      await rewriteRecord(file);
+      expectRedacted(readFileSync(file, "utf8"));
+    } else {
+      const error = await rewriteRecord(file).catch((e: unknown) => String(e));
+      expect(String(error)).toContain("HTTP 503");
+      expect(String(error)).not.toContain("private-marker");
+      expect(existsSync(file)).toBe(false);
+      const copy = String(error).match(/moved to (\S+\.json);/)?.[1];
+      if (!copy) throw new Error("no private copy");
+      expect(copy).not.toStartWith(import.meta.dir);
+      expect(readFileSync(copy, "utf8")).toContain(chat.title);
+      rmSync(join(copy, ".."), { recursive: true });
+    }
+    expect(absent).toBe(true);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

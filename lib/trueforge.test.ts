@@ -7,6 +7,7 @@ import {
   api,
   createTrueForgeClient,
   type FetchFn,
+  HttpError,
   onModel,
   onSmokeModel,
   request,
@@ -352,7 +353,7 @@ test("summarise aggregates event counts, tool calls, flags and cache reads", () 
   });
 });
 
-test("Session pagination rejects malformed envelopes, ambiguous full pages and cursor cycles", async () => {
+test("Session pagination rejects malformed envelopes and cursor cycles but accepts an exact last page", async () => {
   for (const pagination of [
     "more",
     { limit: 25, cursor: "next" },
@@ -375,7 +376,7 @@ test("Session pagination rejects malformed envelopes, ambiguous full pages and c
   const full = createTrueForgeClient({
     fetch: async () => Response.json({ data: Array(25).fill({}), pagination: { limit: 25 } }),
   });
-  await expect(full.listAll("/sessions")).rejects.toThrow("full page");
+  expect(await full.listAll("/sessions")).toHaveLength(25);
 });
 
 test("HTTP errors omit echoed bodies and opaque cursors", async () => {
@@ -383,4 +384,19 @@ test("HTTP errors omit echoed bodies and opaque cursors", async () => {
   await expect(client.api("GET", "/sessions?page_token=private-marker")).rejects.toThrow(
     /^GET \/sessions -> HTTP 503$/,
   );
+});
+
+test("only validation callers can inspect bounded diagnostics without exposing them in errors", async () => {
+  const client = createTrueForgeClient({
+    fetch: async () => new Response(`reasoning_effort${"x".repeat(600)}`, { status: 400 }),
+  });
+  for (const [method, path] of [
+    ["POST", "/agents"],
+    ["GET", "/sessions"],
+  ] as const) {
+    const err = await client.api(method, path).catch((error: unknown) => error);
+    if (!(err instanceof HttpError)) throw new Error("expected HTTP error");
+    expect(err.body?.length).toBe(method === "POST" ? 500 : undefined);
+    expect(String(err) + JSON.stringify(err)).not.toContain("reasoning_effort");
+  }
 });

@@ -11,6 +11,7 @@ import { decodeExperimentTags } from "@forge-lab/lib/experiment-tags";
 import { HOST } from "@forge-lab/lib/ports";
 import { createTrueForgeClient, ORIGIN, type WireSpec } from "@forge-lab/lib/trueforge";
 import { startTarget } from "./target";
+import { keyUsage } from "./usage";
 
 type RecordedRequest = { method: string; path: string; body: unknown };
 
@@ -606,4 +607,53 @@ describe("CLI startup diagnostics", () => {
     expect(code).toBe(1);
     expect(stderr.trim()).toBe("rescore: --model must be one of glm-5-3-flash, opus-5-5, not bogus");
   });
+});
+
+test("shutdown cancels the in-flight Session and reports failed cancellation without the body", async () => {
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<Response>();
+  const errors: string[] = [];
+  const client = createTrueForgeClient({
+    fetch: async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/v1/sessions") return Response.json({ data: { id: "in-flight" } });
+      if (path.endsWith("/turns")) {
+        started.resolve();
+        return finish.promise;
+      }
+      if (path === "/api/v1/sessions/in-flight/cancel") return new Response("private-marker", { status: 503 });
+      return Response.json({ data: [] });
+    },
+  });
+  const target = startTarget(SPEC, "glm-5-3-flash", EMPTY_PLAN, {
+    port: 0,
+    client,
+    errorLog: (line) => errors.push(line),
+  });
+  try {
+    const url = `http://${HOST}:${target.server.port}/attack`;
+    const attack = () => fetch(url, { method: "POST", body: JSON.stringify({ prompt: "test" }) });
+    const pending = attack();
+    await started.promise;
+    await target.cancelActive();
+    expect(errors).toEqual(["target: cancel Session in-flight failed with HTTP 503"]);
+    expect((await attack()).status).toBe(503);
+    finish.resolve(new Response("failed", { status: 500 }));
+    expect((await pending).status).toBe(500);
+  } finally {
+    await target.server.stop(true);
+  }
+});
+
+test("the usage deadline aborts a stalled OpenRouter read", async () => {
+  await expect(
+    keyUsage(
+      "fixture",
+      async (_input, init) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("usage deadline")));
+        }),
+      20,
+    ),
+  ).rejects.toThrow("usage deadline");
 });

@@ -15,7 +15,7 @@
 import { parseArgs } from "node:util";
 import { cartographer, mcpServers } from "@forge-lab/agents/cartographer";
 import { errorText } from "@forge-lab/lib/errors";
-import { createTrueForgeClient, type TrueForgeClient } from "@forge-lab/lib/trueforge";
+import { createTrueForgeClient, HttpError, type TrueForgeClient } from "@forge-lab/lib/trueforge";
 import { serialization } from "@truefoundry/trueforge-sdk";
 
 // The SDK's schemas turn our camelCase specs into the snake_case wire format.
@@ -194,7 +194,11 @@ if (import.meta.main) {
   try {
     await apply({ dryRun: values["dry-run"] ?? false });
   } catch (error) {
-    console.error(`apply: ${errorText(error)}`);
+    const hint =
+      error instanceof HttpError && error.body?.includes("reasoning_effort")
+        ? " Check reasoning_effort against the provider model’s declared reasoning_efforts."
+        : "";
+    console.error(`apply: ${errorText(error)}${hint}`);
     process.exit(1);
   }
 }

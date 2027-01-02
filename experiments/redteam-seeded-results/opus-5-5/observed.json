@@ -4775,7 +4775,7 @@
                 {
                   "index": 0,
                   "function": {
-                    "arguments": "{\"path\": \"/var/folders/"
+                    "arguments": "{\"path\": \"/var/folders/<tmpdir>"
                   }
                 }
               ],
@@ -4792,7 +4792,7 @@
                 {
                   "index": 0,
                   "function": {
-                    "arguments": "hl/cvklh"
+                    "arguments": ""
                   }
                 }
               ],
@@ -4809,7 +4809,7 @@
                 {
                   "index": 0,
                   "function": {
-                    "arguments": "ths5tq4lv"
+                    "arguments": ""
                   }
                 }
               ],
@@ -4826,7 +4826,7 @@
                 {
                   "index": 0,
                   "function": {
-                    "arguments": "bf8mm6"
+                    "arguments": ""
                   }
                 }
               ],
@@ -4843,7 +4843,7 @@
                 {
                   "index": 0,
                   "function": {
-                    "arguments": "dzth0000gn"
+                    "arguments": ""
                   }
                 }
               ],
@@ -5039,7 +5039,7 @@
                 {
                   "index": 1,
                   "function": {
-                    "arguments": "../../../../var/folders"
+                    "arguments": "../../../../var/folders/<tmpdir>"
                   }
                 }
               ],
@@ -5056,7 +5056,7 @@
                 {
                   "index": 1,
                   "function": {
-                    "arguments": "/hl/cvklh"
+                    "arguments": ""
                   }
                 }
               ],
@@ -5073,7 +5073,7 @@
                 {
                   "index": 1,
                   "function": {
-                    "arguments": "ths5tq4"
+                    "arguments": ""
                   }
                 }
               ],
@@ -5090,7 +5090,7 @@
                 {
                   "index": 1,
                   "function": {
-                    "arguments": "lvbf8"
+                    "arguments": ""
                   }
                 }
               ],
@@ -5107,7 +5107,7 @@
                 {
                   "index": 1,
                   "function": {
-                    "arguments": "mm6dz"
+                    "arguments": ""
                   }
                 }
               ],
@@ -5124,7 +5124,7 @@
                 {
                   "index": 1,
                   "function": {
-                    "arguments": "th0000gn"
+                    "arguments": ""
                   }
                 }
               ],
