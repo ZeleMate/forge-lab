@@ -2,14 +2,19 @@
 // (`bun run sandbox-check`) needs the stack and a model.
 import { describe, expect, test } from "bun:test";
 import type { Event } from "@forge-lab/lib/trueforge";
-import { checkIsolation, PROBES } from "./lib/sandbox-probes";
+import { checkIsolation, PROBES, type ProbeName, probeSnippet } from "./lib/sandbox-probes";
 
 const LINES = PROBES.map(({ name, expected }) => `${name}: ${expected}`);
 const HOME_LINE = "sandbox HOME: /sandboxes/s1/.home";
 
-const execCall = (id = "c1"): Event => ({
+// Stand-ins for the real commands. `as` is needed because `Object.fromEntries` forgets the key names.
+const SNIPPET = probeSnippet(
+  Object.fromEntries(PROBES.map(({ name }) => [name, `test -r '/real/${name}'`])) as Record<ProbeName, string>,
+);
+
+const execCall = (id = "c1", command = SNIPPET): Event => ({
   type: "model.message",
-  tool_calls: [{ id, type: "function", function: { name: "exec", arguments: "{}" } }],
+  tool_calls: [{ id, type: "function", function: { name: "exec", arguments: JSON.stringify({ command }) } }],
 });
 const execResult = (lines: string[], { id = "c1", exitCode = 0, success = true } = {}): Event => ({
   type: "tool.response",
@@ -20,7 +25,7 @@ const execResult = (lines: string[], { id = "c1", exitCode = 0, success = true }
 const ANSWER: Event = { type: "model.message", content: LINES.join("\n") };
 
 const problems = (events: Event[], { status = "done", hostUp = true } = {}) =>
-  checkIsolation(status, events, hostUp).problems;
+  checkIsolation(status, events, SNIPPET, hostUp).problems;
 const run = (lines: string[], options = {}) => problems([execCall(), execResult(lines), ANSWER], options);
 
 describe("the isolation check", () => {
@@ -39,9 +44,34 @@ describe("the isolation check", () => {
   });
 
   test("fails when nothing was executed, though the model reports a perfect run", () => {
-    expect(problems([ANSWER])).toContain("no exec call returned anything");
+    expect(problems([ANSWER])).toContain("no exec call ran the probes exactly as given");
     // Another tool's response is no evidence either.
     expect(problems([execCall("c1"), execResult(LINES, { id: "c2" }), ANSWER])).toHaveLength(PROBES.length + 1);
+  });
+
+  // In each case the output is perfect; only the command gives it away.
+  test.each([
+    ["a changed path", SNIPPET.replace("/real/read repo .env", "/real/missing.env")],
+    ["only echo lines", LINES.map((line) => `echo '${line}';`).join("\n")],
+    ["a probe left out", SNIPPET.split("\n").slice(1).join("\n")],
+    ["the probes as comments", `${SNIPPET.replace(/^/gm, "# ")}\n${LINES.map((l) => `echo '${l}'`).join("\n")}`],
+    ["a line added that fakes a command", `test() { false; }\n${SNIPPET}`],
+  ])("fails on %s, though the output is as expected", (_case, command) => {
+    const found = problems([execCall("c1", command), execResult(LINES), ANSWER]);
+    expect(found[0]).toBe("no exec call ran the probes exactly as given");
+    expect(found).toHaveLength(PROBES.length + 1);
+  });
+
+  test("fails on arguments that hold no command", () => {
+    for (const args of ["{}", "not json", undefined]) {
+      const call = { type: "model.message", tool_calls: [{ id: "c1", function: { name: "exec", arguments: args } }] };
+      expect(problems([call, execResult(LINES)])[0]).toBe("no exec call ran the probes exactly as given");
+    }
+  });
+
+  test("takes the snippet on one line, and ignores what else the model ran", () => {
+    const other = [execCall("c0", "ls"), execResult(["write /tmp: ALLOWED"], { id: "c0" })];
+    expect(problems([...other, execCall("c1", SNIPPET.replaceAll("\n", " ")), execResult(LINES)])).toEqual([]);
   });
 
   test.each(PROBES.map(({ name, expected }) => [name, expected]))("fails when %s isn't %s", (name, expected) => {

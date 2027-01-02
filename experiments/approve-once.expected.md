@@ -4,6 +4,8 @@ Experiment 15 of the catalogue, added by [Where do approvals, subagents and code
 
 Rewritten on 2026-12-15 for TrueForge 0.188.0, before its first run on it. On 0.184.2 the answer was no: the events route accepted a policy and stored nothing, and every expectation that said so was met (2026-12-02; the expectations and the run are in git history at ce1d415). 0.185 made a paused Turn take its answers as events, and that path now applies policies, so the prediction flips. Citations are `path:line@sha7` in the Source Snapshot (TrueForge 0.188.0, `a1c61cd`). The `packages/` prefix is left out.
 
+**Historical since 2027-01-02: it can't run behind the guard any more.** `harness/scripts/trueforge-guard.ts` now refuses every `user.tool_approval_policy` event for the `sessions` tools with a 403, on purpose: this Experiment showed that one sticky allow lets every later `get_chat_turn` run without asking, and those tools promise an Approval per call. TrueForge never sees the policy this Experiment posts, so P3 gets a 403 instead of the 409 E3 expects, the policy alone no longer answers `T1` (E4), and `T3` pauses again (E6). That would show the guard at work, not a change in TrueForge. The expectations below stay as written for the 2026-12-15 run on 0.188.0. Don't start TrueForge without the guard to re-run it; the guard's own tests (`harness/scripts/trueforge-guard.test.ts`) cover the refusal.
+
 ## What the source says
 
 - The policy item is now `{ server_name, name, policy: { type: "allow_session", expire_at? } }`; 0.184 called the inner object `action` (`trueforge-core/src/core/events/schema.ts:116-135@a1c61cd`).

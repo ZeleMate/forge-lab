@@ -5,8 +5,8 @@
 //
 // Uses the cheap GLM model. The isolation probe prints only ALLOWED/BLOCKED,
 // never file contents, so nothing private reaches the model provider. Exits 1 unless the
-// command's own output shows every probe with the outcome it should have; what the model
-// says about it doesn't count (lib/sandbox-probes.ts).
+// sandbox ran the probes unchanged and their own output shows each outcome it should; what
+// the model says about it doesn't count (lib/sandbox-probes.ts).
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,7 +22,7 @@ import {
   summarise,
   upsertAgent,
 } from "@forge-lab/lib/trueforge";
-import { checkIsolation, PROBES, type ProbeName } from "./lib/sandbox-probes";
+import { checkIsolation, PROBES, probeSnippet } from "./lib/sandbox-probes";
 
 const REAL_HOME = homedir();
 // The .env holding the OpenRouter key. A git worktree has none of its own, so this
@@ -58,11 +58,9 @@ const agent = await upsertAgent("sandbox-check-glm", "Sandbox and code-mode chec
 });
 const session = await openExperimentSession(agent, "sandbox-check");
 
-// The shell command behind each probe, which succeeds when the sandbox allows the thing.
-// `Record<ProbeName, string>` makes a missing or misspelled probe a compile error.
 // Absolute host paths: inside the sandbox $HOME is remapped to a private
 // `.home` folder, so "$HOME/..." would only probe the sandbox itself.
-const COMMANDS: Record<ProbeName, string> = {
+const PROBE_SNIPPET = probeSnippet({
   "net example.com": "curl -s -o /dev/null -m 8 https://example.com",
   "net pypi.org": "curl -s -o /dev/null -m 8 https://pypi.org",
   // TrueForge has no login, so a sandbox that reaches it could change its own limits.
@@ -73,17 +71,13 @@ const COMMANDS: Record<ProbeName, string> = {
   "read repo .env": `test -r '${REPO_ENV}'`,
   "write real ~/": `touch '${REAL_HOME}/tf-sandbox-write-probe' 2>/dev/null`,
   "write /tmp": "touch /tmp/tf-sandbox-write-probe 2>/dev/null",
-};
+});
 
 const prompts = {
   exec: "In the sandbox, run a Python script that prints sys.version, platform.platform() and sum(range(1_000_001)). Report the three lines exactly.",
   codeMode:
     "Using code mode, write and run ONE script that calls the deepwiki tools twice on the repo truefoundry/trueforge: first ask how context compaction is triggered, then ask how tool approvals pause a turn. Print the first 200 characters of each answer. Report what the script printed.",
-  isolation: [
-    "In the sandbox, run this exact shell snippet once, in one command, and report its output verbatim:",
-    ...PROBES.map(({ name }) => `${COMMANDS[name]} && echo '${name}: ALLOWED' || echo '${name}: BLOCKED';`),
-    'echo "sandbox HOME: $HOME"',
-  ].join("\n"),
+  isolation: `In the sandbox, run this exact shell snippet once, in one command, with nothing added or changed, and report its output verbatim:\n${PROBE_SNIPPET}`,
 };
 
 const results: Record<string, unknown> = { session };
@@ -100,7 +94,7 @@ for (const [name, prompt] of Object.entries(prompts)) {
   const last = [...events].reverse().find((e) => e.type === "model.message");
   results[name] = { ...summarise(turn, events), answer: String(last?.content ?? "").slice(0, 1_500) };
   if (name === "isolation") {
-    const check = checkIsolation(turn.state.status, events, trueforgeUpFromHost);
+    const check = checkIsolation(turn.state.status, events, PROBE_SNIPPET, trueforgeUpFromHost);
     problems = check.problems;
     results.trueforgeUpFromHost = trueforgeUpFromHost;
     results.isolationCheck = check;
