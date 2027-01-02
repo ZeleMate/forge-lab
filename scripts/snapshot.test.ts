@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -54,6 +56,7 @@ function checkout() {
     root,
     file,
     pin,
+    git,
     finish: () => finishCheckout(dir, pin),
     ready: () => isComplete(readManifest(dir), pin, dir),
     [Symbol.dispose]() {
@@ -152,4 +155,40 @@ test.each(["planted.ts", "ignored.gen.ts", "empty-directory", "link"])("rejects 
   else writeFileSync(target, "unexpected");
   chmodSync(parent, 0o555);
   expect(f.ready()).toBe(false);
+});
+
+const tracked = "packages/trueforge/src/catalog/placeholder";
+
+test("a redirected core.worktree cannot hide changed tracked bytes", () => {
+  using f = checkout();
+  f.finish();
+  const clean = join(f.root, "clean");
+  cpSync(f.dir, clean, { recursive: true, filter: (path) => path !== f.file(".git") });
+  chmodSync(f.file(".git"), 0o755);
+  f.git("config", "core.worktree", clean);
+  chmodSync(f.file(tracked), 0o644);
+  writeFileSync(f.file(tracked), "changed bytes");
+  chmodSync(f.file(tracked), 0o444);
+  expect(f.ready()).toBe(false);
+});
+
+test("verification never executes a cached clean filter", () => {
+  using f = checkout();
+  f.finish();
+  chmodSync(f.file(".git"), 0o755);
+  chmodSync(f.file(".git/info"), 0o755);
+  f.git("config", "filter.fixture.clean", "touch ../filter-ran && printf fixture");
+  writeFileSync(f.file(".git/info/attributes"), `${tracked} filter=fixture\n`);
+  chmodSync(f.file(tracked), 0o644);
+  writeFileSync(f.file(tracked), "changed bytes");
+  chmodSync(f.file(tracked), 0o444);
+  const ready = f.ready();
+  expect(existsSync(join(f.root, "filter-ran"))).toBe(false);
+  expect(ready).toBe(false);
+});
+
+test("fresh generation reports the offending tracked path", () => {
+  using f = checkout();
+  writeFileSync(f.file(tracked), "changed bytes");
+  expect(f.finish).toThrow(tracked);
 });

@@ -43,6 +43,7 @@ import {
   type SnapshotManifest,
   type SnapshotPin,
   snapshotDir,
+  verifySnapshot,
   writeNew,
 } from "@forge-lab/lib/snapshot";
 import { type AttestedBuild, attestedBuild } from "./attestation";
@@ -172,8 +173,7 @@ export function finishCheckout(partial: string, pinned: SnapshotPin): void {
   const manifest = { ...pinned, fetchedAt: new Date().toISOString(), generated } satisfies SnapshotManifest;
   writeNew(partial, MANIFEST_NAME, `${JSON.stringify(manifest, null, 2)}\n`);
   run([CHMOD, "-R", "a-w", partial]);
-  if (!isComplete(readManifest(partial), pinned, partial))
-    throw new Error("incomplete Source Snapshot after generation");
+  verifySnapshot(readManifest(partial), pinned, partial);
 }
 
 function ensure(): void {

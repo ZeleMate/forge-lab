@@ -177,62 +177,90 @@ export function readManifest(dir: string): SnapshotManifest | undefined {
 }
 
 // Git ignores some untracked files. Walk every entry, including ignored files and empty directories.
-function exactTree(dir: string, files: Set<string>): boolean {
+function exactTree(dir: string, files: Set<string>): void {
   const directories = new Set<string>();
   for (const file of files) {
     for (let parent = dirname(file); parent !== "."; parent = dirname(parent)) directories.add(parent);
   }
-  function visit(relative: string): boolean {
+  function visit(relative: string): void {
     for (const entry of readdirSync(join(dir, relative), { withFileTypes: true })) {
       const path = join(relative, entry.name);
       if (path === ".git") continue; // cleanCheckout already required a real .git directory.
+      if (entry.isSymbolicLink()) throw new Error(`unexpected snapshot symlink: ${path}`);
       if (entry.isDirectory()) {
-        if (!directories.has(path) || !visit(path)) return false;
-      } else if (!entry.isFile() || !files.delete(path)) return false;
+        if (!directories.has(path)) throw new Error(`unexpected snapshot directory: ${path}`);
+        visit(path);
+      } else if (!entry.isFile() || !files.delete(path)) throw new Error(`unexpected snapshot entry: ${path}`);
     }
-    return true;
   }
-  return visit("") && files.size === 0;
+  visit("");
+  if (files.size) throw new Error(`missing snapshot file: ${files.values().next().value}`);
+}
+
+// Only read Git objects. Worktree diffs would honor the cache's core.worktree and clean filters.
+function gitObjects(dir: string, args: string[], input?: string) {
+  return execFileSync(
+    "/usr/bin/git",
+    [
+      `--git-dir=${join(dir, ".git")}`,
+      "--no-replace-objects",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "core.fsmonitor=false",
+      ...args,
+    ],
+    {
+      env: { PATH: "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_LAZY_FETCH: "1" },
+      input,
+      stdio: ["pipe", "pipe", "pipe"],
+      // The pinned checkout has about 45 MB of blobs. Bound the total response from a damaged cache.
+      maxBuffer: 128 * 1024 * 1024,
+    },
+  );
+}
+
+type BlobEntry = { oid: string; path: string; executable: boolean };
+
+function verifyBlobs(dir: string, entries: BlobEntry[]) {
+  const input = entries.map(({ oid }) => `${oid}\n`).join("");
+  const batch = gitObjects(dir, ["cat-file", "--batch"], input);
+  let offset = 0;
+  for (const { oid, path, executable } of entries) {
+    const newline = batch.indexOf(10, offset);
+    if (newline < 0) throw new Error(`missing Git blob header for ${path}`);
+    const match = /^([0-9a-f]{40}) blob (0|[1-9][0-9]*)$/.exec(batch.toString("utf8", offset, newline));
+    if (!match || match[1] !== oid) throw new Error(`invalid Git blob header for ${path} (${oid})`);
+    const size = Number(match[2]);
+    const start = newline + 1;
+    const end = start + size;
+    if (!Number.isSafeInteger(size) || batch[end] !== 10) throw new Error(`invalid Git blob length for ${path}`);
+    const file = join(dir, path);
+    if (Boolean(lstatSync(file).mode & 0o100) !== executable) throw new Error(`changed executable mode: ${path}`);
+    // subarray shares the batch's memory, so comparing a binary blob needs no second copy of it.
+    if (!readRegular(file).equals(batch.subarray(start, end))) throw new Error(`snapshot differs from Git: ${path}`);
+    offset = end + 1;
+  }
+  if (offset !== batch.length) throw new Error("unexpected trailing data from git cat-file --batch");
 }
 
 function cleanCheckout(dir: string, sha: string) {
   assertDirectory(join(dir, ".git"));
-  const git = (...args: string[]) =>
-    execFileSync(
-      "/usr/bin/git",
-      ["--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", dir, ...args],
-      {
-        env: {
-          PATH: "/usr/bin:/bin",
-          GIT_CONFIG_NOSYSTEM: "1",
-          GIT_CONFIG_GLOBAL: "/dev/null",
-          GIT_NO_LAZY_FETCH: "1",
-        },
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        maxBuffer: 16 * 1024 * 1024,
-      },
-    );
-  if (git("rev-parse", "HEAD").trim() !== sha) return false;
-  const paths = git("ls-tree", "-rz", "--name-only", sha).split("\0").filter(Boolean);
-  const files = new Set([...paths, ...GEN_FILES.map((file) => file.out), MANIFEST_NAME]);
-  if (!exactTree(dir, files)) return false;
-
-  // Reject assume-unchanged and skip-worktree entries that could hide edits from Git's diff.
-  if (
-    git("ls-files", "-v", "-z")
-      .split("\0")
-      .some((entry) => entry && !entry.startsWith("H "))
-  )
-    return false;
-  // execFileSync throws on differences or Git errors. Check the index and working tree separately
-  // so chmod's timestamp changes alone don't invalidate a read-only checkout.
-  git("diff-index", "--cached", "--quiet", "HEAD", "--");
-  git("diff", "--quiet", "--no-ext-diff", "--no-textconv", "HEAD", "--");
-  return true;
+  const head = gitObjects(dir, ["rev-parse", "HEAD"]).toString().trim();
+  if (head !== sha) throw new Error(`snapshot HEAD is ${head}, expected ${sha}`);
+  const tree = gitObjects(dir, ["ls-tree", "-rz", sha]).toString().split("\0");
+  if (tree.pop() !== "") throw new Error("truncated git ls-tree output");
+  const entries = tree.map((line) => {
+    const match = /^(100644|100755) blob ([a-f0-9]{40})\t(.+)$/s.exec(line);
+    if (!match?.[2] || !match[3] || isAbsolute(match[3]) || match[3].split("/").includes(".."))
+      throw new Error(`invalid Git tree entry: ${JSON.stringify(line)}`);
+    return { oid: match[2], path: match[3], executable: match[1] === "100755" };
+  });
+  exactTree(dir, new Set([...entries.map((entry) => entry.path), ...GEN_FILES.map((file) => file.out), MANIFEST_NAME]));
+  verifyBlobs(dir, entries);
 }
 
-export function isComplete(manifest: SnapshotManifest | undefined, pin: SnapshotPin, dir: string): boolean {
+export function verifySnapshot(manifest: SnapshotManifest | undefined, pin: SnapshotPin, dir: string): void {
   if (
     !isPin(manifest) ||
     manifest.sha !== pin.sha ||
@@ -244,17 +272,21 @@ export function isComplete(manifest: SnapshotManifest | undefined, pin: Snapshot
     !Number.isFinite(Date.parse(manifest.fetchedAt)) ||
     !Array.isArray(manifest.generated)
   )
-    return false;
+    throw new Error(`invalid or mismatched ${MANIFEST_NAME} for ${pin.sha}`);
+  cleanCheckout(dir, pin.sha);
+  const files = expectedFiles(dir);
+  if (manifest.generated.length !== files.length) throw new Error(`wrong generated file count in ${MANIFEST_NAME}`);
+  for (const [index, { path, content }] of files.entries()) {
+    if (manifest.generated[index] !== path) throw new Error(`expected ${path} in ${MANIFEST_NAME}`);
+    if (!readRegular(join(dir, path), true).equals(Buffer.from(content)))
+      throw new Error(`changed generated file: ${path}`);
+  }
+}
+
+export function isComplete(manifest: SnapshotManifest | undefined, pin: SnapshotPin, dir: string): boolean {
   try {
-    if (!cleanCheckout(dir, pin.sha)) return false;
-    const files = expectedFiles(dir);
-    return (
-      manifest.generated.length === files.length &&
-      files.every(
-        ({ path, content }, index) =>
-          manifest.generated[index] === path && readRegular(join(dir, path), true).equals(Buffer.from(content)),
-      )
-    );
+    verifySnapshot(manifest, pin, dir);
+    return true;
   } catch {
     // A partial restore, malformed repository or unreadable file is a cache miss.
     return false;
