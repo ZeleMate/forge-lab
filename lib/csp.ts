@@ -1,11 +1,37 @@
-// Shared HTML/CSP helpers for both the chat app's Vite config (`app/vite.config.ts`)
-// and TrueForge's process guard (`harness/scripts/lib/page-policy.ts`). Both allow
-// inline scripts by SHA-256 hash instead of a nonce or `'unsafe-inline'`.
+// Shared HTML/CSP helpers for both the chat app (`app/vite.config.ts`) and TrueForge's
+// process guard (`harness/scripts/trueforge-guard.ts`). Both allow inline scripts by
+// SHA-256 hash instead of a nonce or `'unsafe-inline'`.
+//
+// `harness/scripts/trueforge-guard.ts` runs on Node, so this module sticks to `node:*`
+// built-ins and erasable TypeScript syntax that Node's built-in type-stripping accepts.
 
 import { createHash } from "node:crypto";
 
 type TagMatch = { start: number; end: number; tag: string };
-export type ScriptElement = { openTag: string; body: string };
+type ScriptElement = { openTag: string; body: string };
+
+export type PagePolicyOptions = {
+  frameAncestors?: string;
+  // `Record<string, string>` types a plain object mapping placeholder tokens to runtime values.
+  replaceTokens?: Record<string, string>;
+};
+
+// Canonical 12-directive baseline CSP shared by `app/index.html` (ADR 0007) and
+// TrueForge's own UI (ADR 0010). `as const` freezes the tuple as readonly string literals.
+const BASELINE_DIRECTIVES = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "worker-src 'self' blob:",
+  "img-src 'self' data: blob:",
+  "media-src 'self' data: blob:",
+  "connect-src 'self'",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "frame-src 'self' data: blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+] as const;
 
 // ASCII-only lowercasing keeps every index 1:1 with `html`: `String.prototype.toLowerCase`
 // can expand characters such as `İ` into two UTF-16 code units, shifting later slices.
@@ -105,7 +131,7 @@ function hasAttribute(openTag: string, attrName: string): boolean {
 
 // Scans `<script ...>...</script>` elements outside HTML comments, preserving each
 // inline body's exact bytes (the browser hashes what sits between the tags verbatim).
-export function scriptElements(html: string): ScriptElement[] {
+function scriptElements(html: string): ScriptElement[] {
   const lower = asciiLower(html);
   const out: ScriptElement[] = [];
   let minPos = 0;
@@ -122,7 +148,7 @@ export function scriptElements(html: string): ScriptElement[] {
   return out;
 }
 
-export function sha256Hash(body: string): string {
+function sha256Hash(body: string): string {
   return `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
 }
 
@@ -134,6 +160,25 @@ export function inlineScriptHashes(html: string): string[] {
     if (!hasAttribute(openTag, "src") && body.length > 0) hashes.add(sha256Hash(body));
   }
   return [...hashes];
+}
+
+// Builds a complete CSP header value from the canonical baseline plus SHA-256 hashes
+// of any non-empty inline scripts in `html`. Applies `replaceTokens` first so hashes
+// match the rendered page the browser receives, and appends `frame-ancestors` when set.
+export function buildPagePolicy(html: string, options?: PagePolicyOptions): string {
+  let rendered = html;
+  if (options?.replaceTokens) {
+    for (const [token, value] of Object.entries(options.replaceTokens)) {
+      rendered = rendered.replaceAll(token, value);
+    }
+  }
+  const hashes = inlineScriptHashes(rendered);
+  const directives: string[] = BASELINE_DIRECTIVES.map((directive) =>
+    directive === "script-src 'self'" && hashes.length > 0 ? `${directive} ${hashes.join(" ")}` : directive,
+  );
+  const frameAncestors = options?.frameAncestors?.trim();
+  if (frameAncestors) directives.push(`frame-ancestors ${frameAncestors}`);
+  return directives.join("; ");
 }
 
 // Appends `inlineScriptHashes(html)` to the `script-src` directive in the page's CSP

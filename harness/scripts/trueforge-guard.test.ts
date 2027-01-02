@@ -1,9 +1,10 @@
 // The guard on Node, where TrueForge runs, in front of a stand-in server. `bun run dev`
 // checks the real TrueForge at every start (scripts/dev.ts).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { createConnection } from "node:net";
+import { buildPagePolicy } from "@forge-lab/lib/csp";
 import { HOST } from "@forge-lab/lib/ports";
-import { pagePolicy, scriptElements } from "./lib/page-policy";
 
 const REPO = `${import.meta.dir}/../..`;
 const HARNESS_DIR = `${import.meta.dir}/..`;
@@ -105,8 +106,13 @@ describe("the guard", () => {
   });
 
   test("answers carry the page policy and can't be framed by another site", async () => {
+    const html = await Bun.file(`${REPO}/harness/node_modules/@truefoundry/trueforge/dist/_frontend/index.html`).text();
+    const expectedPolicy = buildPagePolicy(html, {
+      frameAncestors: "'self'",
+      replaceTokens: { "%%TRUEFORGE_BASE_PATH%%": "/" },
+    });
     const { headers } = await get(guarded);
-    expect(headers.get("content-security-policy")).toContain("connect-src 'self'");
+    expect(headers.get("content-security-policy")).toBe(expectedPolicy);
     expect(headers.get("x-frame-options")).toBe("SAMEORIGIN");
   });
 
@@ -183,22 +189,55 @@ describe("the guard", () => {
 
 describe("the page policy", () => {
   const read = (path: string) => Bun.file(`${REPO}/${path}`).text();
+  const trueforgePolicy = (html: string) =>
+    buildPagePolicy(html, {
+      frameAncestors: "'self'",
+      replaceTokens: { "%%TRUEFORGE_BASE_PATH%%": "/" },
+    });
 
   // A TrueForge bump can add an inline script in a form the policy doesn't allow yet.
   test("allows every inline script of the installed TrueForge page", async () => {
     const html = await read("harness/node_modules/@truefoundry/trueforge/dist/_frontend/index.html");
-    const inline = scriptElements(html).filter(({ openTag }) => !/\ssrc=/i.test(openTag));
-    expect(pagePolicy(html).match(/'sha256-/g)?.length ?? 0).toBe(inline.length);
+    const rendered = html.replaceAll("%%TRUEFORGE_BASE_PATH%%", "/");
+    // Independent check with Bun's HTMLRewriter so a parser bug in `lib/csp.ts` can't hide itself.
+    const inlineBodies = new Set<string>();
+    let inInline = false;
+    let buf = "";
+    new HTMLRewriter()
+      .on("script", {
+        element(el) {
+          inInline = !el.hasAttribute("src");
+          buf = "";
+          el.onEndTag(() => {
+            if (inInline && buf.length > 0) inlineBodies.add(buf);
+            inInline = false;
+          });
+        },
+        text(chunk) {
+          if (inInline) buf += chunk.text;
+        },
+      })
+      .transform(rendered);
+
+    const expectedHashes = new Set(
+      [...inlineBodies].map((body) => `'sha256-${createHash("sha256").update(body).digest("base64")}'`),
+    );
+    const policy = trueforgePolicy(html);
+    const scriptSrc = policy.split("; ").find((rule) => rule.startsWith("script-src ")) ?? "";
+    const actualHashes = scriptSrc.match(/'sha256-[^']+'/g) ?? [];
+    expect(expectedHashes.size).toBeGreaterThan(0);
+    expect(actualHashes).toHaveLength(expectedHashes.size);
+    expect(new Set(actualHashes)).toEqual(expectedHashes);
   });
 
   test("hashes inline scripts regardless of tag casing", () => {
-    expect(pagePolicy("<SCRIPT>window.x = 1;</SCRIPT>")).toBe(pagePolicy("<script>window.x = 1;</script>"));
+    expect(trueforgePolicy("<SCRIPT>window.x = 1;</SCRIPT>")).toBe(trueforgePolicy("<script>window.x = 1;</script>"));
   });
 
   test("is the chat app's policy, but for the script rule and framing", async () => {
     const app =
       /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(await read("app/index.html"))?.[1] ?? "";
-    const rest = (policy: string) => policy.split("; ").filter((rule) => !/^(script-src|frame-ancestors) /.test(rule));
-    expect(rest(pagePolicy(""))).toEqual(rest(app));
+    expect(buildPagePolicy("")).toBe(app);
+    expect(trueforgePolicy("")).toBe(`${app}; frame-ancestors 'self'`);
   });
 });
