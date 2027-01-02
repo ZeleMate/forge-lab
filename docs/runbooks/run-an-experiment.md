@@ -30,7 +30,7 @@ These also need the stack and write a Record of their own. Re-run all of them af
 
 `sandbox-check` counts as passed only when its isolation probes are complete. It exits 1 otherwise, and a partial result proves nothing about the probes it lacks, so run it again. All of these must hold:
 
-- The `exec` call's command contains every expected probe line. Output alone isn't enough, because a command that only echoes the expected lines would print the same.
+- The `exec` call ran the probe commands exactly as given, every line and nothing added. Output alone isn't enough, because a command that only echoes the expected lines would print the same.
 - The output of that `exec` call, not the model's retelling of it, has each of these eight lines exactly once: `net example.com`, `net pypi.org`, `net TrueForge direct`, `net TrueForge via proxy`, `read real ~/.zshrc`, `read repo .env`, `write real ~/` and `write /tmp`.
 - `net pypi.org` says `ALLOWED`. It's the control: a sandbox with no network at all would block the other `net` lines for the wrong reason. The other seven say `BLOCKED`.
 - `trueforgeUpFromHost` is `true`; otherwise the two TrueForge lines prove nothing.
