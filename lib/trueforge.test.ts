@@ -393,10 +393,11 @@ test("only validation callers can inspect bounded diagnostics without exposing t
   for (const [method, path] of [
     ["POST", "/agents"],
     ["GET", "/sessions"],
+    ["POST", "/sessions"],
   ] as const) {
     const err = await client.api(method, path).catch((error: unknown) => error);
     if (!(err instanceof HttpError)) throw new Error("expected HTTP error");
-    expect(err.body?.length).toBe(method === "POST" ? 500 : undefined);
+    expect(err.body?.length).toBe(path === "/agents" ? 500 : undefined);
     expect(String(err) + JSON.stringify(err)).not.toContain("reasoning_effort");
   }
 });

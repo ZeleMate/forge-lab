@@ -144,10 +144,15 @@ export function createTrueForgeClient(options?: TrueForgeClientOptions) {
     const res = await request(method, path, body, requestOptions);
     if (res.status >= 400) {
       const route = path.split("?")[0] ?? "";
-      // Only configuration validation needs details, never retain a Session read or Turn response.
-      const diagnostic =
-        res.status === 400 && ((method === "POST" && route === "/sessions") || /^\/agents(?:\/|$)/.test(route));
-      throw new HttpError(`${method} ${route} -> HTTP ${res.status}`, diagnostic ? res.text : undefined);
+      const validation = res.status === 400 || res.status === 422;
+      const configWrite =
+        (method === "POST" || method === "PUT") &&
+        (/^\/agents(?:\/|$)/.test(route) || route === "/settings/mcp-servers");
+      // Experiment 3 needs only this fixed diagnostic. Never retain a Session response body.
+      const selector =
+        method === "POST" && route === "/sessions" && validation && res.text.includes("Invalid tool selector tag");
+      const message = `${method} ${route} -> HTTP ${res.status}${selector ? ": Invalid tool selector tag" : ""}`;
+      throw new HttpError(message, validation && configWrite ? res.text : undefined);
     }
     return (res.json ?? { data: undefined }) as Envelope<T>;
   }

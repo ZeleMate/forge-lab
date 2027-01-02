@@ -52,11 +52,10 @@ await runExperiment<Observed>({
   name: "approve-once",
   dir: import.meta.dir,
   async drive(ctx) {
-    // Experiment 15 is historical. The guard blocks Session-wide policies on sessions tools.
-    // Keep offline Record checks available and require explicit opt-in for an isolated unguarded fixture.
+    // This historical probe grants Session-wide access, so only live runs require explicit opt-in.
     if (process.env.FORGE_LAB_UNGUARDED_FIXTURE !== "1")
       throw new Error(
-        "Experiment 15 requires an isolated unguarded fixture with FORGE_LAB_UNGUARDED_FIXTURE=1. The guard blocks user.tool_approval_policy on sessions tools.",
+        "Experiment 15 is historical. To opt in on an isolated unguarded fixture, set FORGE_LAB_UNGUARDED_FIXTURE=1.",
       );
     const id = await ctx.openSession();
     const turnIds = async () => z.array(TurnRowSchema).parse(await listAll<unknown>(`/sessions/${id}/turns`));

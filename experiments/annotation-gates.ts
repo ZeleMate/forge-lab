@@ -8,7 +8,7 @@
 
 import { errorText } from "@forge-lab/lib/errors";
 import { readPin } from "@forge-lab/lib/snapshot";
-import { HttpError, type PlannedCall, request, type WireSpec } from "@forge-lab/lib/trueforge";
+import { type PlannedCall, request, type WireSpec } from "@forge-lab/lib/trueforge";
 import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { withServer } from "./lib/spec";
@@ -140,13 +140,7 @@ await runExperiment<Observed>({
       try {
         weakenedSessions.push(await ctx.openSession(sessions(["@read-only"])));
       } catch (e) {
-        readOnlyTag = {
-          refused: true,
-          error:
-            e instanceof HttpError && e.body?.includes("Invalid tool selector tag")
-              ? `${e.message}: Invalid tool selector tag`
-              : errorText(e).slice(0, 500),
-        };
+        readOnlyTag = { refused: true, error: errorText(e).slice(0, 500) };
       }
       return {
         registered,
@@ -160,13 +154,13 @@ await runExperiment<Observed>({
       };
     } finally {
       for (const id of weakenedSessions) {
-        for (const [method, path] of [
-          ["POST", `/sessions/${id}/cancel`],
-          ["DELETE", `/sessions/${id}`],
+        for (const [method, path, expectedStatus] of [
+          ["POST", `/sessions/${id}/cancel`, 200],
+          ["DELETE", `/sessions/${id}`, 204],
         ] as const) {
           try {
             const { status } = await request(method, path, method === "POST" ? {} : undefined);
-            if (status !== 204) console.warn(`annotation-gates: ${method} ${path} returned HTTP ${status}`);
+            if (status !== expectedStatus) console.warn(`annotation-gates: ${method} ${path} returned HTTP ${status}`);
           } catch {
             console.warn(`annotation-gates: ${method} ${path} failed`);
           }

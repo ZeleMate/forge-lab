@@ -15,6 +15,7 @@ const [providerName = "", model = ""] = cartographer.manifest.model.name.split("
 type FakeOptions = {
   healthz?: () => Response | Promise<Response>;
   providers?: Provider[];
+  agentWrite?: () => Response;
   mcpServerGet?: (name: string, stored: Manifest | undefined) => Response;
 };
 
@@ -33,6 +34,7 @@ function createHarness(options: FakeOptions = {}) {
     if (path === "/healthz") return options.healthz ? options.healthz() : Response.json({ version: "0.0.0" });
     if (method !== "GET") {
       writes.push(`${method} ${path}`);
+      if (path === "/agents" && options.agentWrite) return options.agentWrite();
       const body = JSON.parse(String(init?.body)) as { name?: string; description: string; manifest: Manifest };
       if (path === "/settings/mcp-servers") servers.set(String(body.manifest.name), body.manifest);
       else if (method === "POST") agents.push({ id: "a1", name: String(body.name), ...body });
@@ -127,4 +129,10 @@ test("fails on a non-404 HTTP error reading an MCP server", async () => {
   });
   await expect(apply({ client: h.client, log: h.log })).rejects.toThrow("GET mcp-server source: HTTP 500");
   expect(h.writes).toEqual([]);
+});
+
+test.each([400, 422])("apply reports Agent configuration details to startup callers on HTTP %i", async (status) => {
+  const detail = "reasoning_effort is not supported by this model";
+  const h = createHarness({ agentWrite: () => Response.json({ error: { message: detail } }, { status }) });
+  await expect(apply({ client: h.client, log: h.log })).rejects.toThrow(`POST /agents -> HTTP ${status}: ${detail}`);
 });
