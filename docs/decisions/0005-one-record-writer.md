@@ -25,3 +25,9 @@ Title redaction needs the current titles, which only the running TrueForge serve
 - Bad: the server has to be running to write any Record, including the ts-morph benchmark and the triage recording, which don't otherwise need it.
 - Bad: fail-closed leaves an unredacted (only the home folder and username redacted) copy in the system temp folder until the OS clears it. It stays on the user's own machine, in a folder only they can read, and TrueForge's own database holds the same titles.
 - The pre-commit `no-home-paths` check (`scripts/hooks.ts`) stays as the second line for home paths. Nothing like it exists for chat titles, since the hook can't know them.
+
+*Note, 2027-01-02:* three additions since.
+
+- **A fourth entry point, `writeRedactedText(file, text)`**, writes plain text such as promptfoo's generated `tests.yaml`, with the same redaction and the same fail-closed rule as the JSON Records.
+- **The per-user folder of macOS's temp directory is redacted too**, as `/var/folders/<tmpdir>`, on every entry point and also where a streamed message splits it across deltas. It isn't a credential, but it ties Records to one account.
+- **`rewriteRecord` moves a file that is inside the checkout to a private temp folder before it fetches the titles**, so a failed fetch or write can't leave raw text in the repo. The temp folder itself must be outside the checkout.
