@@ -66,6 +66,8 @@ export function parseLock(text: string): { registry: Map<string, Locked>; other:
     const version = id.slice(at + 1);
     // `typeof … === "string"` narrows `unknown` to `string` for the rest of the condition.
     if (entry.length === 4 && url === "" && typeof integrity === "string" && at > 0 && /^\d/.test(version)) {
+      const previous = registry.get(id);
+      if (previous && previous.integrity !== integrity) throw new Error(`${id}: conflicting integrity in bun.lock`);
       registry.set(id, { id, name, version, integrity });
     } else {
       other.add(id);

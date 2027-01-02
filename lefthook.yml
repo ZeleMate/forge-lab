@@ -14,7 +14,7 @@ pre-commit:
       run: gitleaks git --pre-commit --staged --redact --no-banner
 
     - name: no .env files
-      glob: "**/.env*"
+      glob: "**/.[eE][nN][vV]*"
       run: bun scripts/hooks.ts no-env {staged_files}
 
     - name: no home paths

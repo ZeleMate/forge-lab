@@ -41,13 +41,17 @@
     "@assistant-ui/store": "0.2.21",
     "@assistant-ui/tap": "0.9.5",
     "@daytona/sdk": "0.240.0",
+    "@isaacs/nonrecursive-glob-match": "1.1.13",
     "body-parser": "2.4.0",
     "cross-spawn": "7.1.2",
     "dompurify": "3.5.0",
     "fast-uri": "3.1.9",
+    "glob": "15.0.15",
+    "minimatch": "11.0.27",
     "node-forge": "1.4.4",
     "qs": "6.16.2",
     "tar": "8.1.12",
-    "undici": "7.30.5"
+    "undici": "7.30.5",
+    "ws": "8.23.4"
   }
 }

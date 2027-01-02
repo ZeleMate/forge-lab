@@ -148,3 +148,76 @@ describe("check-release-age", () => {
     ]);
   });
 });
+
+import { execFileSync } from "node:child_process";
+import { dependencyFixture } from "./check-pins-fixture";
+
+function duplicate(a: string, b: string) {
+  const entry = (hash: string) => ["zod@3.25.76", "", {}, hash];
+  return JSON.stringify({ packages: { zod: entry(a), "nested/zod": entry(b) } });
+}
+test.each([
+  [FORGE_140, FORGE_142],
+  [FORGE_142, FORGE_140],
+])("rejects conflicting placements in either lockfile (%#)", async (a, b) => {
+  const bad = duplicate(a, b);
+  const good = duplicate(a, a);
+  for (const [base, head] of [
+    [bad, good],
+    [good, bad],
+  ] as const) {
+    await expect(run(head, "2026-11-10", [], base).result).rejects.toThrow("zod@3.25.76: conflicting integrity");
+  }
+});
+test("identical placements agree", async () => {
+  const same = duplicate(FORGE_140, FORGE_140);
+  expect((await run(same, "2026-11-10", [], same).result).problems).toEqual([]);
+});
+test("missing publish time gives a specific refusal", async () => {
+  const result = await checkLock({
+    base: MAIN,
+    head: lock("1.4.2", "1.16.1"),
+    now: new Date(),
+    accepted: [],
+    minAgeSeconds: WEEK,
+    lookup: async () => ({ versions: REGISTRY["node-forge"]?.versions }),
+  });
+  expect(result.problems).toEqual([expect.stringContaining("no publish time")]);
+});
+
+test("CLI compares diverged branches at their merge base and rejects HTTP errors with valid JSON", () => {
+  using fixture = dependencyFixture();
+  const git = (...args: string[]) =>
+    execFileSync("/usr/bin/git", ["-c", "user.name=t", "-c", "user.email=t@example.org", ...args], {
+      cwd: fixture.cwd,
+      env: { HOME: fixture.cwd, PATH: "/usr/bin:/bin" },
+    })
+      .toString()
+      .trim();
+  git("init", "-q");
+  fixture.write("bun.lock", MAIN);
+  git("add", "bun.lock");
+  git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  git("checkout", "-qb", "upstream");
+  fixture.write("bun.lock", PR_62);
+  git("commit", "-qam", "upstream");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "-qb", "feature", base);
+  fixture.write("bun.lock", PR_62);
+  git("commit", "-qam", "feature");
+  for (const status of [200, 503]) {
+    fixture.write(
+      "mock.ts",
+      `const data=${JSON.stringify(REGISTRY)}; globalThis.fetch=async url=>Response.json(data[new URL(url).pathname.slice(1)],{status:${status}});`,
+    );
+    const result = fixture.run("--preload", "./mock.ts", "check-release-age.ts", "--now", "2026-11-10");
+    if (status === 200) {
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout.toString()).toContain(`2 version(s) added since ${base.slice(0, 12)}`);
+    } else {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("answered 503");
+    }
+  }
+});

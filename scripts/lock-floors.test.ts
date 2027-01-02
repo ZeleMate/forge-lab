@@ -65,3 +65,22 @@ describe("checkLockFloors", () => {
     expect(checkLockFloors(readFileSync(join(REPO_ROOT, "bun.lock"), "utf8"))).toEqual([]);
   });
 });
+
+test.each(["optionalDependencies", "peerDependencies"])("checks %s even alongside a matching dependency", (field) => {
+  const parent = { dependencies: { "@daytona/sdk": "^0.218.0" }, [field]: { "@daytona/sdk": "^1.0.0" } };
+  const data = Bun.JSONC.parse(lock()) as { packages: Record<string, unknown[]> };
+  data.packages.parent = ["parent@1.0.0", "", parent, "sha512-x"];
+  expect(checkLockFloors(JSON.stringify(data))).toEqual([
+    expect.stringContaining("parent@1.0.0 now asks for @daytona/sdk ^1.0.0"),
+  ]);
+});
+
+test("checks workspace parent ranges", () => {
+  const data = {
+    ...(Bun.JSONC.parse(lock()) as object),
+    workspaces: { app: { peerDependencies: { "@daytona/sdk": "^1.0.0" } } },
+  };
+  expect(checkLockFloors(JSON.stringify(data))).toEqual([
+    expect.stringContaining("app now asks for @daytona/sdk ^1.0.0"),
+  ]);
+});
