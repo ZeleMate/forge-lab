@@ -72,25 +72,30 @@ export function tmpBudget(clock: Clock = fakeClock(), capUsd = 0.5): Budget {
   return new Budget({ file, capUsd, clock });
 }
 
-// An MCP client connected to the app in-process: the client's HTTP requests go
-// straight to `app.fetch`, no port involved. The URL still says 127.0.0.1:8791,
-// because the app's Host guard checks it.
+// An MCP client connected to a new app in-process.
 export async function connect(deps: AppDeps, endpoint: Endpoint) {
   const app = createApp(deps);
+  return { app, ...(await connectTo(app.fetch, endpoint)) };
+}
+
+// An MCP client whose HTTP requests go straight to `fetch`, no port involved, so
+// several clients can share one app. The URL still says 127.0.0.1:8791, because
+// the app's Host guard checks it.
+export async function connectTo(appFetch: (req: Request) => Response | Promise<Response>, endpoint: Endpoint) {
   const client = new Client({ name: "forge-lab-test", version: "0.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(`http://${HOST}:${PORTS.mcp}/mcp/${endpoint}`), {
     // `fetch` in the browser and Bun doesn't send a Host header for a plain
     // Request object, so it's set here the way a real socket would.
-    fetch: (url, init) => {
+    fetch: async (url, init) => {
       const req = new Request(url, init);
       req.headers.set("host", `${HOST}:${PORTS.mcp}`);
-      return app.fetch(req);
+      return appFetch(req);
     },
   });
   await client.connect(transport);
   // The id the server issued for this connection, which TrueForge would persist
   // in its `mcp.initialize` event (#24).
-  return { app, client, mcpSessionId: transport.sessionId };
+  return { client, mcpSessionId: transport.sessionId };
 }
 
 // The parsed JSON of a successful tool call, or the text of an isError one.

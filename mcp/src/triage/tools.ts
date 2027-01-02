@@ -5,13 +5,15 @@
 // backend, the budget is spent or a call fails, the result is `unscored` with a
 // reason, never a guess.
 
+import { calledTool } from "@forge-lab/lib/tool-calls";
 import type { CallToolResult, McpServer, ToolAnnotations } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Clock } from "../clock";
 import { fitList, guarded, listCut, maxChars, ok, refuse, SourceCitation } from "../result";
 import { createReadPolicy } from "../sessions/access";
-import type { SessionEvent, SessionsApi } from "../sessions/api";
+import type { SessionEvent, SessionsApi, Turn } from "../sessions/api";
 import { excerpt, SessionCitation, textOf } from "../sessions/project";
+import { CHAT_READ_TOOLS } from "../sessions/shared";
 import { allEvents, EVENTS_PAGE_SIZE } from "../sessions/turns";
 import type { SourceSnapshot } from "../source/snapshot";
 import type { Level, Question } from "./decide";
@@ -222,7 +224,7 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
     "check_events",
     {
       title: "Check events against predicates (costs money)",
-      description: `Asks a cheap judge, once per event, how likely each yes/no predicate is true of one Turn's events in an Experiment Session (never the user's chat or a replay of it). Phrase each predicate as a concrete action the event shows ("This event calls the tool exec", "The tool response reports an error"), never as a topic: the judge reads messages about approvals as approvals. Each event's type is always passed. At most ${MAX_EVENTS} events, found in the Turn's first ${SEARCHED_EVENTS}; events_cut says the Turn had more. Returns \`unscored\` with a reason when the daily budget is spent or no backend is set.`,
+      description: `Asks a cheap judge, once per event, how likely each yes/no predicate is true of one Turn's events in an Experiment Session (never the user's chat or a replay of it, nor a Turn after one that read a chat). Phrase each predicate as a concrete action the event shows ("This event calls the tool exec", "The tool response reports an error"), never as a topic: the judge reads messages about approvals as approvals. Each event's type is always passed. At most ${MAX_EVENTS} events, found in the Turn's first ${SEARCHED_EVENTS}; events_cut says the Turn had more. Returns \`unscored\` with a reason when the daily budget is spent or no backend is set.`,
       inputSchema: z.object({
         session_id: z.string().min(1),
         turn_id: z.string().min(1),
@@ -254,6 +256,9 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       annotations: TRIAGE_ANNOTATIONS,
     },
     guarded(async (args, signal): Promise<CallToolResult> => {
+      // Set before anything is read: MCP's own timeout started with the call, so
+      // slow Session reads use up the same time as slow judge calls.
+      const lastStart = deps.clock.now() + JUDGE_WINDOW_MS;
       const names = args.predicates.map((p) => p.name);
       if (new Set(names).size !== names.length) return refuse("two predicates share a name", "give each a unique name");
       // Event text goes to an outside API, so only Experiment Sessions without
@@ -261,22 +266,48 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       const session = await deps.sessions.getSession(args.session_id);
       const allowed = await policy.authorizeJudge(session);
       if (!allowed.ok) return allowed.refusal;
+      // Oldest first. Throws past MAX_TURNS, and then nothing is judged.
+      const turns = await deps.sessions.listTurns(args.session_id);
+      const at = turns.findIndex((t) => t.id === args.turn_id);
+      if (at === -1)
+        return refuse(
+          `no Turn ${args.turn_id} in Session ${args.session_id}`,
+          "get_turn without turn_id lists the ids",
+        );
+      const tainted = await earlierChatText(deps.sessions, turns.slice(0, at), () => deps.clock.now() > lastStart);
+      if (tainted)
+        return refuse(
+          `${tainted}, so this Turn's events may hold its text and aren't sent to the triage judge`,
+          "use list_events and read the events yourself",
+        );
       // Page through the Turn until `limit` events match, so the type filter
-      // sees past the first 100, up to MAX_EVENT_PAGES pages.
+      // sees past the first 100, up to MAX_EVENT_PAGES pages. `match` is given every
+      // event in order, so a chat read counts even when `types` leaves it out.
+      const chatText = chatTextFilter();
+      const withheld = new Map<SessionEvent, string>();
       const { items: events, cut } = await allEvents(deps.sessions, args.session_id, args.turn_id, {
         maxPages: MAX_EVENT_PAGES,
-        match: (e) => !args.types.length || args.types.includes(e.type),
+        match: (e) => {
+          const reason = chatText(e);
+          if (reason) withheld.set(e, reason);
+          return !args.types.length || args.types.includes(e.type);
+        },
         until: args.limit,
       });
 
       // Every call is checked against the budget on its own, so the events
       // judged before the cap is reached keep their answers.
-      const lastStart = deps.clock.now() + JUDGE_WINDOW_MS;
       const results = await mapLimit(events, CONCURRENCY, async (e): Promise<JudgeOutcome> => {
         // Nobody reads the answers of a cancelled call, so don't pay for more.
         if (signal.aborted) return { ok: false, reason: "the call was cancelled", costUsd: 0 };
+        const reason = withheld.get(e);
+        if (reason) return { ok: false, reason, costUsd: 0 };
         if (deps.clock.now() > lastStart)
-          return { ok: false, reason: "not judged: the judge was too slow; ask for fewer events", costUsd: 0 };
+          return {
+            ok: false,
+            reason: "not judged: reading and judging the events was too slow; ask for fewer events",
+            costUsd: 0,
+          };
         return judge.predicate(eventInput(e), args.predicates, signal);
       });
       const costUsd = results.reduce((a, b) => a + b.costUsd, 0);
@@ -327,6 +358,78 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       );
     }),
   );
+}
+
+type ModelMessage = Extract<SessionEvent, { type: "model.message" }>;
+type ToolCall = NonNullable<ModelMessage["toolCalls"]>[number];
+
+// Every name a call goes by: the one the model wrote, the tool behind `call_tool`,
+// and the one TrueForge resolved, which differs when it renamed a tool whose name
+// was taken. `?.` because older recorded events have no `toolInfo`.
+const toolNames = (c: ToolCall): string[] => [
+  c.function.name,
+  calledTool(c.function.name, c.function.arguments),
+  c.toolInfo?.name ?? "",
+];
+
+// Says which of a Turn's events must not go to the judge. An Experiment Session that
+// read a chat has the chat's text in that call's response, and the user approved a
+// read, not sending it to an outside API. The text can come back after that: the
+// model repeats it, or `exec` prints the file TrueForge saved a large result to. So
+// from the first chat read on, in any thread, every model message and tool response
+// is withheld. A response whose call isn't in the Turn may be a chat read's, so it
+// counts as one. It sees one Turn; earlierChatText below covers the ones before it.
+//
+// Returns a function that must see every event once, in order. It's a closure: the
+// two variables below live on between its calls, and nothing else can reach them.
+function chatTextFilter(): (e: SessionEvent) => string | undefined {
+  const calls = new Set<string>();
+  let chatRead = false;
+  // `readonly string[]` widens the tuple, so `includes` accepts any string.
+  const chatReads: readonly string[] = CHAT_READ_TOOLS;
+  return (e) => {
+    if (e.type !== "model.message" && e.type !== "tool.response") return undefined;
+    if (e.type === "tool.response" && !calls.has(e.toolCallId)) chatRead = true;
+    // Decided before this message's own calls count: it was written before they ran.
+    const withheld = chatRead
+      ? "not judged: it comes after a read of the user's chat in this Turn, so it may hold the chat's text, which isn't sent to the triage judge"
+      : undefined;
+    if (e.type === "model.message")
+      for (const c of e.toolCalls ?? []) {
+        calls.add(c.id);
+        if (toolNames(c).some((n) => chatReads.includes(n))) chatRead = true;
+      }
+    return withheld;
+  };
+}
+
+// Why a Turn can't be judged because of the Turns before it, or undefined when it
+// can. The model still has an earlier chat read in its context, and the file a
+// large result was saved to stays in the Session's sandbox. The sandbox is shared
+// by every branch, so all the earlier Turns are checked, not only this one's
+// ancestors. A check that can't be finished counts as a chat read.
+async function earlierChatText(
+  api: SessionsApi,
+  earlier: Turn[],
+  outOfTime: () => boolean,
+): Promise<string | undefined> {
+  let found: string | undefined;
+  await mapLimit(earlier, CONCURRENCY, async (turn) => {
+    if (found) return; // one is enough, so the Turns still waiting aren't read
+    if (outOfTime()) {
+      found = "there wasn't time to check every earlier Turn for a read of the user's chat";
+      return;
+    }
+    const filter = chatTextFilter();
+    const { items, cut } = await allEvents(api, turn.sessionId, turn.id, {
+      maxPages: MAX_EVENT_PAGES,
+      match: (e) => filter(e) !== undefined, // the first event that may hold chat text settles it
+      until: 1,
+    });
+    if (items.length) found = `an earlier Turn (${turn.id}) may have read the user's chat`;
+    else if (cut) found = `an earlier Turn (${turn.id}) has too many events to check for a read of the user's chat`;
+  });
+  return found;
 }
 
 // One event as the judge sees it. The `type` always goes first: #17 found that

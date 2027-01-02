@@ -131,4 +131,61 @@ describe("Budget.reserve", () => {
     expect(fits(b, 0.21)).toBe(false); // `other` is still set aside
     other?.release();
   });
+
+  test("a restart during a call keeps its estimate counted until the day ends", () => {
+    const file = budgetFile();
+    const clock = fakeClock(NOON);
+    new Budget({ file, capUsd: CAP, clock }).reserve(0.4); // the server stops before this is settled
+    const restarted = new Budget({ file, capUsd: CAP, clock });
+    expect(restarted.status().leftUsd).toBeCloseTo(0.1);
+    expect(fits(restarted, 0.11)).toBe(false);
+    // The new server's own calls don't clear it.
+    restarted.reserve(0.05)?.settle(0.05);
+    const again = new Budget({ file, capUsd: CAP, clock });
+    expect(again.status().spentUsd).toBeCloseTo(0.45);
+    clock.sleep(24 * 60 * 60 * 1_000);
+    expect(again.status().spentUsd).toBe(0);
+    expect(fits(again, 0.5)).toBe(true);
+  });
+
+  test("calls with the same estimate are each set aside in the file", () => {
+    const file = budgetFile();
+    const b = new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) });
+    b.reserve(0.1);
+    b.reserve(0.1);
+    expect(new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) }).status().spentUsd).toBeCloseTo(0.2);
+  });
+
+  test("settling or releasing takes the estimate out of the file", () => {
+    const file = budgetFile();
+    const b = new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) });
+    b.reserve(0.1)?.settle(0.02);
+    b.reserve(0.3)?.release();
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ day: "2026-11-07", spent_usd: 0.02 });
+  });
+
+  test("a bill above the estimate counts in full, and settling twice counts once", () => {
+    const b = new Budget({ file: budgetFile(), capUsd: CAP, clock: fakeClock(NOON) });
+    const r = b.reserve(0.49);
+    r?.settle(0.51);
+    r?.settle(0.51);
+    expect(b.status()).toMatchObject({ spentUsd: 0.51, leftUsd: 0 });
+    expect(fits(b, 0)).toBe(false);
+  });
+
+  test("a reservation that can't be saved throws and sets nothing aside", () => {
+    const dir = mkdtempSync(join(tmpdir(), "forge-lab-budget-"));
+    const b = new Budget({ file: join(dir, "triage-budget.json"), capUsd: CAP, clock: fakeClock(NOON) });
+    chmodSync(dir, 0o500);
+    expect(() => b.reserve(0.3)).toThrow();
+    chmodSync(dir, 0o700);
+    expect(fits(b, 0.5)).toBe(true);
+  });
+
+  for (const pending of [{ x: -1 }, { x: "0.1" }, [0.1], 0.1])
+    test(`a broken set-aside amount (${JSON.stringify(pending)}) counts as fully spent`, () => {
+      const file = budgetFile();
+      writeFileSync(file, JSON.stringify({ day: "2026-11-07", spent_usd: 0, pending_usd: pending }));
+      expect(fits(new Budget({ file, capUsd: CAP, clock: fakeClock(NOON) }), 0)).toBe(false);
+    });
 });

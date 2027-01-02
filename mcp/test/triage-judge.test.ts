@@ -2,9 +2,10 @@
 // missing backend, budget exhaustion, concurrent reservations, normal and
 // invalid cost settlement, unwritable counter files, and billed vs transient errors.
 import { describe, expect, spyOn, test } from "bun:test";
-import { chmodSync, mkdtempSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import OpenAI from "openai";
 import { Budget } from "../src/triage/budget";
 import { BilledCallError, type Decide, type Judged, type Level, type Question } from "../src/triage/decide";
 import { createTriageJudge, type JudgeOutcome } from "../src/triage/judge";
@@ -35,6 +36,13 @@ function mockDecide(overrides: Partial<Decide> = {}) {
     ...overrides,
   };
   return { decide, estimates, scoreCalls, predicateCalls };
+}
+
+// Stands in for a disk that fills up during a call: the folder and the counter
+// file the reservation just made can no longer be written.
+function fillDisk(dir: string) {
+  chmodSync(join(dir, "triage-budget.json"), 0o400);
+  chmodSync(dir, 0o500);
 }
 
 describe("TriageJudge", () => {
@@ -164,7 +172,7 @@ describe("TriageJudge", () => {
     const { decide } = mockDecide({
       estimateUsd: () => 0.3,
       async score() {
-        if (mode === "transient") throw new Error("HTTP 503");
+        if (mode === "transient") throw new OpenAI.APIError(503, undefined, "down", undefined);
         if (mode === "billed") throw new BilledCallError("bad JSON", 0.25);
         return { answers: { C01: 3 }, costUsd: 0.1, ms: 1 };
       },
@@ -173,7 +181,11 @@ describe("TriageJudge", () => {
 
     // Transient error releases its $0.30 reservation and spends nothing.
     const transient = await judge.score("files", QUESTIONS, LEVELS);
-    expect(transient).toEqual({ ok: false, reason: "the decisions call failed: HTTP 503", costUsd: 0 });
+    expect(transient).toEqual({
+      ok: false,
+      reason: "the decisions call failed: HTTP 503 (the provider had an error)",
+      costUsd: 0,
+    });
     expect(judge.budgetView().spent_today_usd).toBe(0);
 
     // Billed error settles $0.25, leaving only $0.25 (not enough for another $0.30 estimate).
@@ -191,10 +203,13 @@ describe("TriageJudge", () => {
   test("disk-write failure during settle logs an error, counts spend in memory, and preserves the paid answer", async () => {
     const dir = mkdtempSync(join(tmpdir(), "forge-lab-judge-unwritable-"));
     const budget = new Budget({ file: join(dir, "triage-budget.json"), capUsd: 0.5, clock: fakeClock(NOON) });
-    const { decide } = mockDecide();
+    const { decide } = mockDecide({
+      async score() {
+        fillDisk(dir);
+        return { answers: { C01: 2.5 }, costUsd: 0.02, ms: 1 };
+      },
+    });
     const judge = createTriageJudge({ decide, budget });
-    // Read+execute without write: readSaved sees ENOENT (0 spent), then writeFileSync fails with EACCES.
-    chmodSync(dir, 0o500);
     const errorLog = spyOn(console, "error").mockImplementation(() => {});
     try {
       const outcome = await judge.score("files", QUESTIONS, LEVELS);
@@ -212,10 +227,12 @@ describe("TriageJudge", () => {
     const dir = mkdtempSync(join(tmpdir(), "forge-lab-judge-unwritable-"));
     const budget = new Budget({ file: join(dir, "triage-budget.json"), capUsd: 0.5, clock: fakeClock(NOON) });
     const { decide } = mockDecide({
-      predicate: () => Promise.reject(new BilledCallError("timed out", 0.04)),
+      async predicate() {
+        fillDisk(dir);
+        throw new BilledCallError("timed out", 0.04);
+      },
     });
     const judge = createTriageJudge({ decide, budget });
-    chmodSync(dir, 0o500);
     const errorLog = spyOn(console, "error").mockImplementation(() => {});
     try {
       const outcome = await judge.predicate("event", QUESTIONS);
@@ -228,4 +245,67 @@ describe("TriageJudge", () => {
       chmodSync(dir, 0o700);
     }
   });
+
+  test("nothing is sent when the reservation can't be saved", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "forge-lab-judge-unwritable-"));
+    const budget = new Budget({ file: join(dir, "triage-budget.json"), capUsd: 0.5, clock: fakeClock(NOON) });
+    const { decide, scoreCalls } = mockDecide();
+    chmodSync(dir, 0o500);
+    const errorLog = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const outcome = await createTriageJudge({ decide, budget }).score("files", QUESTIONS, LEVELS);
+      expect(outcome).toEqual({
+        ok: false,
+        reason: "the daily triage budget can't be saved, so nothing was sent to the judge",
+        costUsd: 0,
+      });
+      expect(scoreCalls).toHaveLength(0);
+      expect(errorLog).toHaveBeenCalledTimes(1);
+    } finally {
+      errorLog.mockRestore();
+      chmodSync(dir, 0o700);
+    }
+  });
+
+  test("the reservation is in the file before the backend is called, and gone once it's settled", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "forge-lab-judge-")), "triage-budget.json");
+    const onDisk = () => JSON.parse(readFileSync(file, "utf8")) as { spent_usd: number; pending_usd?: object };
+    let during: ReturnType<typeof onDisk> | undefined;
+    const { decide } = mockDecide({
+      async predicate() {
+        during = onDisk();
+        return { answers: { C01: 1 }, costUsd: 0.01, ms: 1 };
+      },
+    });
+    const budget = new Budget({ file, capUsd: 0.5, clock: fakeClock(NOON) });
+    await createTriageJudge({ decide, budget }).predicate("event", QUESTIONS);
+    expect(Object.values(during?.pending_usd ?? {})).toEqual([0.05]);
+    expect(onDisk()).toEqual({ day: "2026-11-07", spent_usd: 0.01 } as never);
+  });
+
+  // The SDK's message quotes the provider's error body, and a provider can quote
+  // the key. So can a runtime error about a header that holds a malformed key.
+  const MARK = "NEVER-SHOW-THIS";
+  const failures: [string, unknown, string][] = [
+    ["a 401", new OpenAI.APIError(401, { message: MARK }, MARK, new Headers({ "x-key": MARK })), "HTTP 401"],
+    ["a 429", new OpenAI.APIError(429, { message: MARK }, MARK, undefined), "HTTP 429"],
+    ["a failed connection", new OpenAI.APIConnectionError({ message: MARK }), "couldn't connect"],
+    ["a bad header", new TypeError(`Header 'authorization' has invalid value: 'Bearer ${MARK}'`), "couldn't be sent"],
+    ["a thrown string", MARK, "couldn't be sent"],
+  ];
+  for (const [name, error, shown] of failures)
+    test(`${name} is reported in fixed words, never the error's own text, and spends nothing`, async () => {
+      const { decide } = mockDecide({ predicate: () => Promise.reject(error) });
+      const judge = createTriageJudge({ decide, budget: tmpBudget(fakeClock(NOON), 0.5) });
+      const errorLog = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const outcome = await judge.predicate("event", QUESTIONS);
+        expect(JSON.stringify(outcome)).not.toContain(MARK);
+        expect(JSON.stringify(outcome)).toContain(shown);
+        expect(JSON.stringify(errorLog.mock.calls)).not.toContain(MARK);
+        expect(judge.budgetView().spent_today_usd).toBe(0);
+      } finally {
+        errorLog.mockRestore();
+      }
+    });
 });

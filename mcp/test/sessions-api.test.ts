@@ -52,3 +52,25 @@ test("an id can't climb to another API route", async () => {
   await expect(api.getSession("../agents/a1")).rejects.toThrow();
   expect(requests[0]).toBe("GET /api/v1/sessions/..%2Fagents%2Fa1");
 });
+
+// `mcpServers.list()` reads the slim list, not the one under /settings, which
+// includes each server's auth settings. It has no pages, so one request is all of it.
+test("the registered MCP servers come back as names and addresses only", async () => {
+  const url = "http://127.0.0.1:8791/mcp/sessions";
+  const asked: string[] = [];
+  const stub = Bun.serve({
+    hostname: HOST,
+    port: 0,
+    fetch: (req) => {
+      const { pathname, search } = new URL(req.url);
+      asked.push(`${req.method} ${pathname}${search}`);
+      return Response.json({ data: [{ name: "history", url, auth_status: { status: "authenticated" } }] });
+    },
+  });
+  try {
+    expect(await sdkSessionsApi(stub.url.origin).listMcpServers()).toEqual([{ name: "history", url }]);
+    expect(asked).toEqual(["GET /api/v1/mcp-servers"]);
+  } finally {
+    await stub.stop(true);
+  }
+});

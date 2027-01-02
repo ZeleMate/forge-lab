@@ -3,8 +3,8 @@
 // they execute, skip reserving before a call, or forget to settle/release after.
 
 import { errorText } from "@forge-lab/lib/errors";
-import type { Budget } from "./budget";
-import { BilledCallError, type Decide, type Judged, type Level, type Question } from "./decide";
+import type { Budget, Reservation } from "./budget";
+import { BilledCallError, type Decide, failureText, type Judged, type Level, type Question } from "./decide";
 
 // The daily budget snapshot in tool JSON, using the repo's snake_case wire format.
 export type BudgetView = {
@@ -43,7 +43,14 @@ export function createTriageJudge(deps: { decide: Decide | undefined; budget: Bu
   ): Promise<JudgeOutcome> {
     if (!decide) return unjudged("no triage backend: neither OPENAI_API_KEY nor OPENROUTER_API_KEY is set in mcp/.env");
     const estimateUsd = decide.estimateUsd(input, questions, levels);
-    const reserved = budget.reserve(estimateUsd);
+    let reserved: Reservation | undefined;
+    try {
+      reserved = budget.reserve(estimateUsd);
+    } catch (error) {
+      // A reservation that isn't saved would be forgotten by a restart, so nothing is sent.
+      console.error(`triage: couldn't save a reservation of $${estimateUsd}: ${errorText(error)}`);
+      return unjudged("the daily triage budget can't be saved, so nothing was sent to the judge");
+    }
     if (!reserved) {
       const s = budget.status();
       return unjudged(
@@ -66,7 +73,7 @@ export function createTriageJudge(deps: { decide: Decide | undefined; budget: Bu
       const judged = await call(decide);
       return { ok: true, answers: judged.answers, costUsd: settle(judged.costUsd) };
     } catch (error) {
-      const reason = `the ${decide.backend} call failed: ${errorText(error)}`;
+      const reason = `the ${decide.backend} call failed: ${failureText(error)}`;
       if (error instanceof BilledCallError) return unjudged(reason, settle(error.costUsd));
       reserved.release();
       return unjudged(reason);

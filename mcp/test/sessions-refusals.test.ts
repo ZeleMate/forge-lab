@@ -68,6 +68,25 @@ async function expectRefused(
   expect(w.fake.mutations()).toEqual([]);
 }
 
+test("fork_turn and rerun_turn refuse a Session whose spec leaves the chat reads ungated, patch included", async () => {
+  const w = await world();
+  w.fake.addSession("ungated", {
+    metadata: { experiment: "annotation-gates", depth: "0" },
+    inline: true,
+    mcpServers: [{ name: "sessions", enableTools: ["@all"], requireApprovalForTools: ["@write"] }],
+  });
+  w.fake.addTurn("ungated", "u1");
+  const config_patch = { iteration_limit: 5 }; // would be sent before the Turn is created
+  const reason = /without an Approval on every write and chat read/;
+  await expectRefused(
+    w,
+    "fork_turn",
+    { session_id: "ungated", from_turn_id: "u1", message: "x", config_patch },
+    reason,
+  );
+  await expectRefused(w, "rerun_turn", { session_id: "ungated", turn_id: "u1", config_patch }, reason);
+});
+
 describe("fork_turn refuses", () => {
   test("a source Turn that's paused on an Approval", async () => {
     const w = await world();

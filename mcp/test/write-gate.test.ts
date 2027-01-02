@@ -2,9 +2,10 @@
 // that a background replay is still filling. Each used to pass its checks,
 // because no Turn was running at the moment it looked.
 import { beforeAll, describe, expect, test } from "bun:test";
+import { createApp } from "../src/app";
 import { WriteGate } from "../src/sessions/write-gate";
 import type { SourceSnapshot } from "../src/source/snapshot";
-import { call, connect, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
+import { call, connect, connectTo, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
 
 let source: SourceSnapshot;
@@ -45,6 +46,29 @@ test("two forks of one Session at once: one starts, the other sees its running T
   expect(results.map((r) => r.isError).sort()).toEqual([false, true]);
   // The refused one changed nothing: not even the spec the running Turn uses.
   expect(fake.mutations().map((c) => c.method)).toEqual(["updateSession", "createTurn"]);
+});
+
+test("forks of one Session from four connections at once: one starts", async () => {
+  const fake = new FakeSessionsApi();
+  fake.finishCreatedTurnsAs = "running";
+  fake.addSession("exp", { metadata: { experiment: "compaction", depth: "0" }, inline: true });
+  fake.addTurn("exp", "e1");
+  const app = createApp(testDeps(source, { api: fake }));
+  // Each connection belongs to its own Session, as two Cartographer chats' would.
+  const clients = await Promise.all(
+    ["a", "b", "c", "d"].map(async (id) => {
+      const { client, mcpSessionId } = await connectTo(app.fetch, "sessions");
+      fake.addSession(id);
+      fake.addTurn(id, `${id}1`, { status: "running" });
+      fake.addMcpInitialize(`${id}1`, mcpSessionId ?? "");
+      return client;
+    }),
+  );
+  const results = await Promise.all(
+    clients.map((c) => call(c, "fork_turn", { session_id: "exp", from_turn_id: "e1", message: "go" })),
+  );
+  expect(results.filter((r) => !r.isError)).toHaveLength(1);
+  expect(fake.mutations().map((c) => c.method)).toEqual(["createTurn"]);
 });
 
 test("a write that throws doesn't block the next one, and other Sessions don't wait", async () => {

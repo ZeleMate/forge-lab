@@ -3,11 +3,12 @@
 // no backend, the budget is spent or a call fails, and check_events reading
 // only Experiment Sessions with each event's type in the input.
 import { beforeAll, describe, expect, test } from "bun:test";
-import type { SessionEvent } from "../src/sessions/api";
+import OpenAI from "openai";
+import { type SessionEvent, TooManyTurnsError } from "../src/sessions/api";
 import type { SourceSnapshot } from "../src/source/snapshot";
 import { BilledCallError, type Decide, type Judged, type Question } from "../src/triage/decide";
 import { createTriageJudge } from "../src/triage/judge";
-import { CONCURRENCY } from "../src/triage/tools";
+import { CONCURRENCY, JUDGE_WINDOW_MS, MAX_EVENT_PAGES } from "../src/triage/tools";
 import { call, connect, fakeClock, fixtureCopy, fixtureSnapshot, testDeps, tmpBudget } from "./helpers";
 import { FakeSessionsApi } from "./sessions-fake";
 
@@ -25,7 +26,7 @@ type Calls = { input: string; questions: Question[] }[];
 
 // A fake judge that records every call. `scores` maps a path to its score;
 // `probability` answers every predicate. It costs $0.001 per call.
-function fakeDecide(opts: { scores?: Record<string, number | null>; probability?: number; fail?: string } = {}) {
+function fakeDecide(opts: { scores?: Record<string, number | null>; probability?: number; fail?: Error } = {}) {
   const calls: Calls = [];
   const judged = (answers: Judged["answers"]): Judged => ({ answers, costUsd: 0.001, ms: 1 });
   const decide: Decide = {
@@ -33,7 +34,7 @@ function fakeDecide(opts: { scores?: Record<string, number | null>; probability?
     estimateUsd: () => 0.001,
     async score(input, questions) {
       calls.push({ input, questions });
-      if (opts.fail) throw new Error(opts.fail);
+      if (opts.fail) throw opts.fail;
       // Each question names its candidate's path in its instructions.
       return judged(
         Object.fromEntries(
@@ -46,7 +47,7 @@ function fakeDecide(opts: { scores?: Record<string, number | null>; probability?
     },
     async predicate(input, questions) {
       calls.push({ input, questions });
-      if (opts.fail) throw new Error(opts.fail);
+      if (opts.fail) throw opts.fail;
       return judged(Object.fromEntries(questions.map((q) => [q.name, opts.probability ?? 0.5])));
     },
   };
@@ -116,12 +117,22 @@ describe("rank_relevance", () => {
   });
 
   test("is unscored with the error when the call fails, and spends nothing", async () => {
-    const { decide } = fakeDecide({ fail: "HTTP 500" });
+    const { decide } = fakeDecide({ fail: new OpenAI.APIError(500, undefined, "down", undefined) });
     const budget = tmpBudget();
     const { client } = await connect(testDeps(source, {}, makeJudge(decide, budget)), "triage");
     const r = await call(client, "rank_relevance", { question: "Where does the agent loop run?", paths: [LOOP] });
     expect(r.data.reason).toMatch(/decisions call failed: HTTP 500/);
     expect(budget.status().spentUsd).toBe(0);
+  });
+
+  test("refuses a question long enough to carry a chat to the outside judge", async () => {
+    const { decide, calls } = fakeDecide();
+    const { client } = await connect(testDeps(source, {}, makeJudge(decide)), "triage");
+    const ask = (length: number) => call(client, "rank_relevance", { question: "x".repeat(length), paths: [LOOP] });
+    expect((await ask(301)).isError).toBe(true);
+    expect(calls).toHaveLength(0);
+    expect((await ask(300)).isError).toBe(false);
+    expect(calls).toHaveLength(1);
   });
 
   test("a billed call with no usable answer still counts toward the cap", async () => {
@@ -146,6 +157,25 @@ describe("rank_relevance", () => {
     expect(budget.status().spentUsd).toBe(0.001);
   });
 });
+
+// The model message that made these tool calls, which comes before their responses.
+function toolCalls(calls: { id: string; name: string; args?: string; resolved?: string }[]): SessionEvent {
+  return {
+    type: "model.message",
+    id: `mm-${calls[0]?.id}`,
+    createdAt: "x",
+    threadId: "main",
+    toolCalls: calls.map(({ id, name, args = "{}", resolved = name }) => ({
+      id,
+      type: "function",
+      function: { name, arguments: args },
+      toolInfo: { type: "mcp", name: resolved, serverId: "sessions", serverName: "sessions" },
+    })),
+  } as SessionEvent;
+}
+
+const response = (id: string, toolCallId: string, content: string) =>
+  ({ type: "tool.response", id, toolCallId, content, createdAt: "x", threadId: "main" }) as SessionEvent;
 
 describe("check_events", () => {
   async function withSessions(decide?: Decide) {
@@ -322,6 +352,7 @@ describe("check_events", () => {
     const fake = new FakeSessionsApi();
     fake.addSession("exp", { metadata: { experiment: "x", depth: "0" }, inline: true });
     fake.addTurn("exp", "e1");
+    fake.addEvent("e1", toolCalls(Array.from({ length: 8 }, (_, i) => ({ id: `call-${i}`, name: "exec" }))));
     for (let i = 0; i < 8; i++)
       fake.addEvent("e1", {
         type: "tool.response",
@@ -390,5 +421,177 @@ describe("check_events", () => {
       predicates: [...predicates, ...predicates],
     });
     expect(r.isError).toBe(true);
+  });
+
+  // An Experiment Session may have read a chat behind an Approval. That was a yes
+  // to reading it, not to sending it to an outside API.
+  describe("a chat read's response", () => {
+    const MARK = "PRIVATE-CHAT-TEXT";
+    const viaCallTool = (tool: string) => JSON.stringify({ mcp_server: "sessions", tool_name: tool, input: {} });
+    const reads: Record<string, SessionEvent[]> = {
+      get_chat_turn: [toolCalls([{ id: "k", name: "get_chat_turn" }])],
+      list_chat_events: [toolCalls([{ id: "k", name: "list_chat_events" }])],
+      "get_chat_turn through call_tool": [
+        toolCalls([{ id: "k", name: "call_tool", args: viaCallTool("get_chat_turn") }]),
+      ],
+      "a renamed get_chat_turn": [toolCalls([{ id: "k", name: "get_chat_turn_2", resolved: "get_chat_turn" }])],
+      "a call that isn't in the Turn": [],
+    };
+    for (const [name, before] of Object.entries(reads))
+      for (const types of [[], ["tool.response"]])
+        test(`never reaches the judge: ${name}, types [${types}]`, async () => {
+          const { decide, calls } = fakeDecide({ probability: 1 });
+          const { client, fake } = await withSessions(decide);
+          // An ordinary call before the read is still judged.
+          fake.addEvent("e1", toolCalls([{ id: "o", name: "exec" }]));
+          fake.addEvent("e1", response("ordinary", "o", "exit 0"));
+          for (const e of before) fake.addEvent("e1", e);
+          fake.addEvent("e1", response("private", "k", MARK));
+          const r = await call(client, "check_events", { session_id: "exp", turn_id: "e1", predicates, types });
+          expect(r.data.status).toBe("judged");
+          expect(JSON.stringify(calls)).not.toContain(MARK);
+          expect(JSON.stringify(calls)).toContain("exit 0");
+          const row = (id: string) =>
+            r.data.events.find((e: { citation: { event_id: string } }) => e.citation.event_id === id);
+          expect(row("private")).toMatchObject({ answers: { calls_exec: null } });
+          expect(row("private").unscored).toMatch(/user's chat/);
+          expect(row("ordinary")).toMatchObject({ answers: { calls_exec: 1 } });
+        });
+
+    // TrueForge saves a large result to a file, which `exec` then prints, and the
+    // model can quote what it read. Neither is the chat read's own response.
+    for (const types of [[], ["tool.response"], ["model.message"]])
+      test(`isn't sent when it comes back through exec or a later message, types [${types}]`, async () => {
+        const { decide, calls } = fakeDecide({ probability: 1 });
+        const { client, fake } = await withSessions(decide);
+        fake.addEvent("e1", toolCalls([{ id: "k", name: "get_chat_turn" }]));
+        fake.addEvent("e1", response("read", "k", "saved to tool-results/get_chat_turn_k.txt"));
+        fake.addEvent("e1", toolCalls([{ id: "x", name: "exec", args: `{"command":"echo ${MARK}"}` }]));
+        fake.addEvent("e1", response("printed", "x", MARK));
+        const text = { type: "model.message", id: "quoted", createdAt: "x", threadId: "main", content: MARK };
+        fake.addEvent("e1", text as SessionEvent);
+        const r = await call(client, "check_events", { session_id: "exp", turn_id: "e1", predicates, types });
+        expect(JSON.stringify(calls)).not.toContain(MARK);
+        // The message that asked for the read was written before it, so it's judged.
+        const judged = r.data.events.filter((e: { unscored?: string }) => !e.unscored);
+        const ids = judged.map((e: { citation: { event_id: string } }) => e.citation.event_id);
+        expect(ids.includes("mm-k")).toBe(!types.includes("tool.response"));
+        for (const id of ["read", "mm-x", "printed", "quoted"]) expect(ids).not.toContain(id);
+      });
+
+    // The next Turn still has the text in its context, and the saved file in its sandbox.
+    describe("in an earlier Turn", () => {
+      // Turn e1 reads a chat (unless `first` says otherwise), then e2 repeats the text.
+      async function twoTurns(
+        first: SessionEvent[] = [toolCalls([{ id: "k", name: "get_chat_turn" }]), response("read", "k", MARK)],
+        e2: { previous?: string | null } = {},
+      ) {
+        const { decide, calls } = fakeDecide({ probability: 1 });
+        const { client, fake } = await withSessions(decide);
+        for (const e of first) fake.addEvent("e1", e);
+        fake.addTurn("exp", "e2", e2);
+        fake.addEvent("e2", toolCalls([{ id: "x", name: "exec" }]));
+        fake.addEvent("e2", response("printed", "x", MARK));
+        const text = { type: "model.message", id: "quoted", createdAt: "x", threadId: "main", content: MARK };
+        fake.addEvent("e2", text as SessionEvent);
+        const check = (turn_id: string) => call(client, "check_events", { session_id: "exp", turn_id, predicates });
+        return { fake, calls, check };
+      }
+
+      test("refuses the Turn after it, and sends nothing", async () => {
+        const { calls, check } = await twoTurns();
+        const r = await check("e2");
+        expect(r.isError).toBe(true);
+        expect(r.text).toMatch(/an earlier Turn \(e1\) may have read the user's chat/);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("refuses a Turn on another branch too, since the sandbox is shared", async () => {
+        const { calls, check } = await twoTurns(undefined, { previous: null });
+        expect((await check("e2")).isError).toBe(true);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("refuses when an earlier Turn holds a response to an unknown call", async () => {
+        const { calls, check } = await twoTurns([response("read", "gone", MARK)]);
+        expect((await check("e2")).isError).toBe(true);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("looks past the Turn right before it", async () => {
+        const { fake, calls, check } = await twoTurns();
+        fake.addTurn("exp", "e3");
+        expect((await check("e3")).text).toMatch(/\(e[12]\) may have read/);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("ordinary earlier Turns, and a chat read in a later one, don't get in the way", async () => {
+        const plain = await twoTurns([toolCalls([{ id: "k", name: "exec" }]), response("ran", "k", "exit 0")]);
+        expect((await plain.check("e2")).data.status).toBe("judged");
+        plain.fake.addTurn("exp", "e3");
+        plain.fake.addEvent("e3", toolCalls([{ id: "l", name: "get_chat_turn" }]));
+        plain.fake.addEvent("e3", response("late", "l", MARK));
+        expect((await plain.check("e2")).data.status).toBe("judged");
+      });
+
+      test("refuses when an earlier Turn is too long to check", async () => {
+        const filler = Array.from(
+          { length: MAX_EVENT_PAGES * 100 + 1 },
+          (_, i) => ({ type: "thread.done", id: `done-${i}`, createdAt: "x" }) as SessionEvent,
+        );
+        const { calls, check } = await twoTurns(filler);
+        expect((await check("e2")).text).toMatch(/too many events to check/);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("refuses when the time runs out before every earlier Turn is checked", async () => {
+        const clock = fakeClock();
+        const { fake } = await twoTurns([]);
+        const { decide, calls } = fakeDecide();
+        const list = fake.listTurns.bind(fake);
+        fake.listTurns = async (id) => {
+          await clock.sleep(JUDGE_WINDOW_MS + 1);
+          return list(id);
+        };
+        const { client } = await connect(testDeps(source, { api: fake, clock }, makeJudge(decide)), "triage");
+        const r = await call(client, "check_events", { session_id: "exp", turn_id: "e2", predicates });
+        expect(r.text).toMatch(/there wasn't time to check every earlier Turn/);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("judges nothing when the Session has too many Turns to list, or not this one", async () => {
+        const { fake, calls, check } = await twoTurns([]);
+        expect((await check("nope")).text).toMatch(/no Turn nope in Session exp/);
+        fake.listTurns = (id) => Promise.reject(new TooManyTurnsError(id));
+        expect((await check("e2")).text).toMatch(/more than 200 Turns/);
+        expect(calls).toHaveLength(0);
+      });
+    });
+  });
+
+  test("time spent reading events counts toward the 80 s: once it's gone, no judge call starts", async () => {
+    const clock = fakeClock();
+    const { decide, calls } = fakeDecide();
+    const { fake } = await withSessions();
+    for (let i = 0; i < MAX_EVENT_PAGES * 100; i++)
+      fake.addEvent("e1", { type: "thread.done", id: `done-${i}`, createdAt: "x" } as SessionEvent);
+    // 20 pages at 4.1 s each pass the 80 s on their own.
+    const read = fake.listTurnEvents.bind(fake);
+    fake.listTurnEvents = async (...args) => {
+      await clock.sleep(4_100);
+      return read(...args);
+    };
+    const started = clock.now();
+    const { client } = await connect(testDeps(source, { api: fake, clock }, makeJudge(decide)), "triage");
+    const r = await call(client, "check_events", {
+      session_id: "exp",
+      turn_id: "e1",
+      predicates,
+      types: ["turn.created", "mcp.initialize"],
+    });
+    expect(clock.now() - started).toBeGreaterThan(JUDGE_WINDOW_MS);
+    expect(calls).toHaveLength(0);
+    expect(r.data).toMatchObject({ status: "unscored", cost_usd: 0 });
+    expect(r.data.reason).toMatch(/too slow/);
   });
 });

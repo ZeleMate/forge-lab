@@ -7,7 +7,15 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 // Inline `type` marks imports that vanish when types are stripped at runtime.
-import { type Identifier, Node, Project, type SourceFile, ts } from "ts-morph";
+import {
+  type FileSystemHost,
+  type Identifier,
+  InMemoryFileSystemHost,
+  Node,
+  Project,
+  type SourceFile,
+  ts,
+} from "ts-morph";
 
 // The two packages that hold the harness internals.
 export const HARNESS_PACKAGES = ["packages/trueforge", "packages/trueforge-core"] as const;
@@ -106,10 +114,62 @@ function workspacePaths(root: string): Record<string, string[]> {
   return paths;
 }
 
+// ts-morph's file system, confined to the Source Snapshot. TypeScript opens files
+// on its own while it resolves imports, `/// <reference>` comments and symlinks,
+// so checking the tools' path arguments isn't enough: anything whose real path is
+// outside the root doesn't exist here. The index only reads, so the methods that
+// change files are refused.
+function confinedFileSystem(root: string): FileSystemHost {
+  const real = new Project({ skipAddingFilesFromTsConfig: true }).getFileSystem();
+  const inside = (path: string): boolean => {
+    try {
+      return within(root, realpathSync(path));
+    } catch {
+      return false; // it doesn't exist, or can't be opened
+    }
+  };
+  // A file outside is looked up in an empty file system instead, which fails the way
+  // ts-morph expects of a missing file; any other error would fail every type query.
+  const nowhere = new InMemoryFileSystemHost();
+  const fileSystemFor = (path: string): FileSystemHost => (inside(path) ? real : nowhere);
+  // A function returning `never` can stand in for a method of any return type.
+  const readOnly = (): never => {
+    throw new Error("the Source Snapshot is read-only");
+  };
+  return {
+    isCaseSensitive: () => real.isCaseSensitive(),
+    getCurrentDirectory: () => root,
+    realpathSync: (path) => (inside(path) ? real.realpathSync(path) : path),
+    fileExistsSync: (path) => inside(path) && real.fileExistsSync(path),
+    directoryExistsSync: (path) => inside(path) && real.directoryExistsSync(path),
+    readFileSync: (path, encoding) => fileSystemFor(path).readFileSync(path, encoding),
+    // Empty, not an error: ts-morph may walk into a linked folder while it builds
+    // the index, and one bad link mustn't stop the server.
+    readDirSync: (path) => (inside(path) ? real.readDirSync(path).filter((entry) => inside(entry.name)) : []),
+    globSync: (patterns) => real.globSync(patterns).filter(inside),
+    // `async` turns a throw into a rejected promise, as these methods' callers expect.
+    fileExists: async (path) => inside(path) && real.fileExists(path),
+    directoryExists: async (path) => inside(path) && real.directoryExists(path),
+    readFile: async (path, encoding) => fileSystemFor(path).readFile(path, encoding),
+    glob: async (patterns) => (await real.glob(patterns)).filter(inside),
+    delete: async () => readOnly(),
+    deleteSync: readOnly,
+    writeFile: async () => readOnly(),
+    writeFileSync: readOnly,
+    mkdir: async () => readOnly(),
+    mkdirSync: readOnly,
+    move: async () => readOnly(),
+    moveSync: readOnly,
+    copy: async () => readOnly(),
+    copySync: readOnly,
+  };
+}
+
 // One Project over an explicit file list: no tsconfig graph, no dependency walk,
 // and no diagnostics (`getPreEmitDiagnostics` would type-check all of it).
 function buildProject(root: string): Project {
   const project = new Project({
+    fileSystem: confinedFileSystem(root),
     skipAddingFilesFromTsConfig: true,
     skipFileDependencyResolution: true,
     compilerOptions: {
@@ -129,10 +189,6 @@ function buildProject(root: string): Project {
     },
   });
   for (const pkg of HARNESS_PACKAGES) project.addSourceFilesAtPaths(join(root, pkg, "src/**/*.ts"));
-  // The glob follows symlinks; drop any file whose real path lives outside the root.
-  for (const file of project.getSourceFiles()) {
-    if (!within(root, realpathSync(file.getFilePath()))) project.removeSourceFile(file);
-  }
   return project;
 }
 

@@ -4,16 +4,17 @@
 //
 // One `createSessionPolicy` per MCP connection shares the cached own-Session
 // lookup across reads and writes, runs every write check in one fixed order
-// (caller -> Turn id -> source Turn -> target classification & replay gate),
+// (caller -> Turn id -> source Turn -> target classification, replay gate & Approval gates),
 // and returns a discriminated union (`{ ok: true, ... } | { ok: false, refusal }`)
 // so callers cannot confuse a refusal with an allowed action. Read-only callers
 // (like the triage server) use `createReadPolicy`, which exposes no write methods
 // and cannot bypass `WriteGate`.
 
 import { decodeExperimentTags, encodeExperimentTags } from "@forge-lab/lib/experiment-tags";
+import { PORTS } from "@forge-lab/lib/ports";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { refuse } from "../result";
-import { type Metadata, type Session, type SessionsApi, TooManyTurnsError, type Turn } from "./api";
+import { type AgentSpec, type Metadata, type Session, type SessionsApi, TooManyTurnsError, type Turn } from "./api";
 import { CHAT_READ_TOOLS } from "./shared";
 import { findSession, isPaused, isRunning, legacyRequiredActions } from "./turns";
 import type { WriteGate } from "./write-gate";
@@ -310,6 +311,57 @@ function inPlaceRefusal(
   return undefined;
 }
 
+// The gates an attachment of this sessions server needs before a write may start
+// a Turn in its Session: every write tool (by annotation) and both chat reads (by name).
+const REQUIRED_GATES = ["@write", "@destructive", ...CHAT_READ_TOOLS] as const;
+// What TrueForge applies when an attachment names no gates: the chat reads stay open.
+const DEFAULT_GATES = ["@write", "@destructive"];
+
+// `NonNullable<T>` drops `undefined` from an optional field's type, and `[number]` takes one element's type.
+type McpAttachment = NonNullable<AgentSpec["mcpServers"]>[number];
+
+function asksForApproval(attachment: McpAttachment): boolean {
+  const gates: readonly string[] = attachment.requireApprovalForTools ?? DEFAULT_GATES;
+  return gates.includes("@all") || REQUIRED_GATES.every((gate) => gates.includes(gate));
+}
+
+// Whether a registered MCP server is this one, whatever it's called. Only the
+// port and path are compared, not the host: 127.0.0.1 has many spellings, and a
+// wrong match only refuses a write.
+function isSessionsServer(url: string): boolean {
+  // `URL.parse` returns null for a malformed URL instead of throwing.
+  const parsed = URL.parse(url);
+  return parsed?.port === String(PORTS.mcp) && parsed.pathname.replace(/\/+$/, "") === "/mcp/sessions";
+}
+
+// A Turn started in a Session runs on that Session's own spec. If its copy of
+// the sessions server doesn't ask for Approvals, the one Approval for the fork
+// would also let the forked Turn read any chat, and list_events would hand the
+// text back. So such a Session isn't written to. A name that isn't registered
+// could be any server, so it's refused as well. If the spec or the server list
+// can't be read, this throws and nothing is written.
+async function gatesRefusal(api: SessionsApi, session: Session): Promise<Refused | undefined> {
+  const spec = session.agent.type === "inline" ? session.agent.spec : await api.getAgentSpec(session.agent.id);
+  const ungated = (spec.mcpServers ?? []).filter((attachment) => !asksForApproval(attachment));
+  if (!ungated.length) return undefined;
+  const registered = new Map((await api.listMcpServers()).map((server) => [server.name, server.url]));
+  const hint = `an Experiment Session whose spec gates ${REQUIRED_GATES.join(", ")}`;
+  for (const { name } of ungated) {
+    const url = registered.get(name);
+    if (name === "sessions" || (url !== undefined && isSessionsServer(url)))
+      return refused(
+        `Session ${session.id}'s spec attaches the sessions server (as ${name}) without an Approval on every write and chat read, so a Turn there could read the user's chats unasked`,
+        hint,
+      );
+    if (url === undefined)
+      return refused(
+        `Session ${session.id}'s spec attaches an MCP server that isn't registered (${name}) without an Approval on every write and chat read, so I can't rule out that it's the sessions server`,
+        hint,
+      );
+  }
+  return undefined;
+}
+
 // Shared caller lookup and read/judge checks; write policies build on top of
 // this so reads and writes share one cached own-Session lookup per connection.
 function createReadSide(api: SessionsApi, mcpSessionId?: string) {
@@ -447,10 +499,11 @@ export function createSessionPolicy(
     if (!source) return refused(`no Turn ${turnId} in Session ${sessionId}`, "get_turn for the ids");
     const badSource = checkSourceTurn(source);
     if (badSource) return badSource;
-    // 4. Target Session policy (and active-replay gate for in-place writes).
+    // 4. Target Session policy (and, for in-place writes, the active-replay gate
+    // and the target's own Approval gates).
     const target = await classify(api, session);
     if (action === "fork" && target.kind === "chat") {
-      const blocked = replayRefusal(target, own.caller);
+      const blocked = replayRefusal(target, own.caller) ?? (await gatesRefusal(api, session));
       if (blocked) return blocked;
       return {
         ok: true,
@@ -476,7 +529,7 @@ export function createSessionPolicy(
         `Session ${session.id} is still replaying`,
         "wait until its `replay` tag is done, or cancel_session it first",
       );
-    return { ok: true, mode: "in-place", session, turns, source };
+    return (await gatesRefusal(api, session)) ?? { ok: true, mode: "in-place", session, turns, source };
   }
 
   async function authorizeCancel(

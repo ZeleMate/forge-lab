@@ -5,6 +5,7 @@
 // The MCP-level tests (sessions-refusals, sessions-tools, write-gate,
 // triage-tools) stay the end-to-end net.
 import { describe, expect, test } from "bun:test";
+import { PORTS } from "@forge-lab/lib/ports";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import {
   createReadPolicy,
@@ -13,7 +14,7 @@ import {
   mayHoldChat,
   type PolicyDecision,
 } from "../src/sessions/access";
-import { type Metadata, type SessionEvent, TooManyTurnsError } from "../src/sessions/api";
+import { type AgentSpec, type Metadata, type SessionEvent, TooManyTurnsError } from "../src/sessions/api";
 import { WriteGate } from "../src/sessions/write-gate";
 import { FakeSessionsApi } from "./sessions-fake";
 
@@ -483,6 +484,112 @@ describe("authorizeTurnWrite", () => {
       await unverified.policy.authorizeTurnWrite("chat", "c2", "fork", "own"),
       /^refused: I'm running at depth 1 \(assumed, since I couldn't confirm my Session\), so a new Experiment Session would be depth 2/,
     );
+  });
+});
+
+// One approved fork must not start a Turn that reads the user's chats unasked.
+describe("the target's own Approval gates", () => {
+  const FULL = ["@write", "@destructive", "get_chat_turn", "list_chat_events"];
+  type Attachments = NonNullable<AgentSpec["mcpServers"]>;
+
+  function targetWith(mcpServers: Attachments) {
+    const w = world();
+    w.fake.addSession("target", { metadata: { experiment: "x", depth: "0" }, inline: true, mcpServers });
+    w.fake.addTurn("target", "t1");
+    return w;
+  }
+  const attach = (name: string, gates: string[] | undefined): Attachments => [
+    { name, enableTools: ["@all"], ...(gates ? { requireApprovalForTools: gates } : {}) },
+  ];
+
+  const weak: (string[] | undefined)[] = [
+    undefined, // TrueForge's default, which gates writes but not the chat reads
+    [],
+    ["@write"],
+    ["@destructive"],
+    ["@write", "@destructive"],
+    // Each of the four missing in turn.
+    ...FULL.map((gate) => FULL.filter((g) => g !== gate)),
+  ];
+  for (const gates of weak)
+    test(`refuses fork and re-run when they are ${JSON.stringify(gates) ?? "unset"}`, async () => {
+      const { policy } = targetWith(attach("sessions", gates));
+      for (const action of ["fork", "re-run"] as const)
+        expectRefused(
+          // The overloads take one literal each, so the union is narrowed by hand.
+          await (action === "fork"
+            ? policy.authorizeTurnWrite("target", "t1", "fork")
+            : policy.authorizeTurnWrite("target", "t1", "re-run")),
+          /^refused: Session target's spec attaches the sessions server \(as sessions\) without an Approval/,
+        );
+    });
+
+  for (const gates of [FULL, ["@all"], [...FULL].reverse()])
+    test(`allows fork and re-run when they are ${JSON.stringify(gates)}`, async () => {
+      const { policy } = targetWith(attach("sessions", gates));
+      expect((await policy.authorizeTurnWrite("target", "t1", "fork")).ok).toBe(true);
+      expect((await policy.authorizeTurnWrite("target", "t1", "re-run")).ok).toBe(true);
+    });
+
+  for (const url of [
+    `http://127.0.0.1:${PORTS.mcp}/mcp/sessions`,
+    `http://localhost:${PORTS.mcp}/mcp/sessions/`,
+    `http://127.1:${PORTS.mcp}/mcp/sessions?x=1`,
+  ])
+    test(`knows the sessions server under another name by its address, ${url}`, async () => {
+      const { fake, policy } = targetWith(attach("history", ["@write", "@destructive"]));
+      fake.mcpServers.push({ name: "history", url });
+      expectRefused(await policy.authorizeTurnWrite("target", "t1", "fork"), /\(as history\) without an Approval/);
+    });
+
+  test("a second, weaker attachment is refused next to a gated one", async () => {
+    const { fake, policy } = targetWith([...attach("sessions", FULL), ...attach("history", [])]);
+    fake.mcpServers.push({ name: "history", url: `http://127.0.0.1:${PORTS.mcp}/mcp/sessions` });
+    expectRefused(await policy.authorizeTurnWrite("target", "t1", "fork"), /as history/);
+  });
+
+  test("refuses an under-gated server whose name isn't registered, and allows a gated one", async () => {
+    const ungated = targetWith([...attach("source", []), ...attach("gone", ["@write", "@destructive"])]);
+    for (const write of [
+      ungated.policy.authorizeTurnWrite("target", "t1", "fork"),
+      ungated.policy.authorizeTurnWrite("target", "t1", "re-run"),
+    ])
+      expectRefused(await write, /attaches an MCP server that isn't registered \(gone\) without an Approval/);
+    const gated = targetWith(attach("gone", FULL));
+    expect((await gated.policy.authorizeTurnWrite("target", "t1", "fork")).ok).toBe(true);
+  });
+
+  test("other servers need no chat-read gates", async () => {
+    const { policy } = targetWith([...attach("source", []), ...attach("triage", undefined)]);
+    expect((await policy.authorizeTurnWrite("target", "t1", "fork")).ok).toBe(true);
+  });
+
+  test("a Session on a named Agent is judged by that Agent's spec", async () => {
+    const { fake, policy } = world();
+    fake.addSession("named", { metadata: { experiment: "x", depth: "0" } });
+    fake.addTurn("named", "n1");
+    expect((await policy.authorizeTurnWrite("named", "n1", "fork")).ok).toBe(true);
+    const spec = await fake.getAgentSpec("agent-cartographer");
+    fake.getAgentSpec = async () => ({ ...spec, mcpServers: attach("sessions", []) });
+    expectRefused(await policy.authorizeTurnWrite("named", "n1", "fork"), /without an Approval/);
+  });
+
+  test("a server list that can't be read stops the write", async () => {
+    const { fake, policy } = targetWith(attach("history", []));
+    fake.listMcpServers = () => Promise.reject(new Error("down"));
+    await expect(policy.authorizeTurnWrite("target", "t1", "fork")).rejects.toThrow("down");
+  });
+
+  test("refuses forking a Chat Session whose spec has weak sessions gates", async () => {
+    const { fake, policy } = world();
+    const spec = await fake.getAgentSpec("agent-cartographer");
+    fake.getAgentSpec = async () => ({ ...spec, mcpServers: attach("sessions", ["@write"]) });
+    expectRefused(await policy.authorizeTurnWrite("chat", "c2", "fork"), /without an Approval/);
+  });
+
+  test("cancelling such a Session still works, since it starts nothing", async () => {
+    const { policy } = targetWith(attach("sessions", []));
+    expect((await policy.authorizeCancel("target")).ok).toBe(true);
   });
 });
 

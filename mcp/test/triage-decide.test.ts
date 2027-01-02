@@ -2,7 +2,7 @@
 // responses in each API's shape: Decisions answers are read by name, ranked by
 // `score` (never `confidence`), and priced by input tokens; gpt-oss answers are
 // mapped from labels and booleans to the same numbers.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import OpenAIClient from "openai";
 import {
   BilledCallError,
@@ -13,7 +13,9 @@ import {
   gptOssDecide,
   parseDecision,
 } from "../src/triage/decide";
+import { createTriageJudge } from "../src/triage/judge";
 import { LEVELS } from "../src/triage/tools";
+import { tmpBudget } from "./helpers";
 
 // A Decisions response in the API's shape. `confidence` runs against `score`
 // on purpose: a parser that read it would rank C02 first.
@@ -167,6 +169,23 @@ describe("decisionsDecide", () => {
     });
   });
 
+  test("an incomplete usage is charged the estimate, not $0", async () => {
+    for (const usage of [undefined, {}, { input_tokens: 5 }, { output_tokens: 0 }]) {
+      const decide = decisionsDecide(fakeClient({ ...RESPONSE, usage }));
+      const budget = tmpBudget();
+      const outcome = await createTriageJudge({ decide, budget }).predicate("input", ASK);
+      expect(outcome).toMatchObject({ ok: false, costUsd: decide.estimateUsd("input", ASK) });
+      expect(budget.status().spentUsd).toBeCloseTo(outcome.costUsd, 12);
+    }
+  });
+
+  // The API documents no such parameter, and it doesn't charge for output.
+  test("sends no output bound", async () => {
+    const seen: object[] = [];
+    await decisionsDecide(fakeClient(RESPONSE, seen)).predicate("input", ASK);
+    expect(Object.keys(seen[0] ?? {}).sort()).toEqual(["input", "model", "questions"]);
+  });
+
   test("sends predicates without levels", async () => {
     const seen: unknown[] = [];
     await decisionsDecide(fakeClient(RESPONSE, seen)).predicate("input", [{ name: "calls_exec", instructions: "x" }]);
@@ -207,6 +226,43 @@ describe("gptOssDecide", () => {
     const decide = gptOssDecide(fakeClient({ choices: [{ message: { content: null } }] }));
     await expect(decide.predicate("input", [{ name: "x", instructions: "a" }])).rejects.toThrow(/no content/);
   });
+
+  // `{}` and a lone count used to price the missing counts at 0, so the call looked free.
+  const PRICED = { prompt_tokens: 100, completion_tokens: 10 };
+  const TOKENS_USD = 100 * (0.018 / 1e6) + 10 * (0.09 / 1e6);
+  const usages: [string, unknown, number | undefined][] = [
+    ["no usage", undefined, undefined],
+    ["a null usage", null, undefined],
+    ["an empty usage", {}, undefined],
+    ["only prompt_tokens", { prompt_tokens: 100 }, undefined],
+    ["only completion_tokens", { completion_tokens: 10 }, undefined],
+    ["a negative cost", { ...PRICED, cost: -1 }, undefined],
+    ["both counts", PRICED, TOKENS_USD],
+    ["a null cost with both counts", { ...PRICED, cost: null }, TOKENS_USD],
+    ["a cost of 0", { cost: 0 }, 0],
+    ["a cost next to the counts", { ...PRICED, cost: 0.3 }, 0.3],
+  ];
+  for (const [name, usage, costUsd] of usages)
+    for (const content of ['{"x":true}', "not json"])
+      test(`${name}, answer ${content}: charged ${costUsd ?? "the estimate"}`, async () => {
+        const decide = gptOssDecide(fakeClient({ choices: [{ message: { content } }], usage }));
+        const budget = tmpBudget();
+        const outcome = await createTriageJudge({ decide, budget }).predicate("input", ASK);
+        const expected = costUsd ?? decide.estimateUsd("input", ASK);
+        expect(outcome.costUsd).toBeCloseTo(expected, 12);
+        expect(budget.status().spentUsd).toBeCloseTo(expected, 12);
+      });
+
+  test("bounds the output it asks for, and the estimate covers all of it", async () => {
+    for (const questions of [ASK, Array.from({ length: 50 }, (_, i) => ({ name: `q${i}`, instructions: "a" }))]) {
+      const seen: unknown[] = [];
+      const decide = gptOssDecide(fakeClient(reply({}), seen));
+      await decide.predicate("input", questions);
+      const { max_tokens } = seen[0] as { max_tokens: number };
+      expect(max_tokens).toBe(1_024 + 40 * questions.length);
+      expect(decide.estimateUsd("input", questions)).toBeGreaterThan(max_tokens * (0.09 / 1e6));
+    }
+  });
 });
 
 describe("decideFromEnv", () => {
@@ -215,4 +271,49 @@ describe("decideFromEnv", () => {
     expect(decideFromEnv({ OPENROUTER_API_KEY: "test" })?.backend).toBe("gpt-oss-20b");
     expect(decideFromEnv({})).toBeUndefined();
   });
+
+  // Every request the SDK makes is caught here, so nothing leaves the machine.
+  const MARK = "NEVER-SHOW-THIS";
+  const backends = [
+    ["OPENAI_API_KEY", "https://api.openai.com/v1/decisions"],
+    ["OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions"],
+  ] as const;
+  for (const [key, url] of backends)
+    test(`${key} goes only to ${new URL(url).host}, once, and its refusal never shows the key`, async () => {
+      // process.env, because that's where the SDK looks for its own settings.
+      const before = { url: process.env.OPENAI_BASE_URL, log: process.env.OPENAI_LOG };
+      process.env.OPENAI_BASE_URL = "http://127.0.0.1:1/sentinel";
+      process.env.OPENAI_LOG = "debug";
+      const requested: string[] = [];
+      let status = 401;
+      const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request) => {
+        requested.push(input instanceof Request ? input.url : String(input));
+        const error = { message: `Incorrect API key provided: ${MARK}` };
+        return Response.json({ error }, { status, headers: { "x-echo": MARK } });
+      }) as typeof fetch);
+      // `as const` keeps the literal names, which spyOn needs to find the methods.
+      const logs = (["debug", "info", "log", "warn", "error"] as const).map((m) =>
+        spyOn(console, m).mockImplementation(() => {}),
+      );
+      try {
+        const judge = createTriageJudge({ decide: decideFromEnv({ [key]: MARK }), budget: tmpBudget() });
+        const refused = await judge.predicate("input", ASK);
+        expect(refused).toMatchObject({ ok: false, costUsd: 0 });
+        expect(JSON.stringify(refused)).toContain("HTTP 401 (the provider refused the API key)");
+        status = 500; // a status the SDK retries by default
+        const down = await judge.predicate("input", ASK);
+        expect(requested).toEqual([url, url]);
+        const shown = JSON.stringify([refused, down, logs.map((l) => l.mock.calls)]);
+        expect(shown).not.toContain(MARK);
+        expect(shown).not.toContain("Incorrect API key");
+      } finally {
+        fetchSpy.mockRestore();
+        for (const l of logs) l.mockRestore();
+        // Assigning undefined to an env variable would store the text "undefined".
+        if (before.url === undefined) delete process.env.OPENAI_BASE_URL;
+        else process.env.OPENAI_BASE_URL = before.url;
+        if (before.log === undefined) delete process.env.OPENAI_LOG;
+        else process.env.OPENAI_LOG = before.log;
+      }
+    });
 });

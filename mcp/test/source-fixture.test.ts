@@ -1,8 +1,8 @@
 // The source tools on the tiny fixture tree: refusals, the `any` flag, and
 // what a symlink out of the root can and can't reach.
 import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import type { SourceSnapshot } from "../src/source/snapshot";
 import { call, connect, FIXTURE_SHA, fixtureCopy, fixtureSnapshot, testDeps } from "./helpers";
@@ -23,6 +23,15 @@ beforeAll(async () => {
 describe("refusals", () => {
   test("read_file refuses `..` out of the root", async () => {
     const r = await call(client, "read_file", { path: "packages/../../outside.ts" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toStartWith("refused: the path climbs out of the snapshot");
+  });
+
+  test("read_file refuses a sibling folder whose name starts with the root's", async () => {
+    const sibling = `${root}-evil`;
+    mkdirSync(sibling);
+    writeFileSync(join(sibling, "x.ts"), "export const x = 1;\n");
+    const r = await call(client, "read_file", { path: `../${basename(sibling)}/x.ts` });
     expect(r.isError).toBe(true);
     expect(r.text).toStartWith("refused: the path climbs out of the snapshot");
   });
@@ -85,6 +94,74 @@ describe("refusals", () => {
     const r = await call(client, "search_text", { pattern: "outside the snapshot" });
     expect(r.isError).toBe(false);
     expect(r.data.matches).toEqual([]);
+  });
+
+  // Without `--`, ripgrep reads these as options: `-f` opens the file it names, and
+  // the error about a bad pattern in it repeats its text.
+  test("search_text takes a pattern that looks like an option literally", async () => {
+    const copy = fixtureCopy();
+    writeFileSync(join(copy.root, "flags.md"), "run rg --files here\nor -f/etc/hosts there\n");
+    const { client: c } = await connect(testDeps(fixtureSnapshot(copy.root)), "source");
+    for (const [pattern, line] of [
+      ["--files", 1],
+      ["-f/etc/hosts", 2],
+    ] as const)
+      for (const regex of [false, true]) {
+        const r = await call(c, "search_text", { pattern, regex });
+        expect(r.isError, pattern).toBe(false);
+        expect(r.data.matches, pattern).toHaveLength(1);
+        expect(r.data.matches[0].citation, pattern).toMatchObject({ path: "flags.md", line });
+      }
+  });
+
+  // TypeScript opens these files itself, from what a snapshot file says, so the
+  // checks on the tools' path arguments never see them.
+  test("type_of and find_references return nothing from a file outside the root", async () => {
+    const copy = fixtureCopy();
+    const base = dirname(copy.outside);
+    const MARK = "SYNTHETIC-OUTSIDE-TEXT";
+    writeFileSync(join(base, "creds.ts"), `export const KEY = "${MARK}"; // ${MARK}\n`);
+    writeFileSync(join(base, "creds.json"), JSON.stringify({ [MARK]: 1 }));
+    writeFileSync(join(base, "ref.ts"), `declare const REFERENCED: "${MARK}";\n`);
+    mkdirSync(join(base, "node_modules/evil"), { recursive: true });
+    writeFileSync(join(base, "node_modules/evil/index.ts"), `export const EVIL = "${MARK}";\n`);
+    const src = join(copy.root, "packages/trueforge/src");
+    symlinkSync(join(base, "creds.ts"), join(src, "linked.ts"));
+    symlinkSync(base, join(src, "linked-dir"));
+    // Each line's first name comes from outside, by a different route. The last is
+    // the control: an import that stays inside still resolves.
+    const probe = [
+      `import { KEY as a } from "../../../../creds";`,
+      `import { KEY as b } from "${base}/creds";`,
+      `import { KEY as c } from "./linked";`,
+      `import { KEY as d } from "./linked-dir/creds";`,
+      `import { EVIL as e } from "evil";`,
+      `import f from "../../../../creds.json";`,
+      `/// <reference path="../../../../ref.ts" />`,
+      `import { startLoop as h } from "@truefoundry/trueforge-core/core";`,
+      `export const all = [a, b, c, d, e, f, REFERENCED, h];`,
+    ];
+    writeFileSync(join(src, "probe.ts"), `${probe.join("\n")}\n`);
+    // A reference comment counts only at the top of a file, so it gets its own.
+    writeFileSync(join(src, "probe-ref.ts"), `${probe[6]}\nexport const g = REFERENCED;\n`);
+
+    const { client: c } = await connect(testDeps(fixtureSnapshot(copy.root)), "source");
+    const at = async (file: string, line: number, name: string, text: string) => {
+      const args = { path: `packages/trueforge/src/${file}`, line, column: text.lastIndexOf(name) + 1 };
+      return [await call(c, "type_of", args), await call(c, "find_references", args)] as const;
+    };
+    const names = ["a }", "b }", "c }", "d }", "e }", "f from"];
+    for (const [i, name] of names.entries()) {
+      const [type, refs] = await at("probe.ts", i + 1, name, probe[i] ?? "");
+      expect(type.data.is_any, name).toBe(true);
+      expect(type.text + refs.text, name).not.toContain(MARK);
+      for (const ref of refs.data.references) expect(ref.citation.path, name).toBe("packages/trueforge/src/probe.ts");
+    }
+    const [type, refs] = await at("probe-ref.ts", 2, "REFERENCED", "export const g = REFERENCED;");
+    expect(type.data.is_any).toBe(true);
+    expect(type.text + refs.text).not.toContain(MARK);
+    const [inside] = await at("probe.ts", 8, "h }", probe[7] ?? "");
+    expect(inside.data.is_any).toBe(false);
   });
 
   test("the symlinked file outside the root isn't in the ts-morph index", async () => {

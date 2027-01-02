@@ -2,6 +2,7 @@
 // Turns and events, and a log of every call. `mutations()` is what the refusal
 // tests assert on: a refused write must leave it empty.
 
+import { HOST, PORTS } from "@forge-lab/lib/ports";
 import type {
   AgentSpec,
   CreateTurnBody,
@@ -48,6 +49,11 @@ export class FakeSessionsApi implements SessionsApi {
   private turns = new Map<string, Turn[]>(); // by Session id, oldest first
   private events = new Map<string, SessionEvent[]>(); // by Turn id
   private clockTick = 0;
+  // The MCP servers registered on TrueForge, as scripts/apply.ts registers ours.
+  readonly mcpServers = ["source", "sessions", "triage"].map((name) => ({
+    name,
+    url: `http://${HOST}:${PORTS.mcp}/mcp/${name}`,
+  }));
   // What a Turn created through `createTurn` turns into the next time it's read.
   finishCreatedTurnsAs: "running" | "paused" | "done" | "error" = "done";
 
@@ -66,11 +72,17 @@ export class FakeSessionsApi implements SessionsApi {
 
   // ---------- building the world ----------
 
-  addSession(id: string, opts: { metadata?: Metadata; inline?: boolean } = {}): Session {
+  addSession(
+    id: string,
+    opts: { metadata?: Metadata; inline?: boolean; mcpServers?: AgentSpec["mcpServers"] } = {},
+  ): Session {
     const session: Session = {
       id,
       agent: opts.inline
-        ? { type: "inline", spec: structuredClone(SPEC) }
+        ? {
+            type: "inline",
+            spec: { ...structuredClone(SPEC), ...(opts.mcpServers ? { mcpServers: opts.mcpServers } : {}) },
+          }
         : { type: "reference", id: CARTOGRAPHER_ID, name: "cartographer" },
       createdAt: this.stamp(),
       createdBySubject: { subjectType: "user", subjectId: "trueforge-default", subjectDisplayName: "Local user" },
@@ -254,6 +266,11 @@ export class FakeSessionsApi implements SessionsApi {
     this.log("getAgentSpec", agentId);
     if (agentId !== CARTOGRAPHER_ID) throw notFound(`agent ${agentId}`);
     return structuredClone(SPEC);
+  }
+
+  async listMcpServers(): Promise<{ name: string; url: string }[]> {
+    this.log("listMcpServers");
+    return structuredClone(this.mcpServers);
   }
 
   async createSession(body: { spec: AgentSpec; metadata: Metadata }): Promise<Session> {
