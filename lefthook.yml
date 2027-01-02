@@ -14,7 +14,7 @@ pre-commit:
       run: gitleaks git --pre-commit --staged --redact --no-banner
 
     - name: no .env files
-      glob: "**/.env*"
+      glob: "**/.[eE][nN][vV]*"
       run: bun scripts/hooks.ts no-env {staged_files}
 
     - name: no home paths
@@ -44,9 +44,9 @@ pre-commit:
       run: actionlint && zizmor --offline --no-progress .
 
     - name: claude review scripts
-      glob: [".github/workflows/claude-review.yml", "tests/claude-review/*.py"]
-      # The review's diff parts and its check that every part was read, offline.
-      run: python3 tests/claude-review/test_claude_review.py
+      glob: [".github/workflows/claude-review.yml", ".github/workflows/dependabot-automerge.yml", "tests/claude-review/*.py"]
+      # The review and auto-merge workflow checks, offline.
+      run: python3 -m unittest discover -s tests/claude-review -v
 
 pre-push:
   # Stop at the first failing job, so a push to main fails before the slow checks run.

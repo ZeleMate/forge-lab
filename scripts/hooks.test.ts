@@ -12,13 +12,14 @@ afterAll(() => {
 });
 
 // A new repo with these files staged; returns the hook's exit code and stderr.
-function runHook(files: Record<string, string>) {
+function runHook(files: Record<string, string>, clean = false) {
   const dir = mkdtempSync(join(tmpdir(), "forge-lab-hooks-"));
   repos.push(dir);
   const env = { PATH: "/usr/bin:/bin", HOME: dir };
   Bun.spawnSync(["/usr/bin/git", "init", "-q"], { cwd: dir, env });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   Bun.spawnSync(["/usr/bin/git", "add", "-A"], { cwd: dir, env });
+  if (clean) for (const name of Object.keys(files)) writeFileSync(join(dir, name), "clean");
   const run = Bun.spawnSync([process.execPath, HOOKS, "no-home-paths"], { cwd: dir, env, stderr: "pipe" });
   return { code: run.exitCode, stderr: run.stderr.toString() };
 }
@@ -31,7 +32,7 @@ describe("no-home-paths", () => {
   test("refuses a real home path, naming file and line but not the username", () => {
     // Joined at runtime: written out, the path would trip this same check on the test file.
     const home = ["", "Users", "someone", "x"].join("/");
-    const { code, stderr } = runHook({ "a:b.json": `first\n{"p": "${home}"}\n` });
+    const { code, stderr } = runHook({ "a:b.json": `first\n{"p": "${home}"}\n` }, true);
     expect(code).toBe(1);
     expect(stderr).toContain("a:b.json:2");
     expect(stderr).not.toContain("someone");
@@ -44,7 +45,7 @@ describe("no-env", () => {
 
   test("refuses any .env file but the example", () => {
     expect(run("harness/.env.example")).toBe(0);
-    for (const file of [".env", "app/.env.local", ".envrc"]) expect(run(file)).toBe(1);
+    for (const file of [".env", "app/.env.local", ".envrc", ".ENV", "app/.Env.local"]) expect(run(file)).toBe(1);
   });
 });
 
@@ -93,4 +94,19 @@ describe("pre-push", () => {
     const clean = repoWith("nothing\n");
     expect(prePush(clean.dir, `refs/heads/x ${clean.sha} refs/heads/x ${unknown}`)).toBe(0);
   });
+});
+
+test.each(["/", "\\/", "\\u002f"])("rejects staged lowercase home paths with separator %p", (slash) => {
+  const home = ["", "users", "synthetic", "file"].join(slash);
+  const result = runHook({ "result.json": `{\n"path":"${home}"}` }, true);
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("result.json:2");
+  expect(result.stderr).not.toContain("synthetic");
+});
+test("Git failure outside a repository fails closed", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "forge-no-git-"));
+  repos.push(cwd);
+  const result = Bun.spawnSync([process.execPath, HOOKS, "no-home-paths"], { cwd, stderr: "pipe" });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr.toString()).toContain("git grep exited");
 });

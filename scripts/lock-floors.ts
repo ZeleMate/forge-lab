@@ -34,7 +34,10 @@ export const LOCK_FLOORS: Record<string, Floor> = {
 
 // A registry entry in bun.lock is `[name@version, url, metadata, integrity]`;
 // a workspace is `[name@workspace:path]`.
-type Entry = [string, string?, { dependencies?: Record<string, string> }?, string?];
+const fields = ["dependencies", "optionalDependencies", "peerDependencies", "devDependencies"] as const;
+// Partial makes each dependency table optional, and typeof fields[number] selects the allowed table names.
+type Tables = Partial<Record<(typeof fields)[number], Record<string, string>>>;
+type Entry = [string, string?, Tables?, string?];
 
 function splitId(id: string): { name: string; version: string } {
   // The `@` before the version, not the one that starts a scope.
@@ -44,7 +47,7 @@ function splitId(id: string): { name: string; version: string } {
 
 export function checkLockFloors(lockText: string, floors: Record<string, Floor> = LOCK_FLOORS): string[] {
   // bun.lock is JSON with trailing commas, which `JSON.parse` rejects; Bun.JSONC accepts it.
-  const lock = Bun.JSONC.parse(lockText) as { packages?: Record<string, Entry> };
+  const lock = Bun.JSONC.parse(lockText) as { packages?: Record<string, Entry>; workspaces?: Record<string, Tables> };
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const [id, , meta] of Object.values(lock.packages ?? {})) {
@@ -57,12 +60,19 @@ export function checkLockFloors(lockText: string, floors: Record<string, Floor> 
         problems.push(`bun.lock: ${name} resolves to ${version}, below ${floor.min}: ${floor.why}`);
       }
     }
-    for (const [dep, range] of Object.entries(meta?.dependencies ?? {})) {
-      const asked = floors[dep]?.parentRange;
-      if (asked !== undefined && range !== asked) {
-        problems.push(
-          `bun.lock: ${id} now asks for ${dep} ${range}, not ${asked}: re-check the root override of ${dep}, then update its floor in scripts/lock-floors.ts`,
-        );
+    checkParent(id, meta);
+  }
+  for (const [path, meta] of Object.entries(lock.workspaces ?? {})) checkParent(path || "root", meta);
+
+  function checkParent(id: string, meta?: Tables) {
+    for (const field of fields) {
+      for (const [dep, range] of Object.entries(meta?.[field] ?? {})) {
+        const asked = floors[dep]?.parentRange;
+        if (asked !== undefined && range !== asked) {
+          problems.push(
+            `bun.lock: ${id} now asks for ${dep} ${range}, not ${asked}: re-check the root override of ${dep}, then update its floor in scripts/lock-floors.ts`,
+          );
+        }
       }
     }
   }

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { checkBunfig, checkManifest } from "./check-pins";
+import { dependencyFixture } from "./check-pins-fixture";
 
 describe("checkManifest", () => {
   test("passes exact versions, a prerelease and a link to our own workspace", () => {
@@ -46,6 +49,7 @@ describe("checkBunfig", () => {
     ["ignoreScripts = true", "ignoreScripts = false", "ignoreScripts"],
     ["exact = true", "", "exact = true"],
     ["604800", "86400", "minimumReleaseAge"],
+    ["604800", "604799", "minimumReleaseAge"],
   ])("refuses %p turned into %p", (from, to, named) => {
     const problems = checkBunfig(good.replace(from, to));
     expect(problems).toHaveLength(1);
@@ -55,4 +59,24 @@ describe("checkBunfig", () => {
   test("an empty file breaks every rule", () => {
     expect(checkBunfig("")).toHaveLength(4);
   });
+});
+
+test("the CLI checks nested listed workspaces and skips unlisted fixtures", () => {
+  using fixture = dependencyFixture();
+  fixture.write("package.json", JSON.stringify({ workspaces: ["packages/listed"] }));
+  for (const name of ["listed", "fixture"]) {
+    mkdirSync(join(fixture.cwd, "packages", name), { recursive: true });
+    fixture.write(`packages/${name}/package.json`, JSON.stringify({ dependencies: { x: "^1.0.0" } }));
+  }
+  const result = fixture.run("check-pins.ts");
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr.toString()).toContain("packages/listed/package.json");
+  expect(result.stderr.toString()).not.toContain("packages/fixture");
+});
+
+test("install cooldown has no package exclusions", () => {
+  const config =
+    "env = false\n[install]\nignoreScripts = true\nexact = true\nminimumReleaseAge = 604800\nminimumReleaseAgeExcludes = ";
+  expect(checkBunfig(`${config}[]`)).toEqual([]);
+  expect(checkBunfig(`${config}["sample"]`)).toEqual([expect.stringContaining("minimumReleaseAgeExcludes")]);
 });

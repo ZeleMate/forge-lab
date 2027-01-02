@@ -66,12 +66,21 @@ export function checkBunfig(toml: string): string[] {
   // Bun ships a TOML parser, so there's no dependency for this.
   const config = Bun.TOML.parse(toml) as {
     env?: unknown;
-    install?: { ignoreScripts?: unknown; exact?: unknown; minimumReleaseAge?: unknown };
+    install?: {
+      ignoreScripts?: unknown;
+      exact?: unknown;
+      minimumReleaseAge?: unknown;
+      minimumReleaseAgeExcludes?: unknown;
+    };
   };
   // `?.` stops at a missing `install` table instead of throwing.
   if (config.env !== false) problems.push("bunfig.toml: keep `env = false` (no implicit .env loading)");
   if (config.install?.ignoreScripts !== true) problems.push("bunfig.toml: keep `ignoreScripts = true` under [install]");
   if (config.install?.exact !== true) problems.push("bunfig.toml: keep `exact = true` under [install]");
+  const excluded = config.install?.minimumReleaseAgeExcludes;
+  if (excluded !== undefined && (!Array.isArray(excluded) || excluded.length > 0)) {
+    problems.push("bunfig.toml: remove minimumReleaseAgeExcludes so every package waits out the cooldown");
+  }
   const age = config.install?.minimumReleaseAge;
   if (typeof age !== "number" || age < MIN_RELEASE_AGE) {
     problems.push(`bunfig.toml: keep minimumReleaseAge at ${MIN_RELEASE_AGE} (7 days) or more`);
