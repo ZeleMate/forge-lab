@@ -1,0 +1,6 @@
+# Bun reads bunfig.toml from the folder a command starts in and doesn't look further up,
+# so without this file a `bun` started in mcp/ loads mcp/.env, the triage judge's key,
+# into whatever it runs. What needs the key names the file: `bun run dev` and
+# `triage:record` pass `--env-file`. Run `bun install` from the repo root, whose
+# bunfig.toml holds the install rules.
+env = false

@@ -50,16 +50,16 @@ Then, with the server up, register the models. You run this yourself, because it
 bun run apply:provider
 ```
 
-The UI is at http://127.0.0.1:8790. Stop the server with Ctrl-C when you're done: it has no login, so it should only run while you're using it. `start` loads `scripts/trueforge-guard.ts` first, which refuses requests from web pages and other host names ([ADR 0010](../docs/decisions/0010-guard-in-front-of-trueforge.md)); don't run the `trueforge` binary without it.
+The UI is at http://127.0.0.1:8790. Stop the server with Ctrl-C when you're done: it has no login, so it should only run while you're using it. `start` loads `scripts/trueforge-guard.ts` first, which refuses requests from web pages and other host names ([ADR 0010](../docs/decisions/0010-guard-in-front-of-trueforge.md)). It also refuses "Approve this tool in this session" and "… for next 10 minutes" for the `sessions` tools, so each of those calls needs its own one-time Approval; don't run the `trueforge` binary without it.
 
 ## Scripts
 
 | Script | What it does |
 |---|---|
 | `start` | Starts TrueForge on `127.0.0.1:8790`, behind the guard and with telemetry off |
-| `apply:provider` | Upserts the `openrouter` provider: `opus-5-5` (main), `glm-5-3-flash`, `deepseek-v4-flash`, `openrouter-auto` |
+| `apply:provider` | Upserts the `openrouter` provider: `opus-5-5` (main), `glm-5-3-flash`, `deepseek-v4-flash`, `openrouter-auto`. Takes the key from the root `.env` even if the shell has one set, and sends it straight to TrueForge: no proxy, no redirects |
 | `smoke [model…]` | Tool discovery, cache reads, and (on GLM) parallel subagents, via DeepWiki. Results go to `smoke-results/` |
-| `sandbox-check` | Local sandbox exec, code mode, and isolation probes (network, TrueForge on loopback, real home, repo `.env`, writes). Results go to `sandbox-results/` |
+| `sandbox-check` | Local sandbox exec, code mode, and isolation probes (network, TrueForge on loopback, real home, repo `.env`, writes). Exits 1 unless the sandbox ran the probes unchanged and their own output shows each one as expected. Results go to `sandbox-results/` |
 | `session-api-check [guard]` | What an MCP tool sees of its own Session, self-cancel, forks from paused/cancelled/error Turns, inline replay and `PATCH`. Runs a throwaway MCP server on `127.0.0.1:8799` (8791 until #33; that port now belongs to Cartographer's MCP server). Expected vs observed in `session-api-results/README.md` |
 | `ts-morph-bench -- --snapshot <dir> [--runs N]` | ts-morph cold start, first and warm latency of `find_declaration` / `find_references` / `type_of`, and RSS, on Bun and Node, over a Source Snapshot fetched outside the repo. Needs no server. Expected vs observed in `ts-morph-results/README.md` |
 | `typecheck` | `tsc --noEmit` with [`tsconfig.json`](tsconfig.json), which extends the root `tsconfig.base.json`. `bun run typecheck` at the root runs it in every package. `bun run check` at the root runs it after Biome |

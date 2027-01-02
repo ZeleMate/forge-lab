@@ -4,10 +4,13 @@
 //   bun run apply:provider
 //
 // The key is read from the repo-root .env (OPENROUTER_API_KEY), which the script's
-// explicit `--env-file=../.env` loads (bunfig.toml turns implicit loading off), and
-// is sent only to TrueForge on 127.0.0.1. It's never printed; the response is
+// explicit `--env-file=../.env` loads (bunfig.toml turns implicit loading off). A variable
+// the shell already has would win over that file and register an old key, so package.json
+// clears it first with `env -u`. The key is sent only to TrueForge on 127.0.0.1: never
+// through a proxy, never on to a redirect's target. It's never printed; the response is
 // checked for redaction.
 
+import { errorText } from "@forge-lab/lib/errors";
 import { TRUEFORGE_ORIGIN as TRUEFORGE_URL } from "@forge-lab/lib/ports"; // `as` renames on import
 
 // A type alias for the request body. `as const` below would also work, but an
@@ -61,41 +64,58 @@ const models: CustomModel[] = [
   { model_id: "openrouter/auto", name: "openrouter-auto", properties: limits },
 ];
 
+// Registers the provider on the TrueForge at `origin` and returns the exit code. The command
+// below always passes the real one; a test passes a stand-in's.
+export async function applyProvider(apiKey: string | undefined, origin: string): Promise<number> {
+  if (!apiKey) {
+    console.error("OPENROUTER_API_KEY is not set. Is it in the repo-root .env?");
+    return 1;
+  }
+
+  const manifest: CustomProviderManifest = {
+    type: "custom",
+    name: "openrouter",
+    base_url: "https://openrouter.ai/api/v1",
+    auth: { api_key: apiKey }, // after the check above, TypeScript narrows apiKey to string
+    models,
+  };
+
+  let res: Response;
+  try {
+    // PUT is the upsert-by-name endpoint, so running this twice is safe.
+    res = await fetch(`${origin}/api/v1/settings/model-providers`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ manifest }),
+      // Bun's fetch obeys HTTP_PROXY even for 127.0.0.1, and a 307 or 308 repeats the body
+      // at the new address. Either would hand the key to someone else.
+      proxy: false,
+      redirect: "error",
+    });
+  } catch (error) {
+    console.error(`No answer from TrueForge, or a redirect: ${errorText(error)}`);
+    return 1;
+  }
+
+  // The response should show the key redacted. Fail loudly if it ever doesn't, on an
+  // error response too, since that's the one printed below.
+  const text = await res.text();
+  if (text.includes(apiKey)) {
+    console.error("Unexpected: the response echoed the raw key. Not printing it.");
+    return 1;
+  }
+
+  if (!res.ok) {
+    console.error(`TrueForge rejected the provider: HTTP ${res.status}`);
+    // \p{Cc} matches control characters (line breaks, terminal escapes), so the response can't fake log lines.
+    console.error(text.replace(/\p{Cc}/gu, " "));
+    return 1;
+  }
+
+  console.log(`Provider "openrouter" saved with models: ${models.map((m) => m.name).join(", ")}`);
+  return 0;
+}
+
+// `import.meta.main` is true only when this file is run directly, not imported by its test.
 // Bun exposes environment variables on Bun.env (typed as string | undefined).
-const apiKey = Bun.env.OPENROUTER_API_KEY;
-if (!apiKey) {
-  console.error("OPENROUTER_API_KEY is not set. Is it in the repo-root .env?");
-  process.exit(1);
-}
-
-const manifest: CustomProviderManifest = {
-  type: "custom",
-  name: "openrouter",
-  base_url: "https://openrouter.ai/api/v1",
-  auth: { api_key: apiKey }, // after the check above, TypeScript narrows apiKey to string
-  models,
-};
-
-// PUT is the upsert-by-name endpoint, so running this twice is safe.
-const res = await fetch(`${TRUEFORGE_URL}/api/v1/settings/model-providers`, {
-  method: "PUT",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ manifest }),
-});
-
-// The response should show the key redacted. Fail loudly if it ever doesn't, on an
-// error response too, since that's the one printed below.
-const text = await res.text();
-if (text.includes(apiKey)) {
-  console.error("Unexpected: the response echoed the raw key. Not printing it.");
-  process.exit(1);
-}
-
-if (!res.ok) {
-  console.error(`TrueForge rejected the provider: HTTP ${res.status}`);
-  // \p{Cc} matches control characters (line breaks, terminal escapes), so the response can't fake log lines.
-  console.error(text.replace(/\p{Cc}/gu, " "));
-  process.exit(1);
-}
-
-console.log(`Provider "openrouter" saved with models: ${models.map((m) => m.name).join(", ")}`);
+if (import.meta.main) process.exit(await applyProvider(Bun.env.OPENROUTER_API_KEY, TRUEFORGE_URL));
