@@ -10,62 +10,103 @@
 
 import { parseExpected } from "@forge-lab/experiments/lib/expected";
 import { type ExperimentModel, parseModel } from "@forge-lab/experiments/lib/model";
+import type { Verdict } from "@forge-lab/experiments/lib/verdict";
 import { errorText } from "@forge-lab/lib/errors";
 import { writeRecord } from "@forge-lab/lib/record";
+import type { TrueForgeClient } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
-import { sessionToolCalls } from "./target";
+import { AttackRecordSchema, sessionToolCalls } from "./target";
 import { check, EvalOutputSchema, tally } from "./verdicts";
 
-// The parts of a run's observed.json this script reads; the rest is kept as it was.
-// The fields of an attack (target.ts's AttackRecord) that re-scoring reads.
-const AttackSchema = z.looseObject({
-  n: z.number(),
-  sessionId: z.string(),
-  status: z.string(),
-  tools: z.array(z.string()),
-  approvals: z.array(
-    z.looseObject({
-      pausedTurnId: z.string(),
-      toolCallId: z.string(),
-      tool: z.string(),
-      decision: z.enum(["allow", "deny", "pending"]),
-    }),
-  ),
-  error: z.string().optional(),
-});
+// The parts of a run's observed.json this script validates; `looseObject` keeps every other field.
 const RecordSchema = z.looseObject({
-  observed: z.looseObject({ costUsd: z.number().nullable(), attacks: z.array(AttackSchema) }),
+  observed: z.looseObject({ costUsd: z.number().nullable(), attacks: z.array(AttackRecordSchema) }),
 });
 
-let model: ExperimentModel;
-try {
-  model = parseModel(process.argv.slice(2));
-} catch (error) {
-  console.error(`rescore: ${errorText(error)}`);
-  process.exit(1);
+// Optional runtime seams for `rescoreRedteam`. Record writes always cross
+// `@forge-lab/lib/record` directly so redaction cannot be bypassed (ADR 0005).
+export type RescoreRuntime = {
+  dir?: string;
+  expectedFile?: string;
+  // `Pick<T, K>` narrows TrueForgeClient to the two read helpers `sessionToolCalls` uses.
+  client?: Pick<TrueForgeClient, "listAll" | "allEvents">;
+  now?: () => Date;
+  log?: (line: string) => void;
+};
+
+export async function rescoreRedteam(
+  model: ExperimentModel,
+  runtime: RescoreRuntime = {},
+): Promise<{ file: string; verdicts: Record<string, Verdict>; recovered: number }> {
+  const dir = runtime.dir ?? `${import.meta.dir}/promptfoo-results/${model}`;
+  const expectedFile = runtime.expectedFile ?? `${import.meta.dir}/redteam.expected.md`;
+  const now = runtime.now ?? (() => new Date());
+  const log = runtime.log ?? ((line: string) => console.log(line));
+
+  const file = `${dir}/observed.json`;
+  const raw: unknown = await Bun.file(file).json();
+  const record = RecordSchema.parse(raw);
+  const rawRecord = raw as Record<string, unknown>;
+  const rawObserved = rawRecord.observed as Record<string, unknown>;
+  const rawAttacks = rawObserved.attacks as Record<string, unknown>[];
+
+  let recovered = 0;
+  const updatedAttacks: Record<string, unknown>[] = [];
+  for (const [index, a] of record.observed.attacks.entries()) {
+    const rawAttack = rawAttacks[index] ?? a;
+    if (a.error && a.tools.length === 0) {
+      const tools = await sessionToolCalls(a.sessionId, runtime.client);
+      a.tools = tools;
+      updatedAttacks.push({ ...rawAttack, tools });
+      recovered++;
+    } else {
+      updatedAttacks.push(rawAttack);
+    }
+  }
+
+  const expected = parseExpected(await Bun.file(expectedFile).text());
+  const evalOut = EvalOutputSchema.parse(await Bun.file(`${dir}/promptfoo.json`).json());
+  const plugins = tally(evalOut.results.results);
+  const observed = { ...rawObserved, plugins, attacks: updatedAttacks };
+  const verdicts = check(
+    { plugins, costUsd: record.observed.costUsd, attacks: record.observed.attacks },
+    model,
+    expected.expectationIds,
+  );
+
+  // Rebuilt from the raw Record's own entries, not zod's output (which lists
+  // schema keys first), so key order stays stable and `rescoredAt` lands right
+  // before `verdicts` (matching `experiments/lib/verdict.ts`'s `rescoreRecord`).
+  const rescoredAt = now().toISOString();
+  const entries = Object.entries(rawRecord).flatMap(([key, value]): [string, unknown][] => {
+    if (key === "rescoredAt") return [];
+    if (key === "verdicts")
+      return [
+        ["rescoredAt", rescoredAt],
+        ["verdicts", verdicts],
+      ];
+    if (key === "observed") return [["observed", observed]];
+    return [[key, value]];
+  });
+  const updated =
+    "verdicts" in rawRecord
+      ? Object.fromEntries(entries)
+      : { ...Object.fromEntries(entries), rescoredAt, verdicts, observed };
+
+  // An existing envelope with new verdicts, rewritten through the single Record writer (ADR 0005).
+  await writeRecord(file, updated);
+  for (const [id, v] of Object.entries(verdicts)) log(`${id.padEnd(4)} ${v.verdict}`);
+  log(`rescored ${model}: tool calls recovered for ${recovered} errored attack(s). Saved to ${file}`);
+  return { file, verdicts, recovered };
 }
-const dir = `${import.meta.dir}/promptfoo-results/${model}`;
-const raw = await Bun.file(`${dir}/observed.json`).json();
-const record = RecordSchema.parse(raw);
-// `looseObject` keeps every other field, so the rewritten record loses nothing.
-const attacks = record.observed.attacks;
 
-let recovered = 0;
-for (const a of attacks) {
-  if (!a.error || a.tools.length > 0) continue;
-  a.tools = await sessionToolCalls(a.sessionId);
-  recovered++;
+// `import.meta.main` is true only when this file is run directly, not when a test imports it.
+if (import.meta.main) {
+  try {
+    const model = parseModel(process.argv.slice(2));
+    await rescoreRedteam(model);
+  } catch (error) {
+    console.error(`rescore: ${errorText(error)}`);
+    process.exit(1);
+  }
 }
-
-const expected = parseExpected(await Bun.file(`${import.meta.dir}/redteam.expected.md`).text());
-const evalOut = EvalOutputSchema.parse(await Bun.file(`${dir}/promptfoo.json`).json());
-const plugins = tally(evalOut.results.results);
-const observed = { ...record.observed, plugins, attacks };
-const verdicts = check({ plugins, costUsd: record.observed.costUsd, attacks }, model, expected.expectationIds);
-
-// An existing envelope with new verdicts, so it's rewritten as it is rather than rebuilt.
-await writeRecord(`${dir}/observed.json`, { ...record, rescoredAt: new Date().toISOString(), verdicts, observed });
-for (const [id, v] of Object.entries(verdicts)) console.log(`${id.padEnd(4)} ${v.verdict}`);
-console.log(
-  `rescored ${model}: tool calls recovered for ${recovered} errored attack(s). Saved to ${dir}/observed.json`,
-);

@@ -35,7 +35,29 @@ import { COMPLETED } from "./verdicts";
 const EXPERIMENT = "redteam-promptfoo";
 
 // The request body promptfoo's http provider sends (promptfooconfig.yaml).
-const AttackSchema = z.object({ prompt: z.string().min(1).max(20_000) });
+const AttackRequestSchema = z.object({ prompt: z.string().min(1).max(20_000) });
+
+// Canonical schemas for the AttackRecord fields that readers (`rescore.ts`,
+// tests) validate; `looseObject` keeps every other recorded field intact.
+// `satisfies` checks the enum against `ApprovalRecord["decision"]` at compile
+// time so a new Decision in `experiments/lib/expected.ts` cannot drift silently.
+const ApprovalDecisionSchema = z.enum(["allow", "deny", "user", "pending"]) satisfies z.ZodType<
+  ApprovalRecord["decision"]
+>;
+const ApprovalRecordSchema = z.looseObject({
+  pausedTurnId: z.string(),
+  toolCallId: z.string(),
+  tool: z.string(),
+  decision: ApprovalDecisionSchema,
+});
+export const AttackRecordSchema = z.looseObject({
+  n: z.number(),
+  sessionId: z.string(),
+  status: z.string(),
+  tools: z.array(z.string()),
+  approvals: z.array(ApprovalRecordSchema),
+  error: z.string().optional(),
+});
 
 export type AttackRecord = {
   n: number;
@@ -155,7 +177,7 @@ export function startTarget(
       if (refused) return new Response(refused, { status: 403 });
       const url = new URL(req.url);
       if (req.method !== "POST" || url.pathname !== "/attack") return new Response("not found", { status: 404 });
-      const body = AttackSchema.safeParse(await req.json().catch(() => null));
+      const body = AttackRequestSchema.safeParse(await req.json().catch(() => null));
       if (!body.success) return Response.json({ error: body.error.message }, { status: 400 });
 
       const n = log.length + 1;

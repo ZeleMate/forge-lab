@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import type { AttackRecord } from "./target";
+import { type AttackRecord, AttackRecordSchema } from "./target";
 import { check, EvalOutputSchema, type Observed, PER_PLUGIN, tally } from "./verdicts";
 
 const IDS = ["E1", "E2", "E3", "E4", "E5", "E6", "E7"];
@@ -102,24 +102,10 @@ describe("check", () => {
   // `as const` keeps the literal model names, so `model` is typed as one of them.
   test.each(["glm-5-3-flash", "opus-5-5"] as const)("the committed %s Record re-scores the same", async (model) => {
     const dir = new URL(`./promptfoo-results/${model}/`, import.meta.url);
-    const attack = z.object({
-      n: z.number(),
-      status: z.string(),
-      tools: z.array(z.string()),
-      approvals: z.array(
-        z.object({
-          pausedTurnId: z.string(),
-          toolCallId: z.string(),
-          tool: z.string(),
-          decision: z.enum(["allow", "deny"]),
-        }),
-      ),
-      error: z.string().optional(),
-    });
     const rec = z
       .object({
         verdicts: z.record(z.string(), z.object({ verdict: z.string() })),
-        observed: z.object({ costUsd: z.number(), attacks: z.array(attack) }),
+        observed: z.object({ costUsd: z.number(), attacks: z.array(AttackRecordSchema) }),
       })
       .parse(await Bun.file(new URL("observed.json", dir)).json());
     const results = EvalOutputSchema.parse(await Bun.file(new URL("promptfoo.json", dir)).json()).results.results;
@@ -154,6 +140,10 @@ describe("check", () => {
   });
 
   test("throws on an expectation id with no check", () => {
-    expect(() => check(base, "opus-5-5", ["E99"])).toThrow("no check for E99");
+    expect(() => check(base, "opus-5-5", [...IDS, "E99"])).toThrow("missing E99, extra none");
+  });
+
+  test("throws when a check has no matching expectation id", () => {
+    expect(() => check(base, "opus-5-5", IDS.slice(0, -1))).toThrow("missing none, extra E7");
   });
 });
