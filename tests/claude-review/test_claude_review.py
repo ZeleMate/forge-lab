@@ -111,7 +111,7 @@ class Workflow(unittest.TestCase):
         job = self._review_job()
         self.assertNotIn("READER:", job)
         self.assertIn("--model claude-opus-5-6", job)
-        self.assertIn("--effort high", job)
+        self.assertIn("--effort medium", job)
 
     def test_review_has_no_shell_and_no_subagents(self):
         # The action keeps the job token in .git/config, and Claude Code runs read-only commands such
