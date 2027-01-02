@@ -26,6 +26,7 @@ function checkout() {
   const dir = join(root, "checkout");
   const file = (path: string) => join(dir, path);
   for (const path of [
+    ".gitignore",
     input,
     `${core}/scripts/skill_downloader.py`,
     `${local}/scripts/mcp_client_local.py`,
@@ -35,7 +36,7 @@ function checkout() {
     "packages/trueforge/src/catalog/placeholder",
   ]) {
     mkdirSync(dirname(file(path)), { recursive: true });
-    writeFileSync(file(path), "fixture");
+    writeFileSync(file(path), path === ".gitignore" ? "*.gen.ts\n" : "fixture");
   }
   const git = (...args: string[]) =>
     execFileSync("/usr/bin/git", ["-c", "user.name=t", "-c", "user.email=t@example.org", ...args], {
@@ -138,4 +139,17 @@ test("cleanup only unlocks directories inside the checkout", () => {
   chmodSync(outside, 0o500);
   remove(f.dir);
   expect(statSync(outside).mode & 0o222).toBe(0);
+});
+
+test.each(["planted.ts", "ignored.gen.ts", "empty-directory", "link"])("rejects extra snapshot entry %s", (name) => {
+  using f = checkout();
+  f.finish();
+  const parent = f.file("packages/trueforge/src");
+  chmodSync(parent, 0o755);
+  const target = join(parent, name);
+  if (name === "empty-directory") mkdirSync(target);
+  else if (name === "link") symlinkSync(f.file(input), target);
+  else writeFileSync(target, "unexpected");
+  chmodSync(parent, 0o555);
+  expect(f.ready()).toBe(false);
 });

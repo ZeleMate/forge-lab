@@ -5,8 +5,7 @@
 // Only `node:` modules here, no Bun APIs, so the MCP server could also run on Node.
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { serverVersion } from "./trueforge";
@@ -177,7 +176,25 @@ export function readManifest(dir: string): SnapshotManifest | undefined {
   }
 }
 
-// Compare Git blob IDs directly so index flags, timestamps and checkout filters cannot hide edits.
+// Git ignores some untracked files. Walk every entry, including ignored files and empty directories.
+function exactTree(dir: string, files: Set<string>): boolean {
+  const directories = new Set<string>();
+  for (const file of files) {
+    for (let parent = dirname(file); parent !== "."; parent = dirname(parent)) directories.add(parent);
+  }
+  function visit(relative: string): boolean {
+    for (const entry of readdirSync(join(dir, relative), { withFileTypes: true })) {
+      const path = join(relative, entry.name);
+      if (path === ".git") continue; // cleanCheckout already required a real .git directory.
+      if (entry.isDirectory()) {
+        if (!directories.has(path) || !visit(path)) return false;
+      } else if (!entry.isFile() || !files.delete(path)) return false;
+    }
+    return true;
+  }
+  return visit("") && files.size === 0;
+}
+
 function cleanCheckout(dir: string, sha: string) {
   assertDirectory(join(dir, ".git"));
   const git = (...args: string[]) =>
@@ -197,20 +214,21 @@ function cleanCheckout(dir: string, sha: string) {
       },
     );
   if (git("rev-parse", "HEAD").trim() !== sha) return false;
-  const entries = git("ls-tree", "-rz", sha).split("\0");
-  for (const entry of entries) {
-    if (!entry) continue;
-    const match = /^(100644|100755) blob ([a-f0-9]{40})\t(.+)$/s.exec(entry);
-    if (!match?.[3] || match[3].split("/").includes("..")) return false;
-    const path = join(dir, match[3]);
-    assertDirectory(dirname(path));
-    const stat = lstatSync(path);
-    if (!stat.isFile() || Boolean(stat.mode & 0o100) !== (match[1] === "100755")) return false;
-    const bytes = readFileSync(path);
-    // Git hashes the object type and byte length before the file contents.
-    const digest = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
-    if (digest !== match[2]) return false;
-  }
+  const paths = git("ls-tree", "-rz", "--name-only", sha).split("\0").filter(Boolean);
+  const files = new Set([...paths, ...GEN_FILES.map((file) => file.out), MANIFEST_NAME]);
+  if (!exactTree(dir, files)) return false;
+
+  // Reject assume-unchanged and skip-worktree entries that could hide edits from Git's diff.
+  if (
+    git("ls-files", "-v", "-z")
+      .split("\0")
+      .some((entry) => entry && !entry.startsWith("H "))
+  )
+    return false;
+  // execFileSync throws on differences or Git errors. Check the index and working tree separately
+  // so chmod's timestamp changes alone don't invalidate a read-only checkout.
+  git("diff-index", "--cached", "--quiet", "HEAD", "--");
+  git("diff", "--quiet", "--no-ext-diff", "--no-textconv", "HEAD", "--");
   return true;
 }
 
