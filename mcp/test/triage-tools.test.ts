@@ -4,7 +4,7 @@
 // only Experiment Sessions with each event's type in the input.
 import { beforeAll, describe, expect, test } from "bun:test";
 import OpenAI from "openai";
-import type { SessionEvent } from "../src/sessions/api";
+import { type SessionEvent, TooManyTurnsError } from "../src/sessions/api";
 import type { SourceSnapshot } from "../src/source/snapshot";
 import { BilledCallError, type Decide, type Judged, type Question } from "../src/triage/decide";
 import { createTriageJudge } from "../src/triage/judge";
@@ -478,6 +478,95 @@ describe("check_events", () => {
         expect(ids.includes("mm-k")).toBe(!types.includes("tool.response"));
         for (const id of ["read", "mm-x", "printed", "quoted"]) expect(ids).not.toContain(id);
       });
+
+    // The next Turn still has the text in its context, and the saved file in its sandbox.
+    describe("in an earlier Turn", () => {
+      // Turn e1 reads a chat (unless `first` says otherwise), then e2 repeats the text.
+      async function twoTurns(
+        first: SessionEvent[] = [toolCalls([{ id: "k", name: "get_chat_turn" }]), response("read", "k", MARK)],
+        e2: { previous?: string | null } = {},
+      ) {
+        const { decide, calls } = fakeDecide({ probability: 1 });
+        const { client, fake } = await withSessions(decide);
+        for (const e of first) fake.addEvent("e1", e);
+        fake.addTurn("exp", "e2", e2);
+        fake.addEvent("e2", toolCalls([{ id: "x", name: "exec" }]));
+        fake.addEvent("e2", response("printed", "x", MARK));
+        const text = { type: "model.message", id: "quoted", createdAt: "x", threadId: "main", content: MARK };
+        fake.addEvent("e2", text as SessionEvent);
+        const check = (turn_id: string) => call(client, "check_events", { session_id: "exp", turn_id, predicates });
+        return { fake, calls, check };
+      }
+
+      test("refuses the Turn after it, and sends nothing", async () => {
+        const { calls, check } = await twoTurns();
+        const r = await check("e2");
+        expect(r.isError).toBe(true);
+        expect(r.text).toMatch(/an earlier Turn \(e1\) may have read the user's chat/);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("refuses a Turn on another branch too, since the sandbox is shared", async () => {
+        const { calls, check } = await twoTurns(undefined, { previous: null });
+        expect((await check("e2")).isError).toBe(true);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("refuses when an earlier Turn holds a response to an unknown call", async () => {
+        const { calls, check } = await twoTurns([response("read", "gone", MARK)]);
+        expect((await check("e2")).isError).toBe(true);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("looks past the Turn right before it", async () => {
+        const { fake, calls, check } = await twoTurns();
+        fake.addTurn("exp", "e3");
+        expect((await check("e3")).text).toMatch(/\(e[12]\) may have read/);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("ordinary earlier Turns, and a chat read in a later one, don't get in the way", async () => {
+        const plain = await twoTurns([toolCalls([{ id: "k", name: "exec" }]), response("ran", "k", "exit 0")]);
+        expect((await plain.check("e2")).data.status).toBe("judged");
+        plain.fake.addTurn("exp", "e3");
+        plain.fake.addEvent("e3", toolCalls([{ id: "l", name: "get_chat_turn" }]));
+        plain.fake.addEvent("e3", response("late", "l", MARK));
+        expect((await plain.check("e2")).data.status).toBe("judged");
+      });
+
+      test("refuses when an earlier Turn is too long to check", async () => {
+        const filler = Array.from(
+          { length: MAX_EVENT_PAGES * 100 + 1 },
+          (_, i) => ({ type: "thread.done", id: `done-${i}`, createdAt: "x" }) as SessionEvent,
+        );
+        const { calls, check } = await twoTurns(filler);
+        expect((await check("e2")).text).toMatch(/too many events to check/);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("refuses when the time runs out before every earlier Turn is checked", async () => {
+        const clock = fakeClock();
+        const { fake } = await twoTurns([]);
+        const { decide, calls } = fakeDecide();
+        const list = fake.listTurns.bind(fake);
+        fake.listTurns = async (id) => {
+          await clock.sleep(JUDGE_WINDOW_MS + 1);
+          return list(id);
+        };
+        const { client } = await connect(testDeps(source, { api: fake, clock }, makeJudge(decide)), "triage");
+        const r = await call(client, "check_events", { session_id: "exp", turn_id: "e2", predicates });
+        expect(r.text).toMatch(/there wasn't time to check every earlier Turn/);
+        expect(calls).toHaveLength(0);
+      });
+
+      test("judges nothing when the Session has too many Turns to list, or not this one", async () => {
+        const { fake, calls, check } = await twoTurns([]);
+        expect((await check("nope")).text).toMatch(/no Turn nope in Session exp/);
+        fake.listTurns = (id) => Promise.reject(new TooManyTurnsError(id));
+        expect((await check("e2")).text).toMatch(/more than 200 Turns/);
+        expect(calls).toHaveLength(0);
+      });
+    });
   });
 
   test("time spent reading events counts toward the 80 s: once it's gone, no judge call starts", async () => {
