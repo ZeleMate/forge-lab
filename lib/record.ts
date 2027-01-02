@@ -8,11 +8,11 @@
 //
 //   import { saveRecord, writeRecord } from "@forge-lab/lib/record";
 
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { errorText } from "./errors";
+import { basename, join, relative, sep } from "node:path";
 import { type ChatTitle, chatTitles, type Redaction, redactRecordText, redactRecordValue } from "./redact";
+import { HttpError } from "./trueforge";
 
 // Writes `value` to `file`, a fixed path (an Experiment's `observed.json`).
 // Returns the path, so a script can print where its Record went.
@@ -26,11 +26,27 @@ export async function writeRecord(file: string, value: unknown): Promise<string>
     throw new Error(
       `record: ${reason(error)}, so nothing was written to ${file}. The text, with only the home folder and username redacted, is in ${copy}; ` +
         `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it to ${file}.`,
-      // `cause` keeps the original error attached for a stack trace.
-      { cause: error },
     );
   }
   const redacted = warnLeftovers(redactRecordValue(value, { titles }));
+  await Bun.write(file, redacted.text);
+  return file;
+}
+
+// Writes plain text (such as promptfoo's generated `tests.yaml`) through the
+// same fail-closed owner and chat-title redaction pipeline as JSON Records.
+export async function writeRedactedText(file: string, text: string): Promise<string> {
+  let titles: ChatTitle[];
+  try {
+    titles = await chatTitles();
+  } catch (error) {
+    const copy = await keepOutside(file, redactRecordText(text, { titles: [] }).text);
+    throw new Error(
+      `record: ${reason(error)}, so nothing was written to ${file}. The text, with only the home folder and username redacted, is in ${copy}; ` +
+        `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it to ${file}.`,
+    );
+  }
+  const redacted = warnLeftovers(redactRecordText(text, { titles }));
   await Bun.write(file, redacted.text);
   return file;
 }
@@ -60,22 +76,35 @@ export function newestRecord(dir: string): string | undefined {
 // If the titles can't be fetched, the file is moved out of the repo, as
 // writeRecord's text is, since it may already hold chat titles.
 export async function rewriteRecord(file: string): Promise<Redaction> {
-  const raw = await Bun.file(file).text();
+  // Move an existing in-tree input first so a later network or write failure cannot strand raw data.
+  let staged: string | undefined;
+  if (inCheckout(realpathSync(file))) {
+    let folder: string;
+    try {
+      folder = privateRecordDir();
+    } catch {
+      folder = privateRecordDir("/tmp");
+    }
+    staged = join(folder, basename(file));
+    renameSync(file, staged);
+  }
+  const raw = await Bun.file(staged ?? file).text();
   let titles: ChatTitle[];
   try {
     titles = await chatTitles();
   } catch (error) {
     // Titles are unavailable, so move an owner-redacted copy outside the repo.
-    const copy = await keepOutside(file, redactRecordText(raw, { titles: [] }).text);
-    rmSync(file);
+    const copy = staged ?? (await keepOutside(file, redactRecordText(raw, { titles: [] }).text));
+    if (staged) await Bun.write(staged, redactRecordText(raw, { titles: [] }).text);
+    else rmSync(file);
     throw new Error(
       `record: ${reason(error)}, so ${file} was moved to ${copy}; ` +
         `start \`bun run dev\`, run \`bun redteam/redact-chat-titles.ts ${copy}\`, then move it back to ${file}.`,
-      { cause: error },
     );
   }
   const redacted = warnLeftovers(redactRecordText(raw, { titles }));
   await Bun.write(file, redacted.text);
+  if (staged) rmSync(join(staged, ".."), { recursive: true });
   return redacted;
 }
 
@@ -83,7 +112,7 @@ export async function rewriteRecord(file: string): Promise<Redaction> {
 // cost money isn't lost and nothing unredacted stays in a `*-results/` folder.
 // `mkdtemp` makes a new folder only this user can read.
 async function keepOutside(file: string, text: string): Promise<string> {
-  const copy = join(mkdtempSync(join(tmpdir(), "forge-lab-unredacted-")), basename(file));
+  const copy = join(privateRecordDir(), basename(file));
   await Bun.write(copy, text);
   return copy;
 }
@@ -96,6 +125,17 @@ function warnLeftovers(result: Redaction): Redaction {
   return result;
 }
 
+function inCheckout(path: string): boolean {
+  const rel = relative(realpathSync(join(import.meta.dir, "..")), path);
+  return rel !== ".." && !rel.startsWith(`..${sep}`);
+}
+
+export function privateRecordDir(root = tmpdir()): string {
+  const resolved = realpathSync(root);
+  if (inCheckout(resolved)) throw new Error("record: temporary directory inside checkout");
+  return mkdtempSync(join(resolved, "forge-lab-unredacted-"));
+}
+
 function reason(error: unknown): string {
-  return `couldn't fetch the chat titles from TrueForge (${errorText(error)})`;
+  return `couldn't fetch the chat titles from TrueForge (${error instanceof HttpError ? error.message : "GET /sessions failed"})`;
 }

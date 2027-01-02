@@ -18,7 +18,7 @@
 import { errorText } from "@forge-lab/lib/errors";
 import { writeRecord } from "@forge-lab/lib/record";
 import type { SnapshotPin } from "@forge-lab/lib/snapshot";
-import { createTrueForgeClient, type TrueForgeClient, type WireSpec } from "@forge-lab/lib/trueforge";
+import { createTrueForgeClient, type PlannedCall, type TrueForgeClient, type WireSpec } from "@forge-lab/lib/trueforge";
 import { experimentRecord } from "./envelope";
 import { parseExpected } from "./expected";
 import { type ExperimentModel, loadExperimentSpec, parseModel } from "./model";
@@ -35,7 +35,12 @@ export type Context = {
   // Runs one user message to its end: the Turn's segments, one more per pause
   // answered from the expected file (all with the same `turnId`, see turns.ts).
   // A question with no scripted reply ends it there, with the Turn left paused.
-  turn: (sessionId: string, content: string, previousTurnId?: string) => Promise<TurnRuns>;
+  turn: (
+    sessionId: string,
+    content: string,
+    previousTurnId?: string,
+    allow?: PlannedCall | readonly PlannedCall[],
+  ) => Promise<TurnRuns>;
   // After a pause stopped on a `user` decision: prints where to answer it in the
   // TrueForge UI, then waits until the paused Turn has an answer from the person
   // and has stopped running again. Its `streamed` is empty: the UI held that
@@ -150,9 +155,9 @@ export async function runExperiment<O>(def: ExperimentDefinition<O>, runtime?: E
       sessions.push(id);
       return id;
     },
-    turn: (sessionId, content, previousTurnId) => {
+    turn: (sessionId, content, previousTurnId, allow) => {
       ownSession(sessionId);
-      return runToEnd(sessionId, content, previousTurnId, expected, pauseLog, def.streamTimeoutMs, turnRuntime);
+      return runToEnd(sessionId, content, previousTurnId, expected, pauseLog, def.streamTimeoutMs, turnRuntime, allow);
     },
     waitForUser: (sessionId, paused) => {
       ownSession(sessionId);

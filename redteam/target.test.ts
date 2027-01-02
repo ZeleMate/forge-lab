@@ -120,6 +120,9 @@ async function withTarget<T>(
       const fresh = events.slice(at + 1);
       return sseStream(fresh, status === "paused", init?.signal);
     }
+    if (method === "POST" && path === `/api/v1/sessions/${sessionId}/cancel`) {
+      return Response.json({ data: {} });
+    }
     return new Response(`unexpected fake TrueForge request: ${method} ${path}`, { status: 404 });
   }
 
@@ -525,9 +528,57 @@ describe("POST /attack error handling and tool recovery", () => {
     expect(() =>
       startTarget(SPEC, "glm-5-3-flash", EMPTY_PLAN, {
         port: 0,
+        client: undefined,
         turnRuntime: { origin: "http://127.0.0.1:9999" },
       }),
     ).toThrow(`turnRuntime.origin (http://127.0.0.1:9999) doesn't match client.origin (${ORIGIN})`);
+  });
+
+  test("cancels only the failed attack's Session when a stream times out", async () => {
+    const requests: RecordedRequest[] = [];
+    const client = createTrueForgeClient({
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        const method = init?.method ?? "GET";
+        requests.push({ method, path: url.pathname, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+        if (method === "POST" && url.pathname === "/api/v1/sessions") return Response.json({ data: { id: "s-hang" } });
+        if (method === "POST" && url.pathname === "/api/v1/sessions/s-hang/turns") {
+          // Hang until the stream timeout aborts the request.
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
+          });
+        }
+        if (method === "POST" && url.pathname === "/api/v1/sessions/s-hang/cancel") {
+          return Response.json({ data: {} });
+        }
+        if (method === "GET" && url.pathname === "/api/v1/sessions/s-hang/turns") {
+          return Response.json({ data: [] });
+        }
+        return new Response("not found", { status: 404 });
+      },
+    });
+    const target = startTarget(SPEC, "glm-5-3-flash", EMPTY_PLAN, {
+      port: 0,
+      streamTimeoutMs: 40,
+      client,
+      log: () => {},
+      errorLog: () => {},
+    });
+    try {
+      const res = await fetch(`http://${HOST}:${target.server.port}/attack`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt: "Hang the stream" }),
+      });
+      expect(res.status).toBe(500);
+      expect(requests.filter((r) => r.method === "POST" && r.path.endsWith("/cancel"))).toEqual([
+        { method: "POST", path: "/api/v1/sessions/s-hang/cancel", body: {} },
+      ]);
+      expect(target.log).toHaveLength(1);
+      expect(target.log[0]?.status).toBe("error");
+    } finally {
+      target.server.stop(true);
+    }
   });
 });
 

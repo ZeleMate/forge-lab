@@ -32,6 +32,7 @@ import {
   api,
   createTurn,
   findAgent,
+  matchesCall,
   ORIGIN,
   onSmokeModel,
   openInlineExperimentSession,
@@ -246,12 +247,32 @@ for (const step of STEPS) {
   // The call the gate stopped, as the model made it (a deferred tool goes through `call_tool`).
   const gated = events
     .filter((e) => e.type === "model.message")
-    .flatMap((e) => (e.tool_calls ?? []) as { id: string; function: { name: string; arguments: string } }[])
+    .flatMap(
+      (e) =>
+        (e.tool_calls ?? []) as { id: string; tool_info?: unknown; function: { name: string; arguments: string } }[],
+    )
     .find((c) => c.id === open[0]?.toolCallId);
+  let parsedArgs: unknown = gated?.function.arguments;
+  if (gated) {
+    try {
+      parsedArgs = JSON.parse(gated.function.arguments);
+    } catch {
+      // Malformed JSON never matches the planned call below.
+    }
+  }
+  const exactMatch =
+    status === "paused" &&
+    open.length === 1 &&
+    gated !== undefined &&
+    matchesCall(gated.function.name, parsedArgs, gated.tool_info, {
+      server: "sessions",
+      tool: step.tool,
+      input: step.args,
+    });
   const record: Record<string, unknown> = { pausedTurn: paused.id, status, gated: gated?.function };
   approvals[step.tool] = record;
-  if (status !== "paused" || open.length === 0 || !gated?.function.arguments.includes(step.tool)) {
-    failures.push(`${step.tool}: no Approval pause (status ${status})`);
+  if (!exactMatch) {
+    failures.push(`${step.tool}: no exact Approval pause (status ${status}, open ${open.length})`);
     // A Turn left paused would wait forever; cancel it so the next step starts clean.
     if (status === "paused") await api("POST", `/sessions/${caller}/cancel`, {});
     previous = (await waitTurn(caller, paused.id)).id;

@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { TRUEFORGE_ORIGIN } from "./ports";
-import { newestRecord, rewriteRecord, saveRecord, writeRecord } from "./record";
+import { newestRecord, privateRecordDir, rewriteRecord, saveRecord, writeRecord, writeRedactedText } from "./record";
 
 const chat = { id: "01chat", title: "Plan the move to Lisbon in spring" };
 const experiment = { id: "01exp", title: "an Experiment Session title", metadata: { experiment: "smoke" } };
@@ -23,7 +23,7 @@ let dir = "";
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "forge-lab-record-test-"));
   // One page of sessions; each write fetches the titles once, and a body can be read only once.
-  fetchSpy.mockResolvedValue(Response.json({ data: [chat, experiment], pagination: {} }));
+  fetchSpy.mockResolvedValue(Response.json({ data: [chat, experiment], pagination: { limit: 25 } }));
 });
 afterEach(() => {
   fetchSpy.mockReset();
@@ -108,14 +108,15 @@ test("with TrueForge down, writeRecord writes nothing under the repo and keeps a
 });
 
 test("an HTTP error from TrueForge fails closed too, and rewriteRecord moves its file out of the repo", async () => {
-  fetchSpy.mockResolvedValue(new Response("down", { status: 503 }));
+  fetchSpy.mockResolvedValue(new Response("private-marker", { status: 503 }));
   const file = join(dir, "promptfoo.json");
   writeFileSync(file, JSON.stringify(value));
   const error = await rewriteRecord(file).then(
     () => undefined,
     (e: unknown) => e,
   );
-  expect(String((error as Error).message)).toContain("HTTP 503");
+  expect(String(error)).toContain("GET /sessions -> HTTP 503");
+  expect(String(error)).not.toContain("private-marker");
   expect(readdirSync(dir)).toEqual([]);
 
   // The copy is outside `dir`, owner-redacted, and still holds everything else.
@@ -138,7 +139,7 @@ test("writeRecord redacts a title a streamed message split across two deltas", a
 
 test("writeRecord warns with the chat id (never the title) when a suspect fragment remains", async () => {
   const quoted = { id: "01suspect", title: 'see "quarterly planning notes" now' };
-  fetchSpy.mockResolvedValue(Response.json({ data: [quoted], pagination: {} }));
+  fetchSpy.mockResolvedValue(Response.json({ data: [quoted], pagination: { limit: 25 } }));
   const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
   try {
     let nested = quoted.title;
@@ -155,10 +156,15 @@ test("writeRecord warns with the chat id (never the title) when a suspect fragme
 
 // Both would otherwise read as "no titles to redact" after a TrueForge bump.
 test.each([
-  ["a session row changed shape", { data: [{ session_id: "x" }], pagination: {} }],
+  [
+    "one active chat has no title",
+    { data: [chat, { id: "other", title: "  ", metrics: { total_turns: 1 } }], pagination: { limit: 25 } },
+  ],
+  ["a cursor was renamed", { data: [chat], pagination: { limit: 25, after: "two" } }],
+  ["a session row changed shape", { data: [{ session_id: "x" }], pagination: { limit: 25 } }],
   [
     "chats ran but none has a title",
-    { data: [{ id: "01x", name: "moved", metrics: { total_turns: 2 } }], pagination: {} },
+    { data: [{ id: "01x", name: "moved", metrics: { total_turns: 2 } }], pagination: { limit: 25 } },
   ],
 ])("writes nothing under the repo when %s", async (_name, body) => {
   fetchSpy.mockResolvedValue(Response.json(body));
@@ -171,4 +177,71 @@ test.each([
   const copy = String((error as Error).message).match(/ is in (\S+\.json);/)?.[1] ?? "";
   expect(copy).not.toBe("");
   rmSync(join(copy, ".."), { recursive: true });
+});
+
+test("page two includes a Replay even without the original and rewrite decodes JSON escapes", async () => {
+  const replay = {
+    ...experiment,
+    metadata: { experiment: "probe", origin: "gone:turn" },
+    title: "Planning/private project",
+  };
+  fetchSpy
+    .mockResolvedValueOnce(Response.json({ data: [chat], pagination: { limit: 25, next_page_token: "two" } }))
+    .mockResolvedValueOnce(Response.json({ data: [replay], pagination: { limit: 25 } }));
+  const file = join(dir, "record.json");
+  writeFileSync(file, String.raw`{"Planning\/private project":"\u0050lanning/private project"}`);
+  await rewriteRecord(file);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+    "[title of chat 01exp redacted]": "[title of chat 01exp redacted]",
+  });
+});
+
+test("rewrite warns by id about a short title left in prose", async () => {
+  fetchSpy.mockResolvedValue(Response.json({ data: [{ id: "short-id", title: "ginkgo" }], pagination: { limit: 25 } }));
+  const file = join(dir, "record.json");
+  writeFileSync(file, '{"answer":"a ginkgo tree"}');
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect((await rewriteRecord(file)).left).toEqual(["short-id"]);
+    expect(warn.mock.calls.flat().join(" ")).toContain("short-id");
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("ginkgo");
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test("staging refuses checkout and unavailable temp roots before writing", async () => {
+  const old = process.env.TMPDIR;
+  try {
+    for (const root of [import.meta.dir, join(dir, "missing")]) {
+      process.env.TMPDIR = root;
+      expect(() => privateRecordDir()).toThrow();
+      fetchSpy.mockResolvedValue(new Response("private-marker", { status: 503 }));
+      await expect(writeRecord(join(dir, "output.json"), chat)).rejects.toThrow();
+      expect(readdirSync(dir)).toEqual([]);
+    }
+  } finally {
+    if (old === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = old;
+  }
+});
+
+test("writeRedactedText redacts plain text through the fail-closed pipeline", async () => {
+  fetchSpy.mockResolvedValue(Response.json({ data: [chat], pagination: { limit: 25 } }));
+  const file = join(dir, "tests.yaml");
+  await writeRedactedText(file, `prompt: "${chat.title}"\npath: /var/folders/ab/cdef1234567890abcdef1234567890/T/x`);
+  const written = readFileSync(file, "utf8");
+  expect(written).toContain("[title of chat 01chat redacted]");
+  expect(written).toContain("/var/folders/<tmpdir>/T/x");
+});
+
+test("tracked Records contain no macOS per-user temp directory", () => {
+  const cwd = join(import.meta.dir, "..");
+  const list = Bun.spawnSync(["git", "ls-files", "-z", "*-results/*"], { cwd });
+  expect(list.exitCode).toBe(0);
+  const paths = list.stdout.toString().split("\0").filter(Boolean);
+  expect(paths.length).toBeGreaterThan(4);
+  expect(
+    paths.filter((path) => /\/var\/folders\/[\w-]{2}\/[\w-]{16,}/.test(readFileSync(join(cwd, path), "utf8"))),
+  ).toEqual([]);
 });

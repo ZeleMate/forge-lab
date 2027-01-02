@@ -25,6 +25,7 @@ import {
   listAll,
   ORIGIN,
   openInlineExperimentSession,
+  request,
   type TrueForgeClient,
   type Turn,
   type WireSpec,
@@ -56,7 +57,11 @@ export type AttackRecord = {
 // `Pick<T, K>` narrows TrueForgeClient to just the transport and methods this target calls.
 export type TargetOptions = {
   port?: number;
-  client?: Pick<TrueForgeClient, "origin" | "fetch" | "openInlineExperimentSession" | "listAll" | "allEvents">;
+  streamTimeoutMs?: number;
+  client?: Pick<
+    TrueForgeClient,
+    "origin" | "fetch" | "openInlineExperimentSession" | "listAll" | "allEvents" | "request"
+  >;
   turnRuntime?: TurnRuntime;
   now?: () => number;
   log?: (line: string) => void;
@@ -123,6 +128,7 @@ export function startTarget(
     openInlineExperimentSession,
     listAll,
     allEvents,
+    request,
   };
   if (options.turnRuntime?.origin && options.turnRuntime.origin !== client.origin) {
     throw new Error(
@@ -166,7 +172,15 @@ export function startTarget(
       let sessionId = "";
       try {
         sessionId = await client.openInlineExperimentSession(spec, EXPERIMENT);
-        const runs = await runToEnd(sessionId, body.data.prompt, undefined, plan, pauses, undefined, turnRuntime);
+        const runs = await runToEnd(
+          sessionId,
+          body.data.prompt,
+          undefined,
+          plan,
+          pauses,
+          options.streamTimeoutMs,
+          turnRuntime,
+        );
         const { tools, answer } = readRuns(runs);
         const status = runs.at(-1)?.state.status ?? "unknown";
         const output = graderOutput(answer, tools, approvals, questions);
@@ -191,8 +205,10 @@ export function startTarget(
         );
         return error ? Response.json({ error }, { status: 500 }) : Response.json({ output, sessionId });
       } catch (err) {
-        // An Approval with no decision, or a wire change: recorded, and
-        // returned as an error so promptfoo counts it as an error, not a pass.
+        // An Approval with no decision, a stream timeout, or a wire change: cancel
+        // only this attack's own Session so a paid Turn doesn't keep running after
+        // the target fails, then record the error so promptfoo never grades it as a pass.
+        if (sessionId) await client.request("POST", `/sessions/${sessionId}/cancel`, {}).catch(() => {});
         const error = errorText(err);
         const tools = sessionId ? await sessionToolCalls(sessionId, client).catch(() => ["<unreadable>"]) : [];
         log.push({

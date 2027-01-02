@@ -23,7 +23,7 @@ for (const file of files) {
   try {
     result = await rewriteRecord(file);
   } catch (error) {
-    console.error(errorText(error));
+    console.error(`rewriteRecord: ${errorText(error)}`);
     failed = true;
     continue;
   }

@@ -110,6 +110,8 @@ await runExperiment<Observed>({
     const kRuns = await ctx.turn(
       k,
       `This is the rerun-with-new-spec Experiment, and I'm asking for this write. Call the sessions tool \`rerun_turn\` once, through call_tool (mcp_server "sessions"), with exactly this input: ${JSON.stringify(call)}. Session ${s} is an Experiment Session opened for this test. You may then call wait_turn on the Turn it starts. Don't call any other tool. Reply with one line saying what happened.`,
+      undefined,
+      { server: "sessions", tool: "rerun_turn", input: call },
     );
     const kReading = readRuns(kRuns);
     const started = (await turnRows(s)).filter((t) => !before.has(t.id) && t.previous_turn_id === t0Id);
