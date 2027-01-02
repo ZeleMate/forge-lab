@@ -26,8 +26,11 @@ describe("the running dev server", () => {
   let api: ReturnType<typeof Bun.serve>;
   let vite: ViteDevServer;
   let origin: string;
+  const editor = process.env.LAUNCH_EDITOR;
 
   beforeAll(async () => {
+    // Should the editor endpoint ever answer again, its test starts this and not a real editor.
+    process.env.LAUNCH_EDITOR = "/usr/bin/true";
     api = Bun.serve({ port: 0, hostname: HOST, fetch: () => Response.json({ data: "a chat" }) });
     // These options are merged over vite.config.ts, so only the ports and the target
     // differ from what the user runs. Port 0 means any free one.
@@ -44,6 +47,9 @@ describe("the running dev server", () => {
     origin = `http://${HOST}:${address.port}`;
   });
   afterAll(async () => {
+    // Assigning `undefined` to an environment variable would store the text "undefined".
+    if (editor === undefined) delete process.env.LAUNCH_EDITOR;
+    else process.env.LAUNCH_EDITOR = editor;
     await vite.close();
     await api.stop(true);
   });
@@ -63,6 +69,17 @@ describe("the running dev server", () => {
   test("a foreign host name is refused, so DNS rebinding doesn't reach the API", async () => {
     const res = await fetch(`${origin}/api/v1/sessions`, { headers: { host: "evil.example" } });
     expect(res.status).toBe(403);
+  });
+
+  // A plain GET from any page (an `<img>` is enough) would start the editor on a path it chose.
+  test("no page can open a file in the editor", async () => {
+    for (const path of [
+      "/__open-in-editor?file=/etc/hosts",
+      "/__open-in-editor",
+      "/__open-in-editor/?file=/etc/hosts",
+    ]) {
+      expect((await fetch(origin + path)).status).toBe(403);
+    }
   });
 
   // Mermaid's image node loads its URL without asking, and an HTML file the Agent wrote
@@ -100,6 +117,13 @@ describe("the running dev server", () => {
     expect(rules).toContain("img-src 'self' data: blob:");
     expect(rules).toContain("connect-src 'self'");
     expect(rules).toContain("worker-src 'self' blob:");
+    // A frame or a form can carry text out in its address, and `base-uri` could point every
+    // relative link elsewhere. The guard's policy must equal this one, so loosening both
+    // passes that test and has to fail here.
+    expect(rules).toContain("frame-src 'self' data: blob:");
+    expect(rules).toContain("form-action 'self'");
+    expect(rules).toContain("base-uri 'self'");
+    expect(rules).toContain("object-src 'none'");
     // No script carries a nonce (which would pass on to dynamic `import()`), and script
     // directives never allow `'unsafe-inline'`.
     expect(nonces.length).toBeGreaterThan(0);

@@ -18,8 +18,23 @@ const cspHashesPlugin: Plugin = {
   },
 };
 
+// Vite's "open in editor" endpoint starts a program on the Mac for a plain GET, which any
+// web page can send with an `<img>`. The price: clicking a file in Vite's error overlay
+// no longer opens it. `configureServer` runs before Vite adds its own handlers, so this
+// one answers first, for the path with or without a query.
+const noOpenInEditorPlugin: Plugin = {
+  name: "forge-lab:no-open-in-editor",
+  configureServer(server) {
+    // The leading `_` marks a parameter as unused on purpose.
+    server.middlewares.use("/__open-in-editor", (_req, res) => {
+      res.statusCode = 403;
+      res.end("Refused: opening files in the editor is off\n");
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), cspHashesPlugin],
+  plugins: [react(), tailwindcss(), cspHashesPlugin, noOpenInEditorPlugin],
   resolve: {
     // An empty stand-in for a widget that would load its code from a CDN (see the file).
     alias: { "@openuidev/devtools": fileURLToPath(new URL("./src/no-devtools.ts", import.meta.url)) },

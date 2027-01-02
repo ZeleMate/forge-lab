@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "HOST=127.0.0.1 PORT=8790 DO_NOT_TRACK=1 SENTRY_ENABLED=false OUTBOUND_URL_ALLOWED_HOSTS='[\"127.0.0.1\"]' node --import ./scripts/trueforge-guard.ts node_modules/.bin/trueforge",
-    "apply:provider": "bun --env-file=../.env scripts/apply-provider.ts",
+    "apply:provider": "env -u OPENROUTER_API_KEY bun --env-file=../.env scripts/apply-provider.ts",
     "smoke": "bun scripts/smoke.ts",
     "sandbox-check": "bun scripts/sandbox-check.ts",
     "session-api-check": "bun scripts/session-api-check.ts",
