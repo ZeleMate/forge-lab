@@ -44,6 +44,7 @@ export interface SessionsApi {
   getAgentSpec(agentId: string): Promise<AgentSpec>;
   // The MCP servers registered on TrueForge. A spec attaches a server by its
   // registered name only, so this is how a name is traced back to an address.
+  // Always the whole list: this endpoint has no pages.
   listMcpServers(): Promise<{ name: string; url: string }[]>;
   // writes: the only four calls that change anything
   createSession(body: { spec: AgentSpec; metadata: Metadata }): Promise<Session>;

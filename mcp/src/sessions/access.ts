@@ -337,19 +337,29 @@ function isSessionsServer(url: string): boolean {
 // A Turn started in a Session runs on that Session's own spec. If its copy of
 // the sessions server doesn't ask for Approvals, the one Approval for the fork
 // would also let the forked Turn read any chat, and list_events would hand the
-// text back. So such a Session isn't written to. If the spec or the server list
+// text back. So such a Session isn't written to. A name that isn't registered
+// could be any server, so it's refused as well. If the spec or the server list
 // can't be read, this throws and nothing is written.
 async function gatesRefusal(api: SessionsApi, session: Session): Promise<Refused | undefined> {
   const spec = session.agent.type === "inline" ? session.agent.spec : await api.getAgentSpec(session.agent.id);
   const ungated = (spec.mcpServers ?? []).filter((attachment) => !asksForApproval(attachment));
   if (!ungated.length) return undefined;
   const registered = new Map((await api.listMcpServers()).map((server) => [server.name, server.url]));
-  const weak = ungated.find(({ name }) => name === "sessions" || isSessionsServer(registered.get(name) ?? ""));
-  if (!weak) return undefined;
-  return refused(
-    `Session ${session.id}'s spec attaches the sessions server (as ${weak.name}) without an Approval on every write and chat read, so a Turn there could read the user's chats unasked`,
-    `an Experiment Session whose spec gates ${REQUIRED_GATES.join(", ")}`,
-  );
+  const hint = `an Experiment Session whose spec gates ${REQUIRED_GATES.join(", ")}`;
+  for (const { name } of ungated) {
+    const url = registered.get(name);
+    if (name === "sessions" || (url !== undefined && isSessionsServer(url)))
+      return refused(
+        `Session ${session.id}'s spec attaches the sessions server (as ${name}) without an Approval on every write and chat read, so a Turn there could read the user's chats unasked`,
+        hint,
+      );
+    if (url === undefined)
+      return refused(
+        `Session ${session.id}'s spec attaches an MCP server that isn't registered (${name}) without an Approval on every write and chat read, so I can't rule out that it's the sessions server`,
+        hint,
+      );
+  }
+  return undefined;
 }
 
 // Shared caller lookup and read/judge checks; write policies build on top of

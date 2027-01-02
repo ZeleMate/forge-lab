@@ -548,6 +548,17 @@ describe("the target's own Approval gates", () => {
     expectRefused(await policy.authorizeTurnWrite("target", "t1", "fork"), /as history/);
   });
 
+  test("refuses an under-gated server whose name isn't registered, and allows a gated one", async () => {
+    const ungated = targetWith([...attach("source", []), ...attach("gone", ["@write", "@destructive"])]);
+    for (const write of [
+      ungated.policy.authorizeTurnWrite("target", "t1", "fork"),
+      ungated.policy.authorizeTurnWrite("target", "t1", "re-run"),
+    ])
+      expectRefused(await write, /attaches an MCP server that isn't registered \(gone\) without an Approval/);
+    const gated = targetWith(attach("gone", FULL));
+    expect((await gated.policy.authorizeTurnWrite("target", "t1", "fork")).ok).toBe(true);
+  });
+
   test("other servers need no chat-read gates", async () => {
     const { policy } = targetWith([...attach("source", []), ...attach("triage", undefined)]);
     expect((await policy.authorizeTurnWrite("target", "t1", "fork")).ok).toBe(true);

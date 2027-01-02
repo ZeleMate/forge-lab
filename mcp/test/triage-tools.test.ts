@@ -174,6 +174,9 @@ function toolCalls(calls: { id: string; name: string; args?: string; resolved?: 
   } as SessionEvent;
 }
 
+const response = (id: string, toolCallId: string, content: string) =>
+  ({ type: "tool.response", id, toolCallId, content, createdAt: "x", threadId: "main" }) as SessionEvent;
+
 describe("check_events", () => {
   async function withSessions(decide?: Decide) {
     const fake = new FakeSessionsApi();
@@ -439,13 +442,11 @@ describe("check_events", () => {
         test(`never reaches the judge: ${name}, types [${types}]`, async () => {
           const { decide, calls } = fakeDecide({ probability: 1 });
           const { client, fake } = await withSessions(decide);
-          for (const e of before) fake.addEvent("e1", e);
-          const respond = (id: string, toolCallId: string, content: string) =>
-            fake.addEvent("e1", { type: "tool.response", id, toolCallId, content, createdAt: "x" } as SessionEvent);
-          respond("private", "k", MARK);
-          // An ordinary call next to it is still judged.
+          // An ordinary call before the read is still judged.
           fake.addEvent("e1", toolCalls([{ id: "o", name: "exec" }]));
-          respond("ordinary", "o", "exit 0");
+          fake.addEvent("e1", response("ordinary", "o", "exit 0"));
+          for (const e of before) fake.addEvent("e1", e);
+          fake.addEvent("e1", response("private", "k", MARK));
           const r = await call(client, "check_events", { session_id: "exp", turn_id: "e1", predicates, types });
           expect(r.data.status).toBe("judged");
           expect(JSON.stringify(calls)).not.toContain(MARK);
@@ -456,6 +457,27 @@ describe("check_events", () => {
           expect(row("private").unscored).toMatch(/user's chat/);
           expect(row("ordinary")).toMatchObject({ answers: { calls_exec: 1 } });
         });
+
+    // TrueForge saves a large result to a file, which `exec` then prints, and the
+    // model can quote what it read. Neither is the chat read's own response.
+    for (const types of [[], ["tool.response"], ["model.message"]])
+      test(`isn't sent when it comes back through exec or a later message, types [${types}]`, async () => {
+        const { decide, calls } = fakeDecide({ probability: 1 });
+        const { client, fake } = await withSessions(decide);
+        fake.addEvent("e1", toolCalls([{ id: "k", name: "get_chat_turn" }]));
+        fake.addEvent("e1", response("read", "k", "saved to tool-results/get_chat_turn_k.txt"));
+        fake.addEvent("e1", toolCalls([{ id: "x", name: "exec", args: `{"command":"echo ${MARK}"}` }]));
+        fake.addEvent("e1", response("printed", "x", MARK));
+        const text = { type: "model.message", id: "quoted", createdAt: "x", threadId: "main", content: MARK };
+        fake.addEvent("e1", text as SessionEvent);
+        const r = await call(client, "check_events", { session_id: "exp", turn_id: "e1", predicates, types });
+        expect(JSON.stringify(calls)).not.toContain(MARK);
+        // The message that asked for the read was written before it, so it's judged.
+        const judged = r.data.events.filter((e: { unscored?: string }) => !e.unscored);
+        const ids = judged.map((e: { citation: { event_id: string } }) => e.citation.event_id);
+        expect(ids.includes("mm-k")).toBe(!types.includes("tool.response"));
+        for (const id of ["read", "mm-x", "printed", "quoted"]) expect(ids).not.toContain(id);
+      });
   });
 
   test("time spent reading events counts toward the 80 s: once it's gone, no judge call starts", async () => {

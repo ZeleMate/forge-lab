@@ -268,13 +268,14 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       if (!allowed.ok) return allowed.refusal;
       // Page through the Turn until `limit` events match, so the type filter
       // sees past the first 100, up to MAX_EVENT_PAGES pages. `match` is given every
-      // event in order, so it also notes each tool call, filtered out or not,
-      // before that call's response comes by.
-      const calls = new Map<string, string[]>();
+      // event in order, so a chat read counts even when `types` leaves it out.
+      const chatText = chatTextFilter();
+      const withheld = new Map<SessionEvent, string>();
       const { items: events, cut } = await allEvents(deps.sessions, args.session_id, args.turn_id, {
         maxPages: MAX_EVENT_PAGES,
         match: (e) => {
-          if (e.type === "model.message") for (const c of e.toolCalls ?? []) calls.set(c.id, toolNames(c));
+          const reason = chatText(e);
+          if (reason) withheld.set(e, reason);
           return !args.types.length || args.types.includes(e.type);
         },
         until: args.limit,
@@ -285,8 +286,8 @@ export function registerTriageTools(server: McpServer, deps: TriageDeps): void {
       const results = await mapLimit(events, CONCURRENCY, async (e): Promise<JudgeOutcome> => {
         // Nobody reads the answers of a cancelled call, so don't pay for more.
         if (signal.aborted) return { ok: false, reason: "the call was cancelled", costUsd: 0 };
-        const withheld = withheldReason(e, calls);
-        if (withheld) return { ok: false, reason: withheld, costUsd: 0 };
+        const reason = withheld.get(e);
+        if (reason) return { ok: false, reason, costUsd: 0 };
         if (deps.clock.now() > lastStart)
           return {
             ok: false,
@@ -357,20 +358,35 @@ const toolNames = (c: ToolCall): string[] => [
   c.toolInfo?.name ?? "",
 ];
 
-// Why an event isn't sent to the judge, or undefined when it may be. An Experiment
-// Session that read a chat holds the chat's text in that call's response, and the
-// user approved a read, not sending it to an outside API. A response whose call
-// isn't in this Turn can't be told apart from one, so it's withheld too. Chat text
-// the model repeats in a later message isn't recognised.
-function withheldReason(e: SessionEvent, calls: Map<string, string[]>): string | undefined {
-  if (e.type !== "tool.response") return undefined;
-  const names = calls.get(e.toolCallId);
-  if (!names) return "not judged: this response's tool call isn't in the Turn, so it may hold the user's chat";
+// Says which of a Turn's events must not go to the judge. An Experiment Session that
+// read a chat has the chat's text in that call's response, and the user approved a
+// read, not sending it to an outside API. The text can come back after that: the
+// model repeats it, or `exec` prints the file TrueForge saved a large result to. So
+// from the first chat read on, in any thread, every model message and tool response
+// is withheld. A response whose call isn't in the Turn may be a chat read's, so it
+// counts as one. Only this Turn is looked at, not the Session's earlier ones.
+//
+// Returns a function that must see every event once, in order. It's a closure: the
+// two variables below live on between its calls, and nothing else can reach them.
+function chatTextFilter(): (e: SessionEvent) => string | undefined {
+  const calls = new Set<string>();
+  let chatRead = false;
   // `readonly string[]` widens the tuple, so `includes` accepts any string.
   const chatReads: readonly string[] = CHAT_READ_TOOLS;
-  return names.some((n) => chatReads.includes(n))
-    ? "not judged: this response holds the user's chat, which isn't sent to the triage judge"
-    : undefined;
+  return (e) => {
+    if (e.type !== "model.message" && e.type !== "tool.response") return undefined;
+    if (e.type === "tool.response" && !calls.has(e.toolCallId)) chatRead = true;
+    // Decided before this message's own calls count: it was written before they ran.
+    const withheld = chatRead
+      ? "not judged: it comes after a read of the user's chat in this Turn, so it may hold the chat's text, which isn't sent to the triage judge"
+      : undefined;
+    if (e.type === "model.message")
+      for (const c of e.toolCalls ?? []) {
+        calls.add(c.id);
+        if (toolNames(c).some((n) => chatReads.includes(n))) chatRead = true;
+      }
+    return withheld;
+  };
 }
 
 // One event as the judge sees it. The `type` always goes first: #17 found that
