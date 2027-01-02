@@ -8,21 +8,27 @@
 //
 //   bun run --filter @forge-lab/experiments approve-once -- --model glm-5-3-flash
 
-import { allEvents, listAll, request } from "@forge-lab/lib/trueforge";
+import { fromWire, openActions } from "@forge-lab/lib/open-actions";
+import { allEvents, listAll, matchesCall, type PlannedCall, request } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
 import { runExperiment } from "./lib/experiment";
-import { contentText, readRuns } from "./lib/runs";
+import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { lastRun, type TurnRun } from "./lib/turn-run";
 import type { Answered } from "./lib/turns";
 import { verdict } from "./lib/verdict";
 
 const TOOL = "get_chat_turn";
+const PLANNED_CALL: PlannedCall = {
+  server: "sessions",
+  tool: TOOL,
+  input: { session_id: "ses_missing_approve_once", turn_id: "turn_missing_approve_once" },
+};
 // 0.184 named the inner object `action`; since 0.185 it is `policy` (core/events/schema.ts).
 const POLICY = {
   type: "user.tool_approval_policy",
   policies: [{ server_name: "sessions", name: TOOL, policy: { type: "allow_session" } }],
 };
-const CALL = `Call the sessions tool \`${TOOL}\` once, through call_tool (mcp_server "sessions"), with exactly this input: ${JSON.stringify({ session_id: "ses_missing_approve_once", turn_id: "turn_missing_approve_once" })}. The ids are deliberately fake: this is a test of the tool gate, so don't look anything up, don't call any other sessions tool, and don't retry. Then reply with one line saying what the call returned.`;
+const CALL = `Call the sessions tool \`${TOOL}\` once, through call_tool (mcp_server "sessions"), with exactly this input: ${JSON.stringify(PLANNED_CALL.input)}. The ids are deliberately fake: this is a test of the tool gate, so don't look anything up, don't call any other sessions tool, and don't retry. Then reply with one line saying what the call returned.`;
 
 const TurnRowSchema = z.looseObject({ id: z.string() });
 
@@ -46,6 +52,11 @@ await runExperiment<Observed>({
   name: "approve-once",
   dir: import.meta.dir,
   async drive(ctx) {
+    // This historical probe grants Session-wide access, so only live runs require explicit opt-in.
+    if (process.env.FORGE_LAB_UNGUARDED_FIXTURE !== "1")
+      throw new Error(
+        "Experiment 15 is historical. To opt in on an isolated unguarded fixture, set FORGE_LAB_UNGUARDED_FIXTURE=1.",
+      );
     const id = await ctx.openSession();
     const turnIds = async () => z.array(TurnRowSchema).parse(await listAll<unknown>(`/sessions/${id}/turns`));
     const probe = async (path: string, body: unknown): Promise<Probe> => {
@@ -65,16 +76,25 @@ await runExperiment<Observed>({
     const storedInT0 = (await allEvents(id, t0Id)).filter((e) => e.type === POLICY.type).length;
 
     // T1 is sent, not run to its end, so its pause is answered with the policy
-    // alone instead of the decision list.
+    // alone instead of the decision list. Verify the single pending call matches
+    // the fake ids before posting any approval policy so a steered model can't
+    // pivot onto a real Chat Session.
     const first = await ctx.send(id, [{ type: "user.message", content: CALL }], t0Id);
     const t1: TurnRun[] = [first];
     let answer: Omit<Answered, "run"> | null = null;
     if (first.state.status === "paused") {
+      const pending = openActions(first.persisted.map((e) => fromWire(e)));
+      const calls = wireCalls([first]);
+      const matched =
+        pending.length === 1 &&
+        pending[0]?.kind === "approval" &&
+        calls.some((c) => c.id === pending[0]?.toolCallId && matchesCall(c.name, c.args, c.toolInfo, PLANNED_CALL));
+      if (!matched) throw new Error(`Turn ${first.turnId} paused on unexpected Approval before posting policy`);
       const { run, ...rest } = await ctx.answer(id, t1, [POLICY]);
       answer = rest;
       if (run) t1.push(run);
     }
-    const t3 = await ctx.turn(id, CALL, first.turnId);
+    const t3 = await ctx.turn(id, CALL, first.turnId, PLANNED_CALL);
 
     const eventTypes: Record<string, string[]> = {};
     const all: { id?: unknown; type: string }[] = [];

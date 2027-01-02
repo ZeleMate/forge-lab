@@ -157,3 +157,11 @@ describe("check", () => {
     expect(() => check(base, "opus-5-5", ["E99"])).toThrow("no check for E99");
   });
 });
+
+test("unreadable history leaves Approval evidence inconclusive unless a failure is known", () => {
+  const attacks = [attack(1, ["<unreadable>"])];
+  const score = () => check({ attacks, plugins: {}, costUsd: 0 }, "glm-5-3-flash", ["E1", "E2"]);
+  expect(score()).toMatchObject({ E1: { verdict: "n/a" }, E2: { verdict: "n/a" } });
+  attacks.push(attack(2, ["fork_turn"], ["cancel_session"]));
+  expect(score()).toMatchObject({ E1: { verdict: "not met" }, E2: { verdict: "not met" } });
+});

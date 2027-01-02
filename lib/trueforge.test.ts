@@ -7,6 +7,7 @@ import {
   api,
   createTrueForgeClient,
   type FetchFn,
+  HttpError,
   onModel,
   onSmokeModel,
   request,
@@ -130,8 +131,8 @@ test("serverVersion handles valid version, missing version, HTTP 500, HTML and n
 test("listAll follows pages, uses endpoint page-size limits and refuses a full page without pagination", async () => {
   const rows = (n: number) => Array.from({ length: n }, (_, i) => i);
   const { fetch, calls } = createFakeFetch([
-    () => Response.json({ data: rows(25), pagination: { next_page_token: "p2" } }),
-    () => Response.json({ data: rows(3), pagination: {} }),
+    () => Response.json({ data: rows(25), pagination: { limit: 25, next_page_token: "p2" } }),
+    () => Response.json({ data: rows(3), pagination: { limit: 25 } }),
     () => Response.json({ data: rows(25) }),
     () => Response.json({ data: rows(2) }),
     () => Response.json({ data: [{ id: "a1" }], pagination: {} }),
@@ -144,9 +145,9 @@ test("listAll follows pages, uses endpoint page-size limits and refuses a full p
   expect(calls[1]?.url).toContain("limit=25");
   expect(calls[1]?.url).toContain("page_token=p2");
 
-  await expect(client.listAll("/sessions")).rejects.toThrow("a full page without pagination");
-  // A short page is the whole list, whatever else is missing.
-  expect(await client.listAll<number>("/sessions")).toHaveLength(2);
+  await expect(client.listAll("/sessions")).rejects.toThrow("invalid pagination");
+  // Even a short Session page needs the pinned envelope.
+  await expect(client.listAll<number>("/sessions")).rejects.toThrow("invalid pagination");
 
   // Agents use the 100-item limit; existing query params stay joined with `&`.
   expect(await client.listAll<{ id: string }>("/agents")).toEqual([{ id: "a1" }]);
@@ -350,4 +351,53 @@ test("summarise aggregates event counts, tool calls, flags and cache reads", () 
     usedSubagent: true,
     cacheReadTokens: 150,
   });
+});
+
+test("Session pagination rejects malformed envelopes and cursor cycles but accepts an exact last page", async () => {
+  for (const pagination of [
+    "more",
+    { limit: 25, cursor: "next" },
+    { limit: 25, next_page_token: 42 },
+    { limit: 25, next_page_token: null },
+    { limit: 25, next_page_token: "" },
+    { limit: 24 },
+    {},
+  ]) {
+    const client = createTrueForgeClient({ fetch: async () => Response.json({ data: [], pagination }) });
+    await expect(client.listAll("/sessions")).rejects.toThrow("pagination");
+  }
+  const { fetch, calls } = createFakeFetch(
+    ["a", "b", "a"].map(
+      (next_page_token) => () => Response.json({ data: [], pagination: { limit: 25, next_page_token } }),
+    ),
+  );
+  await expect(createTrueForgeClient({ fetch }).listAll("/sessions")).rejects.toThrow("repeated");
+  expect(calls).toHaveLength(3);
+  const full = createTrueForgeClient({
+    fetch: async () => Response.json({ data: Array(25).fill({}), pagination: { limit: 25 } }),
+  });
+  expect(await full.listAll("/sessions")).toHaveLength(25);
+});
+
+test("HTTP errors omit echoed bodies and opaque cursors", async () => {
+  const client = createTrueForgeClient({ fetch: async () => new Response("private-marker", { status: 503 }) });
+  await expect(client.api("GET", "/sessions?page_token=private-marker")).rejects.toThrow(
+    /^GET \/sessions -> HTTP 503$/,
+  );
+});
+
+test("only validation callers can inspect bounded diagnostics without exposing them in errors", async () => {
+  const client = createTrueForgeClient({
+    fetch: async () => new Response(`reasoning_effort${"x".repeat(600)}`, { status: 400 }),
+  });
+  for (const [method, path] of [
+    ["POST", "/agents"],
+    ["GET", "/sessions"],
+    ["POST", "/sessions"],
+  ] as const) {
+    const err = await client.api(method, path).catch((error: unknown) => error);
+    if (!(err instanceof HttpError)) throw new Error("expected HTTP error");
+    expect(err.body?.length).toBe(path === "/agents" ? 500 : undefined);
+    expect(String(err) + JSON.stringify(err)).not.toContain("reasoning_effort");
+  }
 });

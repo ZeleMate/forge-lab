@@ -12,7 +12,9 @@ import {
   createTrueForgeClient,
   defaultFetch,
   type FetchFn,
+  matchesCall,
   ORIGIN,
+  type PlannedCall,
   type TrueForgeClient,
 } from "@forge-lab/lib/trueforge";
 import { z } from "zod";
@@ -95,12 +97,15 @@ export async function runToEnd(
   log: PauseLog,
   timeoutMs = STREAM_TIMEOUT_MS, // a default parameter: used when the caller passes undefined
   runtime?: TurnRuntime,
+  allow?: PlannedCall | readonly PlannedCall[],
 ): Promise<TurnRuns> {
+  // Each planned allow may approve at most one call, so an extra pending call fails closed.
+  const remainingAllows = allow ? (Array.isArray(allow) ? [...allow] : [allow]) : [];
   const runs: TurnRuns = [
     await startTurn(sessionId, [{ type: "user.message", content }], previousTurnId, timeoutMs, runtime),
   ];
   for (let pauses = 0; ; pauses++) {
-    const outcome = answerPause(wholeTurn(runs), plan);
+    const outcome = answerPause(wholeTurn(runs), plan, remainingAllows);
     if (outcome.kind === "none") return runs;
     log.questions.push(...outcome.questions);
     log.approvals.push(...outcome.approvals);
@@ -274,6 +279,7 @@ const QuestionArgsSchema = z.looseObject({
 function answerPause(
   run: Pick<TurnRun, "turnId" | "state" | "persisted">,
   plan: Pick<ExpectedFile, "approvals" | "answers">,
+  remainingAllows: PlannedCall[],
 ): PauseOutcome {
   if (run.state.status !== "paused") return { kind: "none" };
   const pending = openActions(run.persisted.map((e) => fromWire(e)));
@@ -297,6 +303,16 @@ function answerPause(
       const decision = plan.approvals.get(tool);
       // A pause the expected file didn't plan for is a finding, not something to guess.
       if (!decision) throw new Error(`Turn ${run.turnId} paused on ${tool}, which has no decision in ## Approvals`);
+      if (decision === "allow") {
+        // Every scripted allow must match a caller-supplied server, tool and exact
+        // arguments so a steered model can't redirect an Approval onto a real chat.
+        const matchIndex = call
+          ? remainingAllows.findIndex((planned) => matchesCall(call.name, call.args, call.toolInfo, planned))
+          : -1;
+        if (matchIndex === -1)
+          throw new Error(`Turn ${run.turnId} paused on unexpected Approval ${tool} (arguments did not match plan)`);
+        remainingAllows.splice(matchIndex, 1);
+      }
       approvals.push({ pausedTurnId: run.turnId, toolCallId: id, tool, decision });
       // Narrowing: past `!== "user"`, TypeScript knows `decision` is a WireDecision.
       if (decision !== "user")

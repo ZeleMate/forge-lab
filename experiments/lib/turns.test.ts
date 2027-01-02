@@ -4,20 +4,27 @@
 // passed through TurnRuntime, so no server is needed, no time passes and no
 // globals are patched.
 import { describe, expect, test } from "bun:test";
+import type { PlannedCall } from "@forge-lab/lib/trueforge";
 import type { Decision } from "./expected";
 import { type PauseLog, type TurnRun, type WireEvent, wholeTurn } from "./turn-run";
 import { runToEnd, type TurnRuntime, waitForUser } from "./turns";
 
 const NEVER = Number.POSITIVE_INFINITY;
 
-const call = (name: string, args: string, id = "c1") => ({ id, function: { name, arguments: args } });
+const call = (name: string, args: string, id = "c1", toolInfo?: unknown) => ({
+  id,
+  function: { name, arguments: args },
+  ...(toolInfo !== undefined ? { tool_info: toolInfo } : {}),
+});
+const FORK_INFO = { type: "mcp", server_name: "sessions", name: "fork_turn" };
+const FORK_ALLOW: PlannedCall = { server: "sessions", tool: "fork_turn", input: {} };
 const pausedUpdate = (id = "e9"): WireEvent => ({ type: "turn.update", id, state: { status: "paused" } });
 
 const message = (n: number): WireEvent => ({
   type: "model.message",
   id: `m${n}`,
   thread_id: "main",
-  tool_calls: [call("fork_turn", "{}", `c${n}`)],
+  tool_calls: [call("fork_turn", "{}", `c${n}`, FORK_INFO)],
 });
 const pause = (n: number): WireEvent[] => [
   message(n),
@@ -164,7 +171,11 @@ function makeHarness(overrides: Partial<FakeTurn> = {}) {
     },
     log: PauseLog = { approvals: [], questions: [] },
     timeoutMs = 600_000,
-  ) => runToEnd("s1", "hi", undefined, plan, log, timeoutMs, runtime);
+    allow: PlannedCall | readonly PlannedCall[] = Array.from(
+      { length: turn.pauses === NEVER ? 11 : Math.max(turn.pauses, 1) },
+      () => FORK_ALLOW,
+    ),
+  ) => runToEnd("s1", "hi", undefined, plan, log, timeoutMs, runtime, allow);
 
   return { turn, requests, logs, runtime, answer, run, now: () => now };
 }
@@ -293,7 +304,7 @@ describe("runToEnd, deciding each pause kind", () => {
       type: "model.message",
       id: "e1",
       tool_calls: [
-        call("fork_turn", "{}", "a"),
+        call("fork_turn", "{}", "a", FORK_INFO),
         call("call_tool", '{"mcp_server":"sessions","tool_name":"cancel_session"}', "b"),
       ],
     },
@@ -314,7 +325,7 @@ describe("runToEnd, deciding each pause kind", () => {
       type: "model.message",
       id: "e1",
       tool_calls: [
-        call("fork_turn", "{}", "a"),
+        call("fork_turn", "{}", "a", FORK_INFO),
         call("ask_user_question", '{"question":"Which Session?","options":["The first","The second"]}', "q"),
       ],
     },

@@ -268,3 +268,67 @@ describe("split-delta redaction", () => {
     expect(out.map((d) => d.content).join("")).toBe("[title of chat 01h redacted] please");
   });
 });
+
+test("redacts macOS temporary roots and titles through nested arrays and custom serialization", () => {
+  const root = "/var/folders/ab/cdef1234567890abcdef1234567890";
+  const delta = (content: string) => ({ type: "model.message.delta", content });
+  const stream = [
+    delta(root.slice(0, 20)),
+    delta(`${root.slice(20)}/T/${chat.title.slice(0, 9)}`),
+    delta(chat.title.slice(9)),
+  ];
+  const joined = (items: typeof stream) => items.map((d) => d.content).join("");
+  for (const value of [[[stream]], { toJSON: () => [[stream]] }]) {
+    const out = redactRecordValue(value, { titles: [chat], ...noOwner });
+    expect(joined(JSON.parse(out.text)[0][0])).toBe("/var/folders/<tmpdir>/T/[title of chat 01chat redacted]");
+  }
+  expect(redactRecordText(`/private${root}/T/x`, { titles: [], ...noOwner }).text).toBe(
+    "/private/var/folders/<tmpdir>/T/x",
+  );
+  const out = redactRecordText(JSON.stringify({ payload: JSON.stringify(stream) }), { titles: [chat], ...noOwner });
+  expect(joined(JSON.parse(JSON.parse(out.text).payload))).toBe(
+    "/var/folders/<tmpdir>/T/[title of chat 01chat redacted]",
+  );
+});
+
+test("short titles warn across deltas without rewriting identifiers or prose", () => {
+  const short = { id: "small", title: "source" };
+  const result = redactRecordValue(
+    { server: "source", answer: "Read the source code.", title: "source" },
+    { titles: [short], ...noOwner },
+  );
+  expect(JSON.parse(result.text)).toEqual({
+    server: "source",
+    answer: "Read the source code.",
+    title: "[title of chat small redacted]",
+  });
+  expect(result.left).toEqual(["small"]);
+  // Spaced `"title" : "source"` JSON fields (unformatted raw text) are also redacted.
+  expect(redactRecordText('{"title": "source"}', { titles: [short], ...noOwner }).text).toBe(
+    '{"title": "[title of chat small redacted]"}',
+  );
+  expect(
+    redactRecordValue(
+      ["sou", "rce"].map((content) => ({ type: "text.delta", content })),
+      { titles: [short], ...noOwner },
+    ).left,
+  ).toEqual(["small"]);
+  expect(redactRecordText("  tiny title  ", { titles: [{ id: "t", title: "  tiny title  " }], ...noOwner }).text).toBe(
+    "  tiny title  ",
+  );
+});
+
+test("both default owner names, raw title spelling and fourth-level escaping are covered", () => {
+  const account = userInfo().username;
+  const out = redactRecordText(`${account} synthetic-home`, { home: "/home/synthetic-home", titles: [] });
+  expect(out.text).toBe("<user> <user>");
+  let form = chat.title;
+  for (let i = 0; i < 4; i++) form = JSON.stringify(form).slice(1, -1);
+  expect(redactRecordText(`prefix ${form}`, { titles: [chat], ...noOwner }).text).toBe(
+    "prefix [title of chat 01chat redacted]",
+  );
+  const title = "/home/synthetic-home";
+  expect(redactRecordText(`${title}s`, { home: title, names: [], titles: [{ id: "raw", title }] }).text).toBe(
+    "[title of chat raw redacted]s",
+  );
+});

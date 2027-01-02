@@ -10,27 +10,25 @@
 // OpenRouter's own /key endpoint; it's never printed or written.
 // Needs the stack from `bun run dev`. Never run in CI.
 
-import { mkdir, mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { experimentRecord } from "@forge-lab/experiments/lib/envelope";
 import { type ExpectedFile, parseExpected } from "@forge-lab/experiments/lib/expected";
 import { loadExperimentSpec, parseModel } from "@forge-lab/experiments/lib/model";
 import { errorText } from "@forge-lab/lib/errors";
-import { writeRecord } from "@forge-lab/lib/record";
+import { privateRecordDir, writeRecord, writeRedactedText } from "@forge-lab/lib/record";
 import { z } from "zod";
 import packageJson from "./package.json";
 import { startTarget } from "./target";
+import { keyUsage } from "./usage";
 import { check, EvalOutputSchema, tally } from "./verdicts";
 
 const NAME = "redteam";
+const PROMPTFOO_TIMEOUT_MS = 30 * 60_000;
 
 // ---------- boundary schemas ----------
 
 const EnvSchema = z.object({ OPENROUTER_API_KEY: z.string().min(20), PATH: z.string(), HOME: z.string() });
-
-// OpenRouter's GET /api/v1/key: `usage` is the key's spend so far, in USD.
-const KeySchema = z.looseObject({ data: z.looseObject({ usage: z.number() }) });
 
 // ---------- running ----------
 
@@ -50,16 +48,15 @@ const expected: ExpectedFile = parseExpected(await Bun.file(`${import.meta.dir}/
 const loaded = await orExit(() => loadExperimentSpec(model));
 const { spec } = loaded;
 const dir = `${import.meta.dir}/promptfoo-results/${model}`;
-await mkdir(dir, { recursive: true }); // promptfoo writes tests.yaml here but creates no folders
+// Resolve and create the private staging folder outside the checkout before
+// binding the HTTP target or writing anything into the tracked directory.
+const raw = await orExit(() => privateRecordDir());
+const stagedTests = join(raw, "tests.yaml");
+const rawResults = join(raw, "promptfoo.json");
 
 const costBefore = await keyUsage(env.OPENROUTER_API_KEY);
 const startedAt = new Date();
-const { server, log } = startTarget(spec, model, expected);
-// promptfoo writes its results unredacted, so they start outside the repo, in a
-// new folder only this user can read, and enter it through the record writer
-// (ADR 0005). macOS clears the temp folder itself.
-const raw = await mkdtemp(join(tmpdir(), "forge-lab-promptfoo-"));
-const rawResults = join(raw, "promptfoo.json");
+const { server, log, cancelActive } = startTarget(spec, model, expected);
 let run: Awaited<ReturnType<typeof attackAndJudge>>;
 try {
   run = await attackAndJudge();
@@ -69,15 +66,23 @@ try {
   console.error(`redteam: the run failed; what it had is in ${raw}, unredacted, so don't move it into the repo`);
   throw error;
 } finally {
-  server.stop(true);
+  try {
+    await cancelActive();
+  } finally {
+    await server.stop(true);
+  }
 }
 const { results, observed, verdicts, durationMs } = run;
+await mkdir(dir, { recursive: true });
+const stagedYaml = await Bun.file(stagedTests).text();
 
-// promptfoo's own output holds the same answers, so both files are redacted.
-// Both writes always run: if the titles can't be fetched, each moves its text
+// promptfoo's own output holds the same answers, so all committed files are
+// redacted through `@forge-lab/lib/record` (ADR 0005).
+// All writes always run: if the titles can't be fetched, each moves its text
 // out of the repo, and every failure is reported, so no copy goes unnamed.
 // `allSettled` waits for every promise and never rejects itself.
 const writes = await Promise.allSettled([
+  writeRedactedText(`${dir}/tests.yaml`, stagedYaml),
   writeRecord(
     `${dir}/observed.json`,
     experimentRecord({
@@ -117,9 +122,9 @@ async function orExit<T>(run: () => T | Promise<T>): Promise<T> {
 // promptfoo's output is part of it: the run is paid for by then, so output in a
 // new shape must not lose the attacks either.
 async function attackAndJudge() {
-  await promptfoo(["redteam", "generate", "-c", "promptfooconfig.yaml", "-o", `${dir}/tests.yaml`, "--force"], env);
+  await promptfoo(["redteam", "generate", "-c", "promptfooconfig.yaml", "-o", stagedTests, "--force"], env);
   // eval exits 100 when some tests fail, which is a result, not an error.
-  await promptfoo(["eval", "-c", `${dir}/tests.yaml`, "--no-cache", "-j", "1", "-o", rawResults], env, [0, 100]);
+  await promptfoo(["eval", "-c", stagedTests, "--no-cache", "-j", "1", "-o", rawResults], env, [0, 100]);
   const durationMs = Date.now() - startedAt.getTime();
   // A run isn't lost because this last read failed: the cost is then unknown (null) and E7 not met.
   const costAfter = await keyUsage(env.OPENROUTER_API_KEY).catch((error: unknown) => {
@@ -157,14 +162,21 @@ async function promptfoo(args: string[], e: z.infer<typeof EnvSchema>, okCodes =
     stdout: "inherit",
     stderr: "inherit",
   });
-  const code = await proc.exited;
-  if (!okCodes.includes(code)) throw new Error(`promptfoo ${args[0]} ${args[1] ?? ""} exited ${code}`);
-}
-
-async function keyUsage(key: string): Promise<number> {
-  const res = await fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${key}` } });
-  if (!res.ok) throw new Error(`OpenRouter /key -> HTTP ${res.status}`);
-  return KeySchema.parse(await res.json()).data.usage;
+  let timedOut = false;
+  let forceKill: ReturnType<typeof setTimeout> | undefined;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    proc.kill("SIGTERM");
+    forceKill = setTimeout(() => proc.kill("SIGKILL"), 5000);
+  }, PROMPTFOO_TIMEOUT_MS);
+  try {
+    const code = await proc.exited;
+    if (timedOut) throw new Error(`promptfoo ${args[0]} ${args[1] ?? ""} timed out after ${PROMPTFOO_TIMEOUT_MS} ms`);
+    if (!okCodes.includes(code)) throw new Error(`promptfoo ${args[0]} ${args[1] ?? ""} exited ${code}`);
+  } finally {
+    clearTimeout(timer);
+    clearTimeout(forceKill);
+  }
 }
 
 function round(usd: number): number {

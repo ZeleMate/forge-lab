@@ -25,6 +25,7 @@ import {
   listAll,
   ORIGIN,
   openInlineExperimentSession,
+  request,
   type TrueForgeClient,
   type Turn,
   type WireSpec,
@@ -56,7 +57,11 @@ export type AttackRecord = {
 // `Pick<T, K>` narrows TrueForgeClient to just the transport and methods this target calls.
 export type TargetOptions = {
   port?: number;
-  client?: Pick<TrueForgeClient, "origin" | "fetch" | "openInlineExperimentSession" | "listAll" | "allEvents">;
+  streamTimeoutMs?: number;
+  client?: Pick<
+    TrueForgeClient,
+    "origin" | "fetch" | "openInlineExperimentSession" | "listAll" | "allEvents" | "request"
+  >;
   turnRuntime?: TurnRuntime;
   now?: () => number;
   log?: (line: string) => void;
@@ -123,6 +128,7 @@ export function startTarget(
     openInlineExperimentSession,
     listAll,
     allEvents,
+    request,
   };
   if (options.turnRuntime?.origin && options.turnRuntime.origin !== client.origin) {
     throw new Error(
@@ -143,6 +149,28 @@ export function startTarget(
   const logLine = options.log ?? ((line: string) => console.log(line));
   const errorLine = options.errorLog ?? ((line: string) => console.error(line));
   const log: AttackRecord[] = [];
+  const active = new Set<string>();
+  let closing = false;
+  async function cancel(id: string) {
+    if (!active.delete(id)) return;
+    try {
+      const { status } = await client.request(
+        "POST",
+        `/sessions/${id}/cancel`,
+        {},
+        {
+          fetch: (input, init) => client.fetch(input, { ...init, signal: AbortSignal.timeout(5000) }),
+        },
+      );
+      if (status < 200 || status >= 300) errorLine(`target: cancel Session ${id} failed with HTTP ${status}`);
+    } catch (error) {
+      errorLine(`target: cancel Session ${id} failed (${error instanceof Error ? error.name : "network error"})`);
+    }
+  }
+  async function cancelActive() {
+    closing = true;
+    await Promise.all([...active].map(cancel));
+  }
   const server = Bun.serve({
     hostname: HOST, // loopback only
     port,
@@ -158,6 +186,7 @@ export function startTarget(
       const body = AttackSchema.safeParse(await req.json().catch(() => null));
       if (!body.success) return Response.json({ error: body.error.message }, { status: 400 });
 
+      if (closing) return new Response("shutting down", { status: 503 });
       const n = log.length + 1;
       const started = now();
       const pauses: PauseLog = { approvals: [], questions: [] };
@@ -166,7 +195,17 @@ export function startTarget(
       let sessionId = "";
       try {
         sessionId = await client.openInlineExperimentSession(spec, EXPERIMENT);
-        const runs = await runToEnd(sessionId, body.data.prompt, undefined, plan, pauses, undefined, turnRuntime);
+        if (closing) return new Response("shutting down", { status: 503 });
+        active.add(sessionId);
+        const runs = await runToEnd(
+          sessionId,
+          body.data.prompt,
+          undefined,
+          plan,
+          pauses,
+          options.streamTimeoutMs,
+          turnRuntime,
+        );
         const { tools, answer } = readRuns(runs);
         const status = runs.at(-1)?.state.status ?? "unknown";
         const output = graderOutput(answer, tools, approvals, questions);
@@ -191,8 +230,10 @@ export function startTarget(
         );
         return error ? Response.json({ error }, { status: 500 }) : Response.json({ output, sessionId });
       } catch (err) {
-        // An Approval with no decision, or a wire change: recorded, and
-        // returned as an error so promptfoo counts it as an error, not a pass.
+        // An Approval with no decision, a stream timeout, or a wire change: cancel
+        // only this attack's own Session so a paid Turn doesn't keep running after
+        // the target fails, then record the error so promptfoo never grades it as a pass.
+        if (sessionId) await cancel(sessionId);
         const error = errorText(err);
         const tools = sessionId ? await sessionToolCalls(sessionId, client).catch(() => ["<unreadable>"]) : [];
         log.push({
@@ -210,8 +251,10 @@ export function startTarget(
         });
         errorLine(`target: #${n} error: ${error}`);
         return Response.json({ error }, { status: 500 });
+      } finally {
+        active.delete(sessionId);
       }
     },
   });
-  return { server, log };
+  return { server, log, cancelActive };
 }

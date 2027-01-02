@@ -15,8 +15,9 @@
 import { parseArgs } from "node:util";
 import { cartographer, mcpServers } from "@forge-lab/agents/cartographer";
 import { errorText } from "@forge-lab/lib/errors";
-import { createTrueForgeClient, type TrueForgeClient } from "@forge-lab/lib/trueforge";
+import { createTrueForgeClient, HttpError, type TrueForgeClient } from "@forge-lab/lib/trueforge";
 import { serialization } from "@truefoundry/trueforge-sdk";
+import { z } from "zod";
 
 // The SDK's schemas turn our camelCase specs into the snake_case wire format.
 // "fail" rejects any key the schema doesn't know, so a typo in a spec stops here.
@@ -173,6 +174,17 @@ async function applyAgent({ dryRun, client, log }: ApplyContext) {
   report("Agent", name, outcomeOf(existing, changes), changes, dryRun, log);
 }
 
+// A validation response can echo submitted fields. Show only its message or a known field name.
+function configurationDetail(body: string): string | undefined {
+  try {
+    const parsed = z.object({ error: z.object({ message: z.string() }) }).safeParse(JSON.parse(body));
+    if (parsed.success) return parsed.data.error.message;
+  } catch {
+    // HttpError bounds the body, so long JSON responses can end mid-message.
+  }
+  return body.includes("reasoning_effort") ? "Invalid reasoning_effort" : undefined;
+}
+
 // Throws on any failure, so `dev.ts` can stop the stack instead of exiting mid-shutdown.
 export async function apply({
   dryRun = false,
@@ -183,9 +195,19 @@ export async function apply({
     throw new Error(`TrueForge isn't answering on ${client.origin.replace(/^https?:\/\//, "")}`);
   }
   const ctx: ApplyContext = { dryRun, client, log };
-  // Servers first: the Agent attaches them by name.
-  for (const server of mcpServers) await applyMcpServer(server, ctx);
-  await applyAgent(ctx);
+  try {
+    // Servers first: the Agent attaches them by name.
+    for (const server of mcpServers) await applyMcpServer(server, ctx);
+    await applyAgent(ctx);
+  } catch (error) {
+    if (!(error instanceof HttpError && error.body)) throw error;
+    const detail = configurationDetail(error.body);
+    if (!detail) throw error;
+    const hint = detail.includes("reasoning_effort")
+      ? " Check reasoning_effort against the provider model’s declared reasoning_efforts."
+      : "";
+    throw new Error(`${error.message}: ${detail}${hint}`);
+  }
 }
 
 // `import.meta.main` is true only when this file is run directly, not imported by dev.ts.

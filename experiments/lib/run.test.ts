@@ -50,6 +50,7 @@ function stubRecordTitles(titles: string[] = ["Secret Chat Title"]) {
         const method = init?.method ?? "GET";
         if (method === "GET" && url.origin === ORIGIN && url.pathname === "/api/v1/sessions") {
           return Response.json({
+            pagination: { limit: 25 },
             data: titles.map((title, i) => ({ id: `chat-${i + 1}`, title, metadata: {} })),
           });
         }
@@ -714,3 +715,119 @@ describe("runExperiment, --check-record and --rescore", () => {
     expect(stderr.trim()).toBe("experiment: --model must be one of glm-5-3-flash, opus-5-5, not bogus");
   });
 });
+
+test("approves an exact matching planned call and refuses when no plan is supplied", async () => {
+  const dir = makeTempDir();
+  stubRecordTitles();
+  writeFileSync(join(dir, "x.expected.md"), `${EXPECTED_MD}\n- \`get_chat_turn\`: allow\n`);
+  const call = {
+    id: "c0",
+    function: {
+      name: "call_tool",
+      arguments: JSON.stringify({ mcp_server: "sessions", tool_name: "get_chat_turn", input: { session_id: "s1" } }),
+    },
+  };
+  const makePaused = () =>
+    makeHarness({
+      turnStatus: "paused",
+      turnEvents: [
+        { type: "model.message", id: "m1", tool_calls: [call] },
+        { type: "tool.approval_required", id: "r1", thread_id: "main", tool_calls: [{ id: "c0" }] },
+        { type: "turn.update", id: "p", state: { status: "paused" } },
+      ],
+      onAnswer: () => [
+        { type: "tool.response", id: "tr1", tool_call_id: "c0", content: "ok" },
+        { type: "model.message", id: "m2", content: "done" },
+        { type: "turn.done", id: "d1", state: { status: "done" } },
+      ],
+    });
+
+  // Without an explicit PlannedCall, scripted allow fails closed.
+  const noPlan = makePaused();
+  await expect(
+    runExperiment(
+      {
+        name: "x",
+        dir,
+        async drive(ctx) {
+          const id = await ctx.openSession();
+          return ctx.turn(id, "read");
+        },
+        checks: { E1: () => verdict(true, null) },
+      },
+      noPlan.makeRuntime(),
+    ),
+  ).rejects.toThrow("unexpected Approval");
+  expect(noPlan.calls).not.toContain("POST /sessions/s1/turns/t1/events");
+
+  // With the exact matching PlannedCall, the Approval is posted and the Turn completes.
+  const matched = makePaused();
+  await runExperiment(
+    {
+      name: "x",
+      dir,
+      async drive(ctx) {
+        const id = await ctx.openSession();
+        return ctx.turn(id, "read", undefined, {
+          server: "sessions",
+          tool: "get_chat_turn",
+          input: { session_id: id },
+        });
+      },
+      checks: { E1: () => verdict(true, null) },
+    },
+    matched.makeRuntime(),
+  );
+  expect(matched.calls).toContain("POST /sessions/s1/turns/t1/events");
+});
+
+test.each(["foreign", "extra", "server", "arguments"])(
+  "no Approval or Record for a substituted %s call",
+  async (variant) => {
+    const dir = makeTempDir();
+    stubRecordTitles();
+    writeFileSync(join(dir, "x.expected.md"), `${EXPECTED_MD}\n- \`get_chat_turn\`: allow\n`);
+    const calls = (variant === "extra" ? ["s1", "foreign"] : [variant === "foreign" ? "foreign" : "s1"]).map(
+      (session_id, i) => ({
+        id: `c${i}`,
+        function: {
+          name: "call_tool",
+          arguments: JSON.stringify({
+            mcp_server: variant === "server" ? "other" : "sessions",
+            tool_name: "get_chat_turn",
+            input: { session_id, ...(variant === "arguments" ? { extra: true } : {}) },
+          }),
+        },
+      }),
+    );
+    const harness = makeHarness({
+      turnStatus: "paused",
+      turnEvents: [
+        { type: "model.message", id: "m1", tool_calls: calls },
+        { type: "tool.approval_required", id: "r1", thread_id: "main", tool_calls: calls.map(({ id }) => ({ id })) },
+        { type: "turn.update", id: "p", state: { status: "paused" } },
+      ],
+      onAnswer: () => [{ type: "tool.response", id: "private", content: "foreign-chat-data" }],
+    });
+    await expect(
+      runExperiment(
+        {
+          name: "x",
+          dir,
+          async drive(ctx) {
+            const id = await ctx.openSession();
+            return ctx.turn(id, "read", undefined, {
+              server: "sessions",
+              tool: "get_chat_turn",
+              input: { session_id: id },
+            });
+          },
+          checks: { E1: () => verdict(true, null) },
+        },
+        harness.makeRuntime(),
+      ),
+    ).rejects.toThrow("unexpected Approval");
+    expect(harness.calls).not.toContain("POST /sessions/s1/turns/t1/events");
+    expect(existsSync(join(dir, "x-results/glm-5-3-flash/observed.json"))).toBe(false);
+  },
+);

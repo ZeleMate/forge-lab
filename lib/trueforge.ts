@@ -2,8 +2,39 @@
 // Scripts import what they need: `import { api, runTurn } from "@forge-lab/lib/trueforge"`.
 // Callers that want isolated transport, clock or origin inject them via `createTrueForgeClient`.
 
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import { encodeExperimentTags } from "./experiment-tags";
 import { TRUEFORGE_ORIGIN } from "./ports";
+
+export class HttpError extends Error {
+  // Keep diagnostics out of the message and enumerable properties that loggers serialize.
+  readonly #body?: string;
+  constructor(message: string, body?: string) {
+    super(message);
+    this.#body = body?.slice(0, 500);
+  }
+  get body() {
+    return this.#body;
+  }
+}
+
+export class SessionListError extends Error {}
+
+// A trusted script supplies the complete call, independently of the model's arguments.
+export type PlannedCall = { server: string; tool: string; input: Record<string, unknown> };
+export function matchesCall(name: string, args: unknown, info: unknown, plan: PlannedCall): boolean {
+  const { server, tool, input } = plan;
+  if (name === "call_tool") return isDeepStrictEqual(args, { mcp_server: server, tool_name: tool, input });
+  // Preloaded calls have no wrapper, so the persisted MCP metadata must identify the server.
+  return (
+    name === tool &&
+    isDeepStrictEqual(args, input) &&
+    z.object({ type: z.literal("mcp"), server_name: z.literal(server), name: z.literal(tool) }).safeParse(info).success
+  );
+}
+
+const cursor = z.string().regex(/^[^\s]+$/);
 
 export const ORIGIN = TRUEFORGE_ORIGIN;
 
@@ -56,6 +87,11 @@ export type AgentRecord = { id: string; name: string; description?: string; mani
 // their turns, schedules and schedule runs allow 25; agents and events allow 100.
 const CAPPED_PAGE_SIZE = 25; // TrueForge's own name for it is PAGE_LIMIT
 const MAX_PAGE_SIZE = 100;
+const sessionPagination = z.strictObject({
+  limit: z.literal(CAPPED_PAGE_SIZE),
+  next_page_token: cursor.optional(),
+  previous_page_token: cursor.optional(),
+});
 // It also matches single resources such as /sessions/{id}; that's harmless, since
 // only list paths reach listAll, and /schedules/runs has the same shape as /schedules/{id}.
 const CAPPED_LISTS = /^\/(sessions|schedules)(\/[^/]+(\/(turns|runs))?)?$/;
@@ -106,7 +142,18 @@ export function createTrueForgeClient(options?: TrueForgeClientOptions) {
     requestOptions?: RequestOptions,
   ): Promise<Envelope<T>> {
     const res = await request(method, path, body, requestOptions);
-    if (res.status >= 400) throw new Error(`${method} ${path} -> HTTP ${res.status}: ${res.text.slice(0, 500)}`);
+    if (res.status >= 400) {
+      const route = path.split("?")[0] ?? "";
+      const validation = res.status === 400 || res.status === 422;
+      const configWrite =
+        (method === "POST" || method === "PUT") &&
+        (/^\/agents(?:\/|$)/.test(route) || route === "/settings/mcp-servers");
+      // Experiment 3 needs only this fixed diagnostic. Never retain a Session response body.
+      const selector =
+        method === "POST" && route === "/sessions" && validation && res.text.includes("Invalid tool selector tag");
+      const message = `${method} ${route} -> HTTP ${res.status}${selector ? ": Invalid tool selector tag" : ""}`;
+      throw new HttpError(message, validation && configWrite ? res.text : undefined);
+    }
     return (res.json ?? { data: undefined }) as Envelope<T>;
   }
 
@@ -139,13 +186,24 @@ export function createTrueForgeClient(options?: TrueForgeClientOptions) {
     const out: T[] = [];
     const limit = pageSize(path);
     let token: string | null | undefined;
+    const seen = new Set<string>();
     do {
       const q = new URLSearchParams({ limit: String(limit), ...(token ? { page_token: token } : {}) });
       const page = await api<T[]>("GET", `${path}${path.includes("?") ? "&" : "?"}${q}`, undefined, requestOptions);
+      if (path.split("?")[0] === "/sessions") {
+        const parsed = sessionPagination.safeParse(page.pagination);
+        if (!parsed.success || !Array.isArray(page.data) || page.data.length > limit)
+          throw new SessionListError("GET /sessions: invalid pagination");
+        // TrueForge 0.190 fetches limit + 1 rows and omits the cursor even for exactly limit final rows.
+      }
       out.push(...page.data);
       // A full page with no word on whether more follow would silently cut the list.
       if (!page.pagination && page.data.length >= limit) throw new Error(`GET ${path}: a full page without pagination`);
       token = page.pagination?.next_page_token;
+      if (token) {
+        if (seen.has(token)) throw new SessionListError("GET list: repeated pagination token");
+        seen.add(token);
+      }
     } while (token);
     return out;
   }

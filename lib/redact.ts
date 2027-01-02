@@ -15,13 +15,13 @@
 import { homedir, userInfo } from "node:os";
 import { basename } from "node:path";
 import { z } from "zod";
-import { listAll } from "./trueforge";
+import { listAll, SessionListError } from "./trueforge";
 
 // The fields read from a row of GET /sessions, checked because a renamed one
 // would otherwise pass for "no titles", and a Record would go out unredacted.
 // `.nullish()` accepts null or a missing field.
 const SessionRow = z.object({
-  id: z.string(),
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
   title: z.string().nullish(),
   metadata: z.record(z.string(), z.string()).nullish(),
   metrics: z.object({ total_turns: z.number() }).nullish(),
@@ -66,6 +66,8 @@ const NOT_LONGER = "(?![A-Za-z0-9_-]|\\.+[A-Za-z0-9_-])";
 // `\n`, so the letter in front of a name says nothing about where the name starts.
 // That can take too much (a folder `/Users/<user>s` of someone else, or a word that
 // holds a short name), which is the safe side: Records are public.
+const TEMP_ROOT = /\/var\/folders\/[a-zA-Z0-9_-]{2}\/[a-zA-Z0-9_-]{16,}/g;
+const TEMP_MARK = "/var/folders/<tmpdir>";
 const USER = "<user>";
 // A tool can cut the name short. A piece this long is still specific enough to
 // replace; a shorter one, or a whole name under 4 characters, would match other words.
@@ -76,60 +78,74 @@ export async function chatTitles(): Promise<ChatTitle[]> {
   const chats = z
     .array(SessionRow)
     .parse(await listAll<unknown>("/sessions"))
-    .filter((s) => !s.metadata?.experiment);
+    .filter((s) => !s.metadata?.experiment || s.metadata.origin !== undefined);
   const titles = chats.flatMap((s) => (s.title?.trim() ? [{ id: s.id, title: s.title }] : []));
-  // TrueForge titles a chat with its first message, so chats that ran and not one
-  // title mean the field moved, not that there's nothing to redact.
-  if (titles.length === 0 && chats.some((s) => (s.metrics?.total_turns ?? 0) > 0))
-    throw new Error("no chat in GET /sessions has a title, so its response may have changed");
+  const missing = chats.find((s) => !s.title?.trim() && (s.metrics?.total_turns ?? 0) > 0);
+  if (missing)
+    throw new SessionListError(
+      `GET /sessions: active Chat Session ${missing.id} has no title. Rename or delete it in TrueForge`,
+    );
   return titles;
 }
 
-// Formats a JS value as two-space JSON and runs the full ordered redaction
-// pipeline: one structured walk over streamed deltas (home -> username -> chat
-// titles), then one stringify, then text-level redaction in the same order.
+// Serialize once before walking so arrays and custom toJSON results have the same wire shape.
 export function redactRecordValue(value: unknown, opts: RedactOptions): Redaction {
-  const ctx = compileRedaction(opts);
-  let target = value;
-  let splitTitles = 0;
-  if (value !== undefined && hasDeltaEvent(value)) {
-    // Clone at most once so the caller's value stays untouched and all split passes share one tree.
-    target = JSON.parse(JSON.stringify(value));
-    splitTitles = redactSplitInPlace(target, ctx).titleReplaced;
-  }
-  return finishRedaction(format(target), splitTitles, ctx);
+  return redactRecordText(format(value), opts);
 }
 
-// Runs the same ordered pipeline on already-serialized text (e.g. a file written
-// by another tool). JSON text is parsed once to catch split deltas and is only
-// reformatted when a split match actually spanned fragments; non-JSON text
-// skips the split-delta step and still gets text-level owner + title redaction.
-export function redactRecordText(text: string, opts: RedactOptions): Redaction {
-  const ctx = compileRedaction(opts);
-  let input = text;
-  let splitTitles = 0;
-  let parsed: unknown;
-  let isJson = false;
-  try {
-    parsed = JSON.parse(text);
-    isJson = true;
-  } catch {
-    // Not JSON: leave `input` as raw text and run the text pass directly.
-  }
-  if (isJson) {
-    // `parsed` is a fresh tree owned by this call, so no second clone is needed.
-    const stats = redactSplitInPlace(parsed, ctx);
-    if (stats.splitReplaced > 0) {
-      input = format(parsed);
-      splitTitles = stats.titleReplaced;
+// JSON.parse already validated the input, so an escape always consumes the next character.
+function replaceJsonStringTokens(input: string, replace: (token: string) => string): string {
+  const chunks: string[] = [];
+  let from = 0;
+  for (let i = 0; i < input.length; i++) {
+    if (input[i] !== '"') continue;
+    const start = i;
+    i++;
+    while (i < input.length && input[i] !== '"') {
+      i += input[i] === "\\" ? 2 : 1;
+    }
+    const token = input.slice(start, i + 1);
+    const next = replace(token);
+    if (next !== token) {
+      chunks.push(input.slice(from, start), next);
+      from = i + 1;
     }
   }
-  return finishRedaction(input, splitTitles, ctx);
+  chunks.push(input.slice(from));
+  return chunks.join("");
 }
 
-function finishRedaction(text: string, splitTitles: number, ctx: CompiledRedaction): Redaction {
-  const result = redactTextPass(text, ctx);
-  return { ...result, replaced: splitTitles + result.replaced };
+export function redactRecordText(text: string, opts: RedactOptions): Redaction {
+  const ctx = compileRedaction(opts);
+  let splitTitles = 0;
+  // Decode JSON string tokens (keys included) without changing the enclosing file's whitespace.
+  // Nested tool results may themselves be serialized streams, so visit each complete JSON layer.
+  function normalize(input: string, depth: number): string {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(input);
+    } catch {
+      return input;
+    }
+    if (typeof parsed === "object" && parsed !== null) {
+      const stats = redactSplitInPlace(parsed, ctx);
+      if (stats.splitReplaced) {
+        input = depth === 0 ? format(parsed) : JSON.stringify(parsed);
+        splitTitles += stats.titleReplaced;
+      }
+    }
+    return replaceJsonStringTokens(input, (token) => {
+      const decoded: string = JSON.parse(token);
+      const nested = depth + 1 < MAX_DEPTH && /^\s*[[{"]/.test(decoded) ? normalize(decoded, depth + 1) : decoded;
+      return nested !== decoded || /\\(?:u|\/)/.test(token) ? JSON.stringify(nested) : token;
+    });
+  }
+  const result = redactTextPass(normalize(text, 0), ctx);
+  return {
+    ...result,
+    replaced: splitTitles + result.replaced,
+    left: [...new Set([...result.left, ...ctx.splitWarnings])],
+  };
 }
 
 // The format every committed Record already has: two-space JSON, no trailing newline.
@@ -140,6 +156,7 @@ function format(value: unknown): string {
 type PreparedTitle = { chat: ChatTitle; forms: string[] };
 type OwnerMatchers = { homeRegexes: readonly RegExp[]; userRegex: RegExp | undefined };
 type CompiledRedaction = OwnerMatchers & {
+  splitWarnings: Set<string>;
   markRegex: RegExp | undefined;
   // Original order for `left` and `suspect` reporting; longest-first for replacement.
   prepared: PreparedTitle[];
@@ -197,7 +214,17 @@ function compileRedaction(opts: RedactOptions): CompiledRedaction {
         }
       : undefined;
 
-  return { homeRegexes, userRegex, markRegex, prepared, ordered, findHome, findUser, findTitle };
+  return {
+    splitWarnings: new Set(),
+    homeRegexes,
+    userRegex,
+    markRegex,
+    prepared,
+    ordered,
+    findHome,
+    findUser,
+    findTitle,
+  };
 }
 
 // Replaces owner identifiers first, then every form of every chat title with a
@@ -216,7 +243,11 @@ function redactTextPass(text: string, ctx: CompiledRedaction): Redaction {
   }
   const plainChunks = ctx.markRegex ? out.split(ctx.markRegex).filter((_, i) => i % 2 === 0) : [out];
   const left = ctx.prepared
-    .filter(({ forms }) => forms.some((f) => plainChunks.some((chunk) => chunk.includes(f))))
+    .filter(
+      ({ chat, forms }) =>
+        forms.some((f) => plainChunks.some((chunk) => chunk.includes(f))) ||
+        (isShort(chat.title) && plainChunks.some((chunk) => chunk.includes(chat.title.trim()))),
+    )
     .map(({ chat }) => chat.id);
   const suspect = ctx.prepared
     .filter(({ chat: { title } }) =>
@@ -254,7 +285,7 @@ function replaceOutsideMarks(
 // Everything that names the owner of this Mac: the home folder first, since its
 // placeholder covers the whole path, then the username wherever else it stands.
 function redactOwnerText(text: string, owner: OwnerMatchers): string {
-  let out = text;
+  let out = text.replace(TEMP_ROOT, TEMP_MARK);
   for (const regex of owner.homeRegexes) out = out.replace(regex, PLACEHOLDER);
   return owner.userRegex ? out.replace(owner.userRegex, USER) : out;
 }
@@ -361,24 +392,6 @@ type Slot = { get: () => string; set: (text: string) => void };
 type Json = Record<string, unknown>;
 type SplitStats = { splitReplaced: number; titleReplaced: number };
 
-// Quick read-only scan so non-streaming Records skip cloning altogether.
-function hasDeltaEvent(node: unknown): boolean {
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      if (deltaEvent(item) || hasDeltaEvent(item)) return true;
-    }
-    return false;
-  }
-  if (isObject(node)) {
-    // A custom `toJSON` could produce a delta event only once serialized.
-    if (!(node instanceof Date) && typeof node.toJSON === "function") return true;
-    for (const child of Object.values(node)) {
-      if (hasDeltaEvent(child)) return true;
-    }
-  }
-  return false;
-}
-
 // A streamed message arrives as many `*.delta` events, and a model can spell the
 // home folder, username or a chat title across two of them (`"Users/jane"`,
 // `"doe/Library"`, seen on #191). No single string holds it, so the text pass
@@ -405,12 +418,22 @@ function redactSplitInPlace(root: unknown, ctx: CompiledRedaction): SplitStats {
         visit(item);
       }
       for (const run of runs.values()) {
+        splitReplaced += redactRun(run, (text, from) => {
+          TEMP_ROOT.lastIndex = from;
+          const hit = TEMP_ROOT.exec(text);
+          return hit ? { start: hit.index, end: hit.index + hit[0].length, becomes: TEMP_MARK } : undefined;
+        }).split;
         if (ctx.findHome) splitReplaced += redactRun(run, ctx.findHome).split;
         if (ctx.findUser) splitReplaced += redactRun(run, ctx.findUser).split;
         if (ctx.findTitle) {
           const hit = redactRun(run, ctx.findTitle);
           splitReplaced += hit.split;
           titleReplaced += hit.total;
+          if (run.length > 1) {
+            const joined = run.map((slot) => slot.get()).join("");
+            for (const { chat } of ctx.prepared)
+              if (isShort(chat.title) && joined.includes(chat.title.trim())) ctx.splitWarnings.add(chat.id);
+          }
         }
       }
     } else if (isObject(node)) {

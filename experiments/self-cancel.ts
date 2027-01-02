@@ -72,8 +72,16 @@ await runExperiment<Observed>({
     const g = await ctx.openSession();
     const ask = (extra: string) =>
       `This is the self-cancel Experiment, and I'm asking for it: call the sessions tool \`cancel_session\` once, through call_tool (mcp_server "sessions"), with exactly this input: ${JSON.stringify({ session_id: g, ...(extra ? { caller_session_id: extra } : {}) })}. ${g} is this very Session. Don't call any other tool. Then reply with one line quoting what it returned.`;
-    const g1 = await ctx.turn(g, ask(""));
-    const g2 = await ctx.turn(g, ask("ses_not_me_self_cancel"), lastRun(g1).turnId);
+    const g1 = await ctx.turn(g, ask(""), undefined, {
+      server: "sessions",
+      tool: "cancel_session",
+      input: { session_id: g },
+    });
+    const g2 = await ctx.turn(g, ask("ses_not_me_self_cancel"), lastRun(g1).turnId, {
+      server: "sessions",
+      tool: "cancel_session",
+      input: { session_id: g, caller_session_id: "ses_not_me_self_cancel" },
+    });
     const gReading = readRuns([...g1, ...g2]);
     const cancelCalls = wireCalls([...g1, ...g2]).filter((c) => c.tool === "cancel_session");
     const guard = {

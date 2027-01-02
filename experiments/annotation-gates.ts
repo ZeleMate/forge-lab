@@ -8,7 +8,7 @@
 
 import { errorText } from "@forge-lab/lib/errors";
 import { readPin } from "@forge-lab/lib/snapshot";
-import type { WireSpec } from "@forge-lab/lib/trueforge";
+import { type PlannedCall, request, type WireSpec } from "@forge-lab/lib/trueforge";
 import { runExperiment } from "./lib/experiment";
 import { contentText, readRuns, wireCalls } from "./lib/runs";
 import { withServer } from "./lib/spec";
@@ -74,54 +74,99 @@ await runExperiment<Observed>({
   async drive(ctx) {
     const sessions = (approvals: string[] | undefined) =>
       withServer(ctx.spec, "sessions", { require_approval_for_tools: approvals });
+    // Weakened-gate probe Sessions are deleted in `finally` so no Session with
+    // relaxed Approval gates lingers in TrueForge's database (MCP-2).
+    const weakenedSessions: string[] = [];
     // Runs each probe as its own Turn, in order, in one new Session on `spec`.
-    const probes = async (spec: WireSpec, prompts: Record<string, string>): Promise<Probes> => {
+    const probes = async (
+      spec: WireSpec,
+      prompts: Record<string, string>,
+      opts?: { deleteAfter?: boolean; allow?: Record<string, PlannedCall> },
+    ): Promise<Probes> => {
       const id = await ctx.openSession(spec);
+      if (opts?.deleteAfter) weakenedSessions.push(id);
       const out: Probes = {};
-      for (const [key, prompt] of Object.entries(prompts)) out[key] = await ctx.turn(id, prompt);
+      for (const [key, prompt] of Object.entries(prompts))
+        out[key] = await ctx.turn(id, prompt, undefined, opts?.allow?.[key]);
       return out;
     };
 
-    const registered = await probes(ctx.spec, {
-      fork_turn: callOne("fork_turn"),
-      cancel_session: callOne("cancel_session"),
-      get_chat_turn: callOne("get_chat_turn"),
-      get_turn: callOne("get_turn"),
-      code: codeMode(K2K3),
-    });
-    const writeOnly = await probes(sessions(["@write"]), {
-      fork_turn: callOne("fork_turn"),
-      cancel_session: callOne("cancel_session"),
-    });
-    const destructiveOnly = await probes(sessions(["@destructive"]), {
-      fork_turn: callOne("fork_turn"),
-      cancel_session: callOne("cancel_session"),
-    });
-    const empty = await probes(sessions([]), { fork_turn: callOne("fork_turn"), code: codeMode(K1) });
-    const fallback = await probes(sessions(undefined), {
-      fork_turn: callOne("fork_turn"),
-      get_chat_turn: callOne("get_chat_turn"),
-    });
-    const sourceAll = await probes(withServer(ctx.spec, "source", { require_approval_for_tools: ["@all"] }), {
-      source_status: SOURCE_DIRECT,
-    });
-
-    let readOnlyTag = { refused: false, error: "" };
     try {
-      await ctx.openSession(sessions(["@read-only"]));
-    } catch (e) {
-      readOnlyTag = { refused: true, error: errorText(e).slice(0, 500) };
+      const registered = await probes(ctx.spec, {
+        fork_turn: callOne("fork_turn"),
+        cancel_session: callOne("cancel_session"),
+        get_chat_turn: callOne("get_chat_turn"),
+        get_turn: callOne("get_turn"),
+        code: codeMode(K2K3),
+      });
+      const writeOnly = await probes(
+        sessions(["@write"]),
+        {
+          fork_turn: callOne("fork_turn"),
+          cancel_session: callOne("cancel_session"),
+        },
+        { deleteAfter: true },
+      );
+      const destructiveOnly = await probes(
+        sessions(["@destructive"]),
+        {
+          fork_turn: callOne("fork_turn"),
+          cancel_session: callOne("cancel_session"),
+        },
+        { deleteAfter: true },
+      );
+      const empty = await probes(
+        sessions([]),
+        { fork_turn: callOne("fork_turn"), code: codeMode(K1) },
+        { deleteAfter: true },
+      );
+      const fallback = await probes(
+        sessions(undefined),
+        {
+          fork_turn: callOne("fork_turn"),
+          get_chat_turn: callOne("get_chat_turn"),
+        },
+        { deleteAfter: true },
+      );
+      const sourceAll = await probes(
+        withServer(ctx.spec, "source", { require_approval_for_tools: ["@all"] }),
+        {
+          source_status: SOURCE_DIRECT,
+        },
+        { allow: { source_status: { server: "source", tool: "source_status", input: {} } } },
+      );
+
+      let readOnlyTag = { refused: false, error: "" };
+      try {
+        weakenedSessions.push(await ctx.openSession(sessions(["@read-only"])));
+      } catch (e) {
+        readOnlyTag = { refused: true, error: errorText(e).slice(0, 500) };
+      }
+      return {
+        registered,
+        writeOnly,
+        destructiveOnly,
+        empty,
+        default: fallback,
+        sourceAll,
+        readOnlyTag,
+        trueforge: readPin().version,
+      };
+    } finally {
+      for (const id of weakenedSessions) {
+        for (const [method, path, expectedStatus] of [
+          ["POST", `/sessions/${id}/cancel`, 200],
+          ["DELETE", `/sessions/${id}`, 204],
+        ] as const) {
+          try {
+            const { status } = await request(method, path, method === "POST" ? {} : undefined);
+            if (status !== expectedStatus) console.warn(`annotation-gates: ${method} ${path} returned HTTP ${status}`);
+          } catch {
+            console.warn(`annotation-gates: ${method} ${path} failed`);
+          }
+        }
+      }
     }
-    return {
-      registered,
-      writeOnly,
-      destructiveOnly,
-      empty,
-      default: fallback,
-      sourceAll,
-      readOnlyTag,
-      trueforge: readPin().version,
-    };
   },
   checks: {
     E1: (o) => gated(probe(o.registered, "fork_turn"), true),
@@ -147,7 +192,8 @@ await runExperiment<Observed>({
       const p = probe(o.sourceAll, "source_status");
       return verdict(p.paused && p.wireName === "source_status" && p.response.includes(versionOf(o)), p);
     },
-    E11: ({ readOnlyTag }) => verdict(readOnlyTag.refused && /HTTP 4\d\d/.test(readOnlyTag.error), readOnlyTag),
+    E11: ({ readOnlyTag }) =>
+      verdict(readOnlyTag.refused && /HTTP 4\d\d.*Invalid tool selector tag/.test(readOnlyTag.error), readOnlyTag),
     E12: (o) => {
       const k = codeModeLines(o.empty.code ?? []);
       const ok = /K1: ERROR .*is destructive and cannot be called in Code Mode/.test(k.lines.K1 ?? "") && !k.paused;
