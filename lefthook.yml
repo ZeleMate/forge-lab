@@ -44,9 +44,12 @@ pre-commit:
       run: actionlint && zizmor --offline --no-progress .
 
     - name: claude review scripts
-      glob: [".github/workflows/claude-review.yml", "tests/claude-review/*.py"]
-      # The review's diff parts and its check that every part was read, offline.
-      run: python3 tests/claude-review/test_claude_review.py
+      glob:
+        - ".github/workflows/claude-review.yml"
+        - ".github/workflows/dependabot-automerge.yml"
+        - "tests/claude-review/*.py"
+      # The scripts inside the Claude review and the Dependabot auto-merge, offline.
+      run: python3 -m unittest discover -s tests/claude-review -v
 
 pre-push:
   # Stop at the first failing job, so a push to main fails before the slow checks run.

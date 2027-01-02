@@ -3,7 +3,7 @@
 
     python3 tests/claude-review/test_claude_review.py
 
-That command, which CI and the pre-commit hook run, also runs the other test files in this folder.
+That command, which CI runs, also runs the other test files in this folder.
 
 Ported from ZeleMate/repo-template (tests/claude-review/, #151). The scripts are inline so that a PR
 can't supply the code that checks its own review. These tests take them out of the workflow file and
