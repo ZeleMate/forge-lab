@@ -92,13 +92,15 @@ jobs:
       # Recorded output (`*-results/**/*.json`) is left out: it is data no reviewer reads line by line,
       # and re-recorded results made a 9 MB diff that the code review didn't get through (#204). Claude gets
       # its file names and line counts instead. Any other file in those folders stays in the diff.
+      # `--text` shows every file as text: one NUL byte makes git print "Binary files differ" in place
+      # of code that Bun still runs.
       - name: Hand Claude the diff
         env:
           BASE: ${{ needs.gate.outputs.base }}
         run: |
           rm -rf .review
           mkdir -p .review/diff
-          git --attr-source="$(git hash-object -t tree /dev/null)" diff "$BASE"...HEAD -- . ':(exclude,glob)**/*-results/**/*.json' > "$RUNNER_TEMP/pr.diff"
+          git --attr-source="$(git hash-object -t tree /dev/null)" diff --text "$BASE"...HEAD -- . ':(exclude,glob)**/*-results/**/*.json' > "$RUNNER_TEMP/pr.diff"
           git --attr-source="$(git hash-object -t tree /dev/null)" diff --numstat "$BASE"...HEAD -- ':(glob)**/*-results/**/*.json' > .review/recorded-output.txt
           git log --format='%h %s%n%n%b' "$BASE"..HEAD > .review/pr-log.txt
       # The review follows trusted copies of REVIEW.md, AGENTS.md and docs/agent-rules.md from the
@@ -255,7 +257,8 @@ jobs:
             --allowedTools "Read(./**),Edit(./.review/comment.md)"
             --disallowedTools "Bash,Read(//proc/**),Read(//sys/**),Read(~/.claude/**),Read(~/.config/**),Read(./.git/**),Edit(./.git/**)"
             --json-schema '{"type":"object","required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object","required":["file","severity","description"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"severity":{"type":"string","enum":["high","medium","low"]},"category":{"type":"string"},"description":{"type":"string"},"fix":{"type":"string"}}}}}}'
-      # Claude has no shell, so this step posts what it wrote.
+      # Claude has no shell, so this step posts what it wrote. Without a comment nobody sees the review,
+      # a `NEEDS OWNER:` line included, so that fails the job.
       - name: Post the review
         if: steps.review.outcome == 'success'
         env:
@@ -265,7 +268,8 @@ jobs:
           if [ -s .review/comment.md ]; then
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file .review/comment.md
           else
-            echo "::warning::Claude wrote no review to .review/comment.md, so none was posted."
+            echo "::error::Claude wrote no review to .review/comment.md, so none was posted."
+            exit 1
           fi
       # The action hides Claude's output; print the tool calls it was denied, and on failure the
       # run's final message (an API error, say). That text is the model's, so workflow commands
@@ -284,7 +288,9 @@ jobs:
             jq -r '.[] | select(.type == "result") | .result // empty' "$EXECUTION_FILE"
           fi
       # A missing result means the review didn't finish; high-confidence security findings fail as a signal.
+      # Runs when posting failed too, so the findings still reach the log.
       - name: Fail on security findings or an incomplete review
+        if: ${{ !cancelled() && steps.review.outcome == 'success' }}
         env:
           RESULT: ${{ steps.review.outputs.structured_output }}
         run: |
